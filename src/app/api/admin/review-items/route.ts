@@ -43,8 +43,36 @@ function adminProtectionResponse(request: NextRequest) {
   );
 }
 
+type PostgresLikeError = Error & {
+  code?: string;
+  detail?: string;
+};
+
+function unwrapError(error: unknown): PostgresLikeError | null {
+  if (!(error instanceof Error)) {
+    return null;
+  }
+  let current: Error = error;
+  for (let depth = 0; depth < 5 && current.cause instanceof Error; depth += 1) {
+    current = current.cause;
+  }
+  return current as PostgresLikeError;
+}
+
 function errorResponse(error: unknown) {
-  const message = error instanceof Error ? error.message : "Admin request failed";
+  const underlying = unwrapError(error);
+  if (underlying?.code === "23505") {
+    const detail = underlying.detail ?? underlying.message;
+    return NextResponse.json(
+      { error: `Record already exists: ${detail}` },
+      { status: 409 },
+    );
+  }
+  const message = underlying
+    ? underlying.detail
+      ? `${underlying.message} (${underlying.detail})`
+      : underlying.message
+    : "Admin request failed";
   return NextResponse.json({ error: message }, { status: 400 });
 }
 

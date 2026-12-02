@@ -43,7 +43,51 @@ function slugFromText(value: string) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
-    .slice(0, 40);
+    .slice(0, 40)
+    .replace(/-$/g, "");
+}
+
+function eventDateSlugPart(startsAt: string): string | null {
+  const isoDateMatch = /^(\d{4}-\d{2}-\d{2})/.exec(startsAt.trim());
+  if (isoDateMatch) {
+    return isoDateMatch[1];
+  }
+  const parsed = new Date(startsAt);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed.toISOString().slice(0, 10);
+}
+
+function buildEventBaseSlug(title: string, startsAt: string): string {
+  const titleSlug = slugFromText(title) || "event";
+  const datePart = eventDateSlugPart(startsAt);
+  return datePart ? `${titleSlug}-${datePart}` : titleSlug;
+}
+
+async function resolveUniqueEventSlug(
+  catalogStore: CatalogStore,
+  citySlug: string,
+  title: string,
+  startsAt: string,
+): Promise<string> {
+  const baseSlug = buildEventBaseSlug(title, startsAt);
+  const existingEvents = await catalogStore.listEvents(citySlug);
+  const usedSlugs = new Set(existingEvents.map((event) => event.slug));
+  const usedIds = new Set(existingEvents.map((event) => event.id));
+
+  const isTaken = (slug: string) =>
+    usedSlugs.has(slug) || usedIds.has(`event_${slug.replaceAll("-", "_")}`);
+
+  if (!isTaken(baseSlug)) {
+    return baseSlug;
+  }
+
+  let suffix = 2;
+  while (isTaken(`${baseSlug}-${suffix}`)) {
+    suffix += 1;
+  }
+  return `${baseSlug}-${suffix}`;
 }
 
 function now(): string {
@@ -235,7 +279,12 @@ async function publishNewEvent(
 
   const eventTitle = draft.title!;
   const eventStartsAt = draft.startsAt!;
-  const eventSlug = slugFromText(eventTitle);
+  const eventSlug = await resolveUniqueEventSlug(
+    catalogStore,
+    "chicago",
+    eventTitle,
+    eventStartsAt,
+  );
   const source = sourceFromEvidence(sourceTitle, sourceUrl);
 
   const eventInput: CreateEventInput = {

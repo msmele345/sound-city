@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
+import { vi } from "vitest";
 
+import { getCatalogStore } from "@/server/catalog/catalog-store";
 import { getRefreshStore } from "@/server/refresh/refresh-store";
 
 import { GET, POST, PATCH } from "./route";
@@ -11,7 +13,9 @@ function requestFor(
   return new NextRequest(new URL(path, "http://localhost:3000"), init);
 }
 
-async function createPendingReviewItem() {
+async function createPendingReviewItem(
+  normalizedDraft: Record<string, unknown> = { title: "Route Test Draft" },
+) {
   return getRefreshStore().createReviewItem({
     cityId: "city_chicago",
     runId: `run_route_test_${crypto.randomUUID()}`,
@@ -23,7 +27,7 @@ async function createPendingReviewItem() {
     targetEntityType: "event",
     targetEntityId: null,
     matchFingerprint: `route-test-${crypto.randomUUID()}`,
-    normalizedDraft: { title: "Route Test Draft" },
+    normalizedDraft,
     fieldDiffs: null,
     linkedDrafts: [],
     conflicts: null,
@@ -415,5 +419,96 @@ describe("admin review-items route handlers", () => {
     expect(response.status).toBe(400);
     const body = await response.json();
     expect(body.error).toBe("Review item not found");
+  });
+
+  it("returns 409 with readable Postgres detail when approval hits a unique constraint error", async () => {
+    const item = await createPendingReviewItem({
+      title: "Conflict Test Event",
+      venueName: "Smartbar",
+      venueSlug: "smartbar",
+      startsAt: "2026-07-19T03:00:00.000Z",
+      styles: ["house"],
+    });
+
+    const pgCause = Object.assign(
+      new Error('duplicate key value violates unique constraint "events_slug_unique"'),
+      {
+        code: "23505",
+        detail: "Key (slug)=(conflict-test-event-2026-07-19) already exists.",
+      },
+    );
+    const drizzleError = new Error(
+      'Failed query: insert into "events" ("id", "slug") values ($1, $2)\nparams: event_conflict,conflict',
+      { cause: pgCause },
+    );
+
+    const spy = vi
+      .spyOn(getCatalogStore(), "createEvent")
+      .mockRejectedValueOnce(drizzleError);
+
+    try {
+      const response = await POST(
+        requestFor("/api/admin/review-items", {
+          method: "POST",
+          body: JSON.stringify({
+            action: "approve",
+            id: item.id,
+          }),
+        }),
+      );
+
+      expect(response.status).toBe(409);
+      const body = await response.json();
+      expect(body.error).not.toMatch(/failed query:/i);
+      expect(body.error).toContain("Key (slug)=(conflict-test-event-2026-07-19) already exists.");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("surfaces underlying database cause on 400 for non-unique query errors", async () => {
+    const item = await createPendingReviewItem({
+      title: "DB Error Event",
+      venueName: "Smartbar",
+      venueSlug: "smartbar",
+      startsAt: "2026-07-20T03:00:00.000Z",
+      styles: ["house"],
+    });
+
+    const pgCause = Object.assign(
+      new Error('insert or update on table "events" violates foreign key constraint "events_venue_id_venues_id_fk"'),
+      {
+        code: "23503",
+        detail: 'Key (venue_id)=(venue_missing) is not present in table "venues".',
+      },
+    );
+    const drizzleError = new Error(
+      'Failed query: insert into "events" values ($1)\nparams: x',
+      { cause: pgCause },
+    );
+
+    const spy = vi
+      .spyOn(getCatalogStore(), "createEvent")
+      .mockRejectedValueOnce(drizzleError);
+
+    try {
+      const response = await POST(
+        requestFor("/api/admin/review-items", {
+          method: "POST",
+          body: JSON.stringify({
+            action: "approve",
+            id: item.id,
+          }),
+        }),
+      );
+
+      expect(response.status).toBe(400);
+      const body = await response.json();
+      expect(body.error).not.toMatch(/failed query:/i);
+      expect(body.error).toContain("events_venue_id_venues_id_fk");
+      expect(body.error).toContain("venue_missing");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
