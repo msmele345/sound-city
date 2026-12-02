@@ -1,12 +1,16 @@
+import { isUpcomingPublicStart } from "@/lib/public-events";
+import { normalizeStyleTags } from "@/lib/style-normalization";
 import type { CatalogStore } from "../catalog/catalog-store";
 import * as CatalogOps from "../catalog/operations";
 import type { CreateEventInput, SourceInput } from "../catalog/types";
-import { normalizeStyleTags } from "@/lib/style-normalization";
 import type { RefreshStore } from "./refresh-store";
 import type {
   ReviewItemRecord,
   ReviewLane,
 } from "./types";
+
+const defaultCitySlug = "chicago";
+const defaultCityTimeZone = "America/Chicago";
 
 // ─── Approval options ─────────────────────────────────────────────
 
@@ -15,6 +19,8 @@ export type ApproveOptions = {
   acceptedFields?: string[];
   /** Override normalized draft (e.g. after admin edits). */
   editedDraft?: Record<string, unknown>;
+  /** Reference clock used when checking whether a new event is in the past. */
+  now?: Date;
 };
 
 export type ApproveResult = {
@@ -253,6 +259,7 @@ async function publishNewEvent(
   item: ReviewItemRecord,
   sourceTitle: string,
   sourceUrl: string,
+  referenceNow: Date,
 ): Promise<{ entityId: string; sourceId: string }> {
   const draft = draftData(item);
   const linked = linkedDrafts(item);
@@ -260,13 +267,29 @@ async function publishNewEvent(
   assertPresent(draft.title, "event title");
   assertPresent(draft.startsAt, "event start date");
 
+  const eventTitle = draft.title!;
+  const eventStartsAt = draft.startsAt!;
+  const cities = await catalogStore.listCities();
+  const city = cities.find((candidate) => candidate.id === item.cityId);
+  const citySlug = city?.slug ?? defaultCitySlug;
+  const timeZone = city?.timeZone ?? defaultCityTimeZone;
+
+  if (!Number.isFinite(Date.parse(eventStartsAt))) {
+    throw new Error("event start date is invalid");
+  }
+  if (!isUpcomingPublicStart(eventStartsAt, referenceNow, timeZone)) {
+    throw new Error(
+      "Cannot publish a past event; edit the start date or reject the review item",
+    );
+  }
+
   const { venueSlug } = await ensureVenue(
     catalogStore,
     draft,
     linked,
     sourceTitle,
     sourceUrl,
-    "chicago",
+    citySlug,
   );
 
   const artistSlugs = await ensureArtists(
@@ -274,21 +297,19 @@ async function publishNewEvent(
     linked,
     sourceTitle,
     sourceUrl,
-    "chicago",
+    citySlug,
   );
 
-  const eventTitle = draft.title!;
-  const eventStartsAt = draft.startsAt!;
   const eventSlug = await resolveUniqueEventSlug(
     catalogStore,
-    "chicago",
+    citySlug,
     eventTitle,
     eventStartsAt,
   );
   const source = sourceFromEvidence(sourceTitle, sourceUrl);
 
   const eventInput: CreateEventInput = {
-    citySlug: "chicago",
+    citySlug,
     title: eventTitle,
     slug: eventSlug,
     startsAt: eventStartsAt,
@@ -410,6 +431,7 @@ export async function approveReviewItem(
           { ...item, normalizedDraft: effectiveDraft },
           sourceTitle,
           sourceUrl,
+          options.now ?? new Date(),
         );
         publishedEntityId = result.entityId;
         publishedSourceId = result.sourceId;

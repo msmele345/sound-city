@@ -299,6 +299,7 @@ describe("refresh engine", () => {
     const result = await runManualRefresh(store, {
       cityId: "city_chicago",
       triggeredBy: "admin-secret",
+      now: new Date("2026-06-20T12:00:00.000Z"),
       fetcher: async () => ({ ...fetched, finalUrl }),
     });
 
@@ -310,15 +311,18 @@ describe("refresh engine", () => {
     const store = createSeedRefreshStore();
     const { fetcher, fetcherForTitle } =
       await createRssObservationFixture(store);
+    const now = new Date("2026-06-20T12:00:00.000Z");
 
     await runManualRefresh(store, {
       cityId: "city_chicago",
       triggeredBy: "admin-secret",
+      now,
       fetcher,
     });
     const changed = await runManualRefresh(store, {
       cityId: "city_chicago",
       triggeredBy: "admin-secret",
+      now,
       fetcher: fetcherForTitle("Queen! with Derrick Carter and Honey Dijon"),
     });
 
@@ -334,15 +338,18 @@ describe("refresh engine", () => {
   it("records an unchanged target status when every candidate is unchanged", async () => {
     const store = createSeedRefreshStore();
     const { fetcher } = await createRssObservationFixture(store);
+    const now = new Date("2026-06-20T12:00:00.000Z");
 
     await runManualRefresh(store, {
       cityId: "city_chicago",
       triggeredBy: "admin-secret",
+      now,
       fetcher,
     });
     const repeated = await runManualRefresh(store, {
       cityId: "city_chicago",
       triggeredBy: "admin-secret",
+      now,
       fetcher,
     });
 
@@ -361,6 +368,7 @@ describe("refresh engine", () => {
     const { target, fetcher: fixtureFetcher } =
       await createRssObservationFixture(store);
     const fixture = await fixtureFetcher();
+    const now = new Date("2026-06-20T12:00:00.000Z");
     let attempt = 0;
     const fetcher = vi.fn<Fetcher>(async () => {
       attempt += 1;
@@ -383,11 +391,13 @@ describe("refresh engine", () => {
     await runManualRefresh(store, {
       cityId: "city_chicago",
       triggeredBy: "admin-secret",
+      now,
       fetcher,
     });
     const repeated = await runManualRefresh(store, {
       cityId: "city_chicago",
       triggeredBy: "admin-secret",
+      now,
       fetcher,
     });
 
@@ -453,9 +463,11 @@ describe("refresh engine", () => {
   it("aggregates succeeded and unchanged target outcomes into a succeeded run", async () => {
     const store = createSeedRefreshStore();
     const { fetcher } = await createRssObservationFixture(store);
+    const now = new Date("2026-06-20T12:00:00.000Z");
     await runManualRefresh(store, {
       cityId: "city_chicago",
       triggeredBy: "admin-secret",
+      now,
       fetcher,
     });
     await createDevTarget(store);
@@ -463,6 +475,7 @@ describe("refresh engine", () => {
     const result = await runManualRefresh(store, {
       cityId: "city_chicago",
       triggeredBy: "admin-secret",
+      now,
       fetcher,
     });
 
@@ -929,6 +942,7 @@ describe("refresh engine", () => {
     const result = await runManualRefresh(store, {
       cityId: "city_chicago",
       triggeredBy: "admin-secret",
+      now: new Date("2026-06-15T12:00:00.000Z"),
       fetcher: mockFetcher,
     });
 
@@ -1007,6 +1021,7 @@ describe("refresh engine", () => {
     const result = await runManualRefresh(store, {
       cityId: "city_chicago",
       triggeredBy: "admin-secret",
+      now: new Date("2026-07-20T12:00:00.000Z"),
       fetcher: async () => ({
         body: icsBody,
         contentType: "text/calendar",
@@ -1071,6 +1086,7 @@ describe("refresh engine", () => {
     const repeated = await runManualRefresh(store, {
       cityId: "city_chicago",
       triggeredBy: "admin-secret",
+      now: new Date("2026-07-20T12:00:00.000Z"),
       fetcher: async () => ({
         body: reformattedIcsBody,
         contentType: "text/calendar",
@@ -1198,6 +1214,7 @@ describe("refresh engine", () => {
     const result = await runManualRefresh(store, {
       cityId: "city_chicago",
       triggeredBy: "admin-secret",
+      now: new Date("2026-06-20T12:00:00.000Z"),
       fetcher: mockFetcher,
     });
 
@@ -1273,6 +1290,7 @@ describe("refresh engine", () => {
     const result = await runManualRefresh(store, {
       cityId: "city_chicago",
       triggeredBy: "admin-secret",
+      now: new Date("2026-08-01T12:00:00.000Z"),
       fetcher,
     });
 
@@ -1414,7 +1432,7 @@ describe("refresh engine", () => {
   it("creates and links a source observation when an event is first seen", async () => {
     const store = createSeedRefreshStore();
     const { target, fetcher } = await createRssObservationFixture(store);
-    const seenAt = new Date("2026-07-11T12:00:00.000Z");
+    const seenAt = new Date("2026-06-20T12:00:00.000Z");
 
     const result = await runManualRefresh(store, {
       cityId: "city_chicago",
@@ -1446,8 +1464,8 @@ describe("refresh engine", () => {
   it("records an unchanged event as seen again without creating review work", async () => {
     const store = createSeedRefreshStore();
     const { target, fetcher } = await createRssObservationFixture(store);
-    const firstSeenAt = new Date("2026-07-11T12:00:00.000Z");
-    const seenAgainAt = new Date("2026-07-11T13:00:00.000Z");
+    const firstSeenAt = new Date("2026-06-20T12:00:00.000Z");
+    const seenAgainAt = new Date("2026-06-20T13:00:00.000Z");
 
     const firstResult = await runManualRefresh(store, {
       cityId: "city_chicago",
@@ -1483,8 +1501,8 @@ describe("refresh engine", () => {
   it("records a parser upgrade without creating new review work", async () => {
     const store = createSeedRefreshStore();
     const { target, fetcher } = await createRssObservationFixture(store);
-    const firstSeenAt = new Date("2026-07-11T12:00:00.000Z");
-    const upgradedAt = new Date("2026-07-11T13:00:00.000Z");
+    const firstSeenAt = new Date("2026-06-20T12:00:00.000Z");
+    const upgradedAt = new Date("2026-06-20T13:00:00.000Z");
 
     const firstResult = await runManualRefresh(store, {
       cityId: "city_chicago",
@@ -2057,6 +2075,7 @@ describe("refresh engine", () => {
       catalogStore,
       firstResult.reviewItems[0].id,
       "admin-secret",
+      { now: new Date("2026-06-20T12:00:00.000Z") },
     );
     const firstChange = await runManualRefresh(
       refreshStore,
@@ -2192,6 +2211,7 @@ describe("refresh engine", () => {
       firstResult.reviewItems[0].id,
       "admin-secret",
       {
+        now: firstSeenAt,
         editedDraft: {
           ...firstResult.reviewItems[0].normalizedDraft,
           title: "Admin Curated Queen!",
@@ -2273,6 +2293,7 @@ describe("refresh engine", () => {
       catalogStore,
       firstResult.reviewItems[0].id,
       "admin-secret",
+      { now: new Date("2026-06-20T12:00:00.000Z") },
     );
     const firstChange = await runManualRefresh(
       refreshStore,
@@ -2507,5 +2528,289 @@ describe("refresh engine", () => {
       finalUrl: target.url,
     });
     expect(outcome.requestDurationMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("skips past event candidates from calendar feeds and only ingests upcoming events", async () => {
+    const store = createSeedRefreshStore();
+    const owner = await store.createSourceOwner({
+      cityId: "city_chicago",
+      name: "Greenline",
+      slug: "greenline-past-filter",
+      kind: "promoter",
+      notes: "",
+    });
+    const target = await store.createSourceTarget({
+      ownerId: owner.id,
+      cityId: "city_chicago",
+      url: "https://api.lu.ma/ics/get?entity=calendar&id=cal-greenline",
+      sourceType: "official-venue-calendar",
+      parserStrategy: "venue-calendar",
+      trustLevel: "primary",
+      enabled: true,
+      confidenceAdjustment: 0,
+      healthStatus: "healthy",
+      refreshCadence: "daily",
+      notes: "",
+    });
+    const icsBody = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:past-event@sound-city.test",
+      "DTSTART:20260601T030000Z",
+      "SUMMARY:Finished Past Show",
+      "LOCATION:Smartbar",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:upcoming-event@sound-city.test",
+      "DTSTART:20260620T030000Z",
+      "SUMMARY:Upcoming Warehouse Night",
+      "LOCATION:Smartbar",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+
+    const result = await runManualRefresh(store, {
+      cityId: "city_chicago",
+      triggeredBy: "admin-secret",
+      now: new Date("2026-06-15T12:00:00.000Z"),
+      fetcher: async () => ({
+        body: icsBody,
+        contentType: "text/calendar",
+        status: 200,
+      }),
+    });
+
+    expect(result.run).toMatchObject({
+      status: "succeeded",
+      sourceTargetsChecked: 1,
+      sourceTargetsFailed: 0,
+      draftsCreated: 1,
+    });
+    expect(result.reviewItems).toHaveLength(1);
+    expect(result.reviewItems[0].normalizedDraft).toMatchObject({
+      title: "Upcoming Warehouse Night",
+    });
+    expect(
+      await store.getSourceEventObservation(
+        target.id,
+        "past-event@sound-city.test",
+      ),
+    ).toBeNull();
+    expect(
+      await store.getSourceEventObservation(
+        target.id,
+        "upcoming-event@sound-city.test",
+      ),
+    ).not.toBeNull();
+
+    const [outcome] = await store.listRefreshTargetOutcomes(result.run.id);
+    expect(outcome).toMatchObject({
+      status: "succeeded",
+      candidateCount: 1,
+      createdCount: 1,
+      unchangedCount: 0,
+      warningCount: 0,
+    });
+  });
+
+  it("filters past RSS events using the city public grace window while keeping in-progress shows", async () => {
+    const store = createSeedRefreshStore();
+    const owner = await store.createSourceOwner({
+      cityId: "city_chicago",
+      name: "Smartbar",
+      slug: "smartbar-grace-filter",
+      kind: "venue",
+      notes: "",
+    });
+    await store.createSourceTarget({
+      ownerId: owner.id,
+      cityId: "city_chicago",
+      url: "https://smartbarchicago.com/events/feed/",
+      sourceType: "official-venue-calendar",
+      parserStrategy: "rss-event-feed",
+      trustLevel: "primary",
+      enabled: true,
+      confidenceAdjustment: 0,
+      healthStatus: "healthy",
+      refreshCadence: "daily",
+      notes: "",
+    });
+    // Reference clock: Sunday June 28, 2026 at 11:30 PM Chicago (CDT = UTC-5)
+    // = 2026-06-29T04:30:00.000Z. Cutoff = 5:30 PM Chicago = 2026-06-28T22:30:00.000Z.
+    const rssBody = `<?xml version="1.0"?><rss><channel>
+      <item>
+        <guid>finished-show</guid>
+        <title>Finished Afternoon Set</title>
+        <link>https://smartbarchicago.com/event/finished/</link>
+        <description><![CDATA[<p>Sunday, June 28, 2026</p><p>Doors: 5:00 PM</p>]]></description>
+      </item>
+      <item>
+        <guid>in-progress-show</guid>
+        <title>Tonight In-Grace Show</title>
+        <link>https://smartbarchicago.com/event/tonight/</link>
+        <description><![CDATA[<p>Sunday, June 28, 2026</p><p>Doors: 10:00 PM</p>]]></description>
+      </item>
+      <item>
+        <guid>future-show</guid>
+        <title>Next Week Show</title>
+        <link>https://smartbarchicago.com/event/next-week/</link>
+        <description><![CDATA[<p>Sunday, July 5, 2026</p><p>Doors: 10:00 PM</p>]]></description>
+      </item>
+    </channel></rss>`;
+
+    const result = await runManualRefresh(store, {
+      cityId: "city_chicago",
+      triggeredBy: "admin-secret",
+      now: new Date("2026-06-29T04:30:00.000Z"),
+      fetcher: async () => ({
+        body: rssBody,
+        contentType: "application/rss+xml",
+        status: 200,
+      }),
+    });
+
+    expect(result.run).toMatchObject({
+      status: "succeeded",
+      draftsCreated: 2,
+      sourceTargetsFailed: 0,
+    });
+    expect(
+      result.reviewItems.map((item) => item.normalizedDraft.title),
+    ).toEqual(["Tonight In-Grace Show", "Next Week Show"]);
+  });
+
+  it("treats a valid feed containing only past events as unchanged without degrading source health", async () => {
+    const store = createSeedRefreshStore();
+    const owner = await store.createSourceOwner({
+      cityId: "city_chicago",
+      name: "Archive Calendar",
+      slug: "archive-calendar",
+      kind: "promoter",
+      notes: "",
+    });
+    const target = await store.createSourceTarget({
+      ownerId: owner.id,
+      cityId: "city_chicago",
+      url: "https://archive.sound-city.test/events.ics",
+      sourceType: "official-venue-calendar",
+      parserStrategy: "venue-calendar",
+      trustLevel: "primary",
+      enabled: true,
+      confidenceAdjustment: 0,
+      healthStatus: "healthy",
+      refreshCadence: "daily",
+      notes: "",
+    });
+    const icsBody = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:old-1@sound-city.test",
+      "DTSTART:20250606T044500Z",
+      "SUMMARY:Last Year Event 1",
+      "LOCATION:Smartbar",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:old-2@sound-city.test",
+      "DTSTART:20260301T020000Z",
+      "SUMMARY:Last Spring Event 2",
+      "LOCATION:Smartbar",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+
+    const result = await runManualRefresh(store, {
+      cityId: "city_chicago",
+      triggeredBy: "admin-secret",
+      now: new Date("2026-12-02T12:00:00.000Z"),
+      fetcher: async () => ({
+        body: icsBody,
+        contentType: "text/calendar",
+        status: 200,
+      }),
+    });
+
+    expect(result.run).toMatchObject({
+      status: "succeeded",
+      sourceTargetsChecked: 1,
+      sourceTargetsFailed: 0,
+      draftsCreated: 0,
+      errorSummary: null,
+    });
+    expect(result.reviewItems).toEqual([]);
+
+    const [outcome] = await store.listRefreshTargetOutcomes(result.run.id);
+    expect(outcome).toMatchObject({
+      sourceTargetId: target.id,
+      status: "unchanged",
+      candidateCount: 0,
+      createdCount: 0,
+      updatedCount: 0,
+      unchangedCount: 0,
+      warningCount: 0,
+      errorDetails: null,
+    });
+    expect(await store.getSourceTarget(target.id)).toMatchObject({
+      healthStatus: "healthy",
+      failureCount: 0,
+      lastFailureReason: null,
+    });
+  });
+
+  it("compares Postgres timestamptz strings accurately when creating stale tasks", async () => {
+    const store = createSeedRefreshStore();
+    const catalog = createCatalogWithPastEvent("2026-12-02 03:00:00+00");
+    const [venue] = await catalog.listVenues("chicago");
+    // Same UTC date as `now`, later in the day, in Postgres space-separated format.
+    // Lexicographic string comparison (' ' < 'T') falsely treated this as past.
+    await catalog.createEvent({
+      id: "event_same_day_future_pg",
+      citySlug: "chicago",
+      title: "Tonight Same-Day Future Show",
+      slug: "tonight-same-day-future-show",
+      startsAt: "2026-12-02 23:00:00+00",
+      venue,
+      artists: [],
+      styles: ["house"],
+      source: {
+        id: "source_same_day_future",
+        title: "Tonight Same-Day Future Show",
+        url: "https://past-venue.test/tonight",
+        lastVerifiedAt: "2026-12-01",
+      },
+    });
+    // Started 2 hours and 42 minutes before `now` — still inside the 6-hour public grace window.
+    await catalog.createEvent({
+      id: "event_in_grace_pg",
+      citySlug: "chicago",
+      title: "Currently In-Progress Show",
+      slug: "currently-in-progress-show",
+      startsAt: "2026-12-02 10:00:00+00",
+      venue,
+      artists: [],
+      styles: ["techno"],
+      source: {
+        id: "source_in_grace",
+        title: "Currently In-Progress Show",
+        url: "https://past-venue.test/in-grace",
+        lastVerifiedAt: "2026-12-01",
+      },
+    });
+
+    const result = await runManualRefresh(
+      store,
+      {
+        cityId: "city_chicago",
+        triggeredBy: "admin-secret",
+        now: new Date("2026-12-02T12:42:29.000Z"),
+      },
+      catalog,
+    );
+
+    const staleEntityIds = result.reviewItems
+      .filter((item) => item.lane === "stale-task")
+      .map((item) => item.targetEntityId);
+    expect(staleEntityIds).toEqual(["event_past_listing"]);
   });
 });
