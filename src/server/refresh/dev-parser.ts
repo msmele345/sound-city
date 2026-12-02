@@ -34,7 +34,7 @@ const devFixtures: DevFixture[] = [
     normalizedDraft: {
       title: "Late Shift Control Room",
       venueName: "Fixture Warehouse",
-      startsAt: "2026-06-19T04:00:00.000Z",
+      startsAt: "2099-06-19T04:00:00.000Z",
       styles: ["house", "groovy"],
       ticketUrl: "https://fixtures.sound-city.test/dev-static/late-shift",
       agePolicy: "21+",
@@ -60,13 +60,13 @@ const devFixtures: DevFixture[] = [
     matchFingerprint: "fixture-update-bunker-signal",
     normalizedDraft: {
       title: "Bunker Signal",
-      startsAt: "2026-06-20T03:30:00.000Z",
+      startsAt: "2099-06-20T03:30:00.000Z",
       styles: ["techno", "hard"],
     },
     fieldDiffs: {
       startsAt: {
-        current: "2026-06-20T04:00:00.000Z",
-        proposed: "2026-06-20T03:30:00.000Z",
+        current: "2099-06-20T04:00:00.000Z",
+        proposed: "2099-06-20T03:30:00.000Z",
       },
       styles: {
         current: ["techno"],
@@ -87,7 +87,7 @@ const devFixtures: DevFixture[] = [
     normalizedDraft: {
       title: "Afterhours Loop",
       venueName: "Fixture Warehouse",
-      startsAt: "2026-06-21T06:00:00.000Z",
+      startsAt: "2099-06-21T06:00:00.000Z",
       styles: ["techno", "trance"],
     },
     fieldDiffs: null,

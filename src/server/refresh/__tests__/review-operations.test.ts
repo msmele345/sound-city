@@ -408,17 +408,20 @@ describe("review-operations", () => {
         }),
       );
 
+      const referenceNow = new Date("2026-07-01T12:00:00.000Z");
       const first = await approveReviewItem(
         refreshStore,
         catalogStore,
         firstItem.id,
         "admin-secret",
+        { now: referenceNow },
       );
       const second = await approveReviewItem(
         refreshStore,
         catalogStore,
         secondItem.id,
         "admin-secret",
+        { now: referenceNow },
       );
 
       expect(first.publishedEntityId).not.toBe(second.publishedEntityId);
@@ -451,23 +454,27 @@ describe("review-operations", () => {
       const item2 = await makeSameNightEvent("fp_same_2", "spybar");
       const item3 = await makeSameNightEvent("fp_same_3", "smartbar");
 
+      const referenceNow = new Date("2026-08-01T12:00:00.000Z");
       const first = await approveReviewItem(
         refreshStore,
         catalogStore,
         item1.id,
         "admin-secret",
+        { now: referenceNow },
       );
       const second = await approveReviewItem(
         refreshStore,
         catalogStore,
         item2.id,
         "admin-secret",
+        { now: referenceNow },
       );
       const third = await approveReviewItem(
         refreshStore,
         catalogStore,
         item3.id,
         "admin-secret",
+        { now: referenceNow },
       );
 
       const events = await catalogStore.listEvents("chicago");
@@ -798,6 +805,105 @@ describe("review-operations", () => {
       await expect(
         approveReviewItem(refreshStore, catalogStore, item.id, "admin-secret"),
       ).rejects.toThrow("event start date is required");
+    });
+
+    it("refuses to publish a new-event whose start date has passed without creating linked entities", async () => {
+      const item = await refreshStore.createReviewItem(
+        makeItem({
+          normalizedDraft: {
+            title: "Stale Draft Event",
+            venueName: "Never Created Venue",
+            venueSlug: "never-created-venue",
+            startsAt: "2020-01-01T03:00:00.000Z",
+            styles: ["house"],
+          },
+          linkedDrafts: [
+            {
+              type: "venue",
+              name: "Never Created Venue",
+              slug: "never-created-venue",
+            },
+            {
+              type: "artist",
+              name: "Never Created Artist",
+              slug: "never-created-artist",
+            },
+          ],
+        }),
+      );
+
+      await expect(
+        approveReviewItem(refreshStore, catalogStore, item.id, "admin-secret"),
+      ).rejects.toThrow(/past event/i);
+
+      const stored = await refreshStore.getReviewItem(item.id);
+      expect(stored?.status).toBe("pending");
+      expect(await refreshStore.listDecisionHistory(item.id)).toEqual([]);
+      expect(
+        (await catalogStore.listEvents("chicago")).find(
+          (e) => e.title === "Stale Draft Event",
+        ),
+      ).toBeUndefined();
+      expect(
+        (await catalogStore.listVenues("chicago")).find(
+          (v) => v.slug === "never-created-venue",
+        ),
+      ).toBeUndefined();
+      expect(
+        (await catalogStore.listArtists("chicago")).find(
+          (a) => a.slug === "never-created-artist",
+        ),
+      ).toBeUndefined();
+    });
+
+    it("allows approving a past draft once edited to an upcoming start date and honors the public grace window", async () => {
+      const referenceNow = new Date("2026-06-29T04:30:00.000Z"); // 11:30 PM Chicago
+      const item = await refreshStore.createReviewItem(
+        makeItem({
+          normalizedDraft: {
+            title: "Rescheduled Night",
+            venueName: "Smartbar",
+            venueSlug: "smartbar",
+            startsAt: "2026-06-20T03:00:00.000Z",
+            styles: ["house"],
+          },
+        }),
+      );
+
+      // 10:00 PM Chicago on June 28 is 1.5h before referenceNow — inside the 6-hour grace window.
+      const result = await approveReviewItem(
+        refreshStore,
+        catalogStore,
+        item.id,
+        "admin-secret",
+        {
+          now: referenceNow,
+          editedDraft: {
+            ...item.normalizedDraft,
+            startsAt: "2026-06-29T03:00:00.000Z",
+          },
+        },
+      );
+
+      expect(result.reviewItem.status).toBe("approved");
+      expect(result.publishedEntityId).toMatch(/^event_/);
+    });
+
+    it("throws when new-event has an invalid startsAt", async () => {
+      const item = await refreshStore.createReviewItem(
+        makeItem({
+          normalizedDraft: {
+            title: "Bad Date Event",
+            venueName: "Smartbar",
+            venueSlug: "smartbar",
+            startsAt: "not-a-date",
+          },
+        }),
+      );
+
+      await expect(
+        approveReviewItem(refreshStore, catalogStore, item.id, "admin-secret"),
+      ).rejects.toThrow("event start date is invalid");
     });
 
     it("throws when new-event is missing venue name", async () => {

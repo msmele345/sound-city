@@ -1,3 +1,4 @@
+import { isUpcomingPublicStart } from "@/lib/public-events";
 import type { CatalogReader } from "../catalog/catalog-store";
 import { parseDevStaticTarget } from "./dev-parser";
 import { externalFetcher } from "./external-fetcher";
@@ -20,6 +21,46 @@ import type {
 import { parseVenueCalendarTarget } from "./venue-calendar-parser";
 
 const defaultMaxRunAgeMs = 15 * 60 * 1000;
+const defaultCityTimeZone = "America/Chicago";
+
+async function resolveCityTimeZone(
+  catalogStore: CatalogReader | undefined,
+  cityId: string,
+): Promise<string> {
+  if (!catalogStore) {
+    return defaultCityTimeZone;
+  }
+  const cities = await catalogStore.listCities();
+  return (
+    cities.find((city) => city.id === cityId)?.timeZone ?? defaultCityTimeZone
+  );
+}
+
+function isPastEventStart(
+  startsAt: string,
+  now: Date,
+  timeZone: string,
+): boolean {
+  return (
+    Number.isFinite(Date.parse(startsAt)) &&
+    !isUpcomingPublicStart(startsAt, now, timeZone)
+  );
+}
+
+function isPastEventCandidate(
+  candidate: ParserCandidate,
+  now: Date,
+  timeZone: string,
+): boolean {
+  if (candidate.lane === "source-health" || candidate.lane === "stale-task") {
+    return false;
+  }
+  const startsAt = candidate.normalizedDraft.startsAt;
+  if (typeof startsAt !== "string" || !startsAt.trim()) {
+    return false;
+  }
+  return isPastEventStart(startsAt, now, timeZone);
+}
 
 type RunManualRefreshInput = {
   cityId: string;
@@ -310,7 +351,7 @@ async function createStaleTasksForPastEvents(
     return [];
   }
 
-  const cutoff = isoNow(now);
+  const fetchTimestamp = isoNow(now);
   const events = await catalogStore.listEvents(city.slug);
   const existingStaleEntityIds = new Set(
     (await store.listReviewItems(cityId))
@@ -319,7 +360,9 @@ async function createStaleTasksForPastEvents(
   );
 
   const pastEvents = events.filter(
-    (event) => event.startsAt < cutoff && !existingStaleEntityIds.has(event.id),
+    (event) =>
+      !existingStaleEntityIds.has(event.id) &&
+      isPastEventStart(event.startsAt, now, city.timeZone),
   );
   const items: ReviewItemRecord[] = [];
 
@@ -352,7 +395,7 @@ async function createStaleTasksForPastEvents(
         contentHashes: [`stale:${event.id}`],
       },
       parserVersion: "stale-detector@1",
-      fetchTimestamp: cutoff,
+      fetchTimestamp,
     };
 
     const item = await store.createReviewItem(input);
@@ -433,13 +476,16 @@ async function executeRefresh(
   });
 
   try {
+    const runNow = input.now ?? new Date();
+    const cityTimeZone = await resolveCityTimeZone(catalogStore, input.cityId);
     const targets = (await store.listSourceTargets(input.cityId)).filter(
       (target) => target.enabled && input.targetSelection(target),
     );
 
     for (const target of targets) {
       metrics.sourceTargetsChecked += 1;
-      const fetchedAt = isoNow(input.now);
+      const targetNow = input.now ?? new Date();
+      const fetchedAt = isoNow(targetNow);
 
       const outcome = await store.createRefreshTargetOutcome({
         runId: run.id,
@@ -555,10 +601,16 @@ async function executeRefresh(
         warningCount = candidates.filter(
           (candidate) => candidate.lane === "source-health",
         ).length;
-        candidateCount = candidates.length - warningCount;
+        const rawEventCandidateCount = candidates.length - warningCount;
+        const activeCandidates = candidates.filter(
+          (candidate) =>
+            !isPastEventCandidate(candidate, targetNow, cityTimeZone),
+        );
+        candidateCount = activeCandidates.length - warningCount;
 
         const targetReviewItems: ReviewItemRecord[] = [];
-        for (const candidate of candidates) {
+        let warningUpdated = false;
+        for (const candidate of activeCandidates) {
           const classification =
             await store.withSourceEventObservationTransaction<CandidateClassification>(
             target.id,
@@ -760,6 +812,8 @@ async function executeRefresh(
           );
           if (candidate.lane !== "source-health") {
             targetClassificationCounts[`${classification.kind}Count`] += 1;
+          } else if (classification.kind === "updated") {
+            warningUpdated = true;
           }
           const item = classification.item;
           if (!item) {
@@ -770,7 +824,7 @@ async function executeRefresh(
           applyItemMetrics(metrics, item);
         }
 
-        if (candidateCount === 0 && !responseNotModified) {
+        if (rawEventCandidateCount === 0 && !responseNotModified) {
           throw new Error(
             "Source produced no reliably interpretable events",
           );
@@ -785,13 +839,17 @@ async function executeRefresh(
           });
         }
 
+        const targetUnchanged =
+          responseNotModified ||
+          (candidateCount > 0 &&
+            targetClassificationCounts.unchangedCount === candidateCount) ||
+          (candidateCount === 0 &&
+            rawEventCandidateCount > 0 &&
+            targetReviewItems.length === 0 &&
+            !warningUpdated);
+
         await store.updateRefreshTargetOutcome(outcome.id, {
-          status:
-            responseNotModified ||
-            (candidateCount > 0 &&
-              targetClassificationCounts.unchangedCount === candidateCount)
-              ? "unchanged"
-              : "succeeded",
+          status: targetUnchanged ? "unchanged" : "succeeded",
           finishedAt: isoNow(input.now),
           candidateCount,
           ...targetClassificationCounts,
@@ -858,7 +916,7 @@ async function executeRefresh(
         catalogStore,
         run.id,
         input.cityId,
-        input.now ?? new Date(),
+        runNow,
       );
       for (const item of staleTasks) {
         reviewItems.push(item);

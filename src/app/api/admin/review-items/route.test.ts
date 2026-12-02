@@ -422,11 +422,13 @@ describe("admin review-items route handlers", () => {
   });
 
   it("returns 409 with readable Postgres detail when approval hits a unique constraint error", async () => {
+    const upcomingStart = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const upcomingDate = upcomingStart.slice(0, 10);
     const item = await createPendingReviewItem({
       title: "Conflict Test Event",
       venueName: "Smartbar",
       venueSlug: "smartbar",
-      startsAt: "2026-07-19T03:00:00.000Z",
+      startsAt: upcomingStart,
       styles: ["house"],
     });
 
@@ -434,7 +436,7 @@ describe("admin review-items route handlers", () => {
       new Error('duplicate key value violates unique constraint "events_slug_unique"'),
       {
         code: "23505",
-        detail: "Key (slug)=(conflict-test-event-2026-07-19) already exists.",
+        detail: `Key (slug)=(conflict-test-event-${upcomingDate}) already exists.`,
       },
     );
     const drizzleError = new Error(
@@ -460,18 +462,19 @@ describe("admin review-items route handlers", () => {
       expect(response.status).toBe(409);
       const body = await response.json();
       expect(body.error).not.toMatch(/failed query:/i);
-      expect(body.error).toContain("Key (slug)=(conflict-test-event-2026-07-19) already exists.");
+      expect(body.error).toContain(`Key (slug)=(conflict-test-event-${upcomingDate}) already exists.`);
     } finally {
       spy.mockRestore();
     }
   });
 
   it("surfaces underlying database cause on 400 for non-unique query errors", async () => {
+    const upcomingStart = new Date(Date.now() + 8 * 86_400_000).toISOString();
     const item = await createPendingReviewItem({
       title: "DB Error Event",
       venueName: "Smartbar",
       venueSlug: "smartbar",
-      startsAt: "2026-07-20T03:00:00.000Z",
+      startsAt: upcomingStart,
       styles: ["house"],
     });
 
@@ -510,5 +513,29 @@ describe("admin review-items route handlers", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it("returns 400 when approving a past new-event review item", async () => {
+    const item = await createPendingReviewItem({
+      title: "Expired Route Event",
+      venueName: "Smartbar",
+      venueSlug: "smartbar",
+      startsAt: "2020-01-01T03:00:00.000Z",
+      styles: ["house"],
+    });
+
+    const response = await POST(
+      requestFor("/api/admin/review-items", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "approve",
+          id: item.id,
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.error).toMatch(/past event/i);
   });
 });
