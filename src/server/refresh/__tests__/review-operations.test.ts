@@ -382,6 +382,108 @@ describe("review-operations", () => {
       expect(created!.styles).toEqual(["trance", "house"]);
     });
 
+    it("publishes distinct date-scoped slugs and IDs for same-title events on different dates", async () => {
+      const firstItem = await refreshStore.createReviewItem(
+        makeItem({
+          matchFingerprint: "fp_teed_1",
+          normalizedDraft: {
+            title: "TEED: DJ-Kicks Tour",
+            venueName: "Smartbar",
+            venueSlug: "smartbar",
+            startsAt: "2026-07-19T03:00:00.000Z",
+            styles: ["house"],
+          },
+        }),
+      );
+      const secondItem = await refreshStore.createReviewItem(
+        makeItem({
+          matchFingerprint: "fp_teed_2",
+          normalizedDraft: {
+            title: "TEED: DJ-Kicks Tour",
+            venueName: "Smartbar",
+            venueSlug: "smartbar",
+            startsAt: "2026-07-26T03:00:00.000Z",
+            styles: ["house"],
+          },
+        }),
+      );
+
+      const first = await approveReviewItem(
+        refreshStore,
+        catalogStore,
+        firstItem.id,
+        "admin-secret",
+      );
+      const second = await approveReviewItem(
+        refreshStore,
+        catalogStore,
+        secondItem.id,
+        "admin-secret",
+      );
+
+      expect(first.publishedEntityId).not.toBe(second.publishedEntityId);
+      expect(first.publishedSourceId).not.toBe(second.publishedSourceId);
+
+      const events = await catalogStore.listEvents("chicago");
+      const firstEvent = events.find((e) => e.id === first.publishedEntityId);
+      const secondEvent = events.find((e) => e.id === second.publishedEntityId);
+
+      expect(firstEvent?.slug).toBe("teed-dj-kicks-tour-2026-07-19");
+      expect(secondEvent?.slug).toBe("teed-dj-kicks-tour-2026-07-26");
+    });
+
+    it("disambiguates colliding event slugs on the same date with numeric suffixes", async () => {
+      const makeSameNightEvent = (fp: string, venueSlug: string) =>
+        refreshStore.createReviewItem(
+          makeItem({
+            matchFingerprint: fp,
+            normalizedDraft: {
+              title: "Late Night Warehouse Showcase",
+              venueName: venueSlug === "smartbar" ? "Smartbar" : "Spybar",
+              venueSlug,
+              startsAt: "2026-08-15T03:00:00.000Z",
+              styles: ["techno"],
+            },
+          }),
+        );
+
+      const item1 = await makeSameNightEvent("fp_same_1", "smartbar");
+      const item2 = await makeSameNightEvent("fp_same_2", "spybar");
+      const item3 = await makeSameNightEvent("fp_same_3", "smartbar");
+
+      const first = await approveReviewItem(
+        refreshStore,
+        catalogStore,
+        item1.id,
+        "admin-secret",
+      );
+      const second = await approveReviewItem(
+        refreshStore,
+        catalogStore,
+        item2.id,
+        "admin-secret",
+      );
+      const third = await approveReviewItem(
+        refreshStore,
+        catalogStore,
+        item3.id,
+        "admin-secret",
+      );
+
+      const events = await catalogStore.listEvents("chicago");
+      const slugs = [first, second, third].map(
+        (result) => events.find((e) => e.id === result.publishedEntityId)?.slug,
+      );
+
+      expect(slugs).toEqual([
+        "late-night-warehouse-showcase-2026-08-15",
+        "late-night-warehouse-showcase-2026-08-15-2",
+        "late-night-warehouse-showcase-2026-08-15-3",
+      ]);
+      expect(new Set([first.publishedEntityId, second.publishedEntityId, third.publishedEntityId]).size).toBe(3);
+      expect(new Set([first.publishedSourceId, second.publishedSourceId, third.publishedSourceId]).size).toBe(3);
+    });
+
     it("approves a proposed-update with field-level acceptance", async () => {
       // First create an event in the catalog to update
       const venue = await catalogStore.createVenue({
