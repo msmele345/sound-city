@@ -1,7 +1,10 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { navigationStub } from "@/test/navigation-stub";
+
 import { AdminCatalog } from "./admin/catalog/admin-catalog";
+import { AdminShell } from "./admin/admin-shell";
 
 const fetchMock = vi.fn();
 
@@ -110,24 +113,36 @@ afterEach(() => {
 });
 
 describe("AdminCatalog", () => {
-  it("keeps header navigation clickable above the display masthead", async () => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => adminSnapshot });
-
-    render(<AdminCatalog />);
-
-    const dashboardLink = screen.getByRole("link", {
-      name: /back to dashboard/i,
-    });
-    const sourceTargetsLink = screen.getByRole("link", {
-      name: /source targets/i,
-    });
-    const masthead = await screen.findByRole("heading", {
-      name: /admin catalog/i,
+  it("shares admin navigation with the shell and marks Catalog current", async () => {
+    navigationStub.pathname = "/admin";
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: "Admin secret required" }),
     });
 
-    expect(dashboardLink).toHaveAttribute("href", "/");
-    expect(sourceTargetsLink).toHaveAttribute("href", "/admin/sources");
-    expect(masthead).toHaveClass("pointer-events-none");
+    render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
+
+    const nav = screen.getByRole("navigation", { name: /admin navigation/i });
+    const main = screen.getByRole("main");
+
+    expect(within(nav).getByRole("link", { name: /catalog/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(nav).getByRole("link", { name: /sources/i })).toHaveAttribute(
+      "href",
+      "/admin/sources",
+    );
+    expect(
+      await within(main).findByRole("form", {
+        name: /unlock admin catalog/i,
+      }),
+    ).toBeInTheDocument();
   });
 
   it("unlocks protected admin catalog requests with a maintainer secret", async () => {
