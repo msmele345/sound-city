@@ -1,5 +1,6 @@
 "use client";
 
+import { chicagoStyleOptions } from "@/lib/chicago-styles";
 import {
   type StartTimePreference,
   type TasteProfile,
@@ -7,11 +8,9 @@ import {
   type TasteVibe,
   type VenueSizePreference,
 } from "@/lib/recommendations";
-
-import { Button } from "./button";
-import { Chip } from "./chip";
-import { SegmentedControl } from "./segmented-control";
-import { styleOptions } from "./use-personalization";
+import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 const vibeOptions: { value: TasteVibe; label: string }[] = [
   { value: "raw", label: "Raw" },
@@ -84,7 +83,7 @@ export function TasteProfileControls({
           Styles
         </legend>
         <div className="mt-3 flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:flex-wrap">
-          {styleOptions.map((style) => (
+          {chicagoStyleOptions.map((style) => (
             <Chip
               key={style}
               pressed={profile.styles.includes(style)}

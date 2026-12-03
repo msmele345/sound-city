@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useMemo } from "react";
 
 import { compareStartsAt } from "@/lib/starts-at";
+import { formatEventDate, formatEventTime } from "@/components/ui/format";
+import { LoadError } from "@/components/ui/load-error";
+import { LoadingRows } from "@/components/ui/loading-rows";
+import { SectionMark } from "@/components/ui/section-mark";
 
-import { formatEventDate, formatEventTime } from "./format";
-import { LoadError } from "./load-error";
-import { LoadingRows } from "./loading-rows";
-import { SectionMark } from "./section-mark";
 import type { EventFeedState } from "./types";
 
 export function NextUp({

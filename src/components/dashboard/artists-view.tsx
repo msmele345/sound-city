@@ -2,10 +2,11 @@
 
 import { useMemo } from "react";
 
+import { SectionMark } from "@/components/ui/section-mark";
+
 import { ArtistShowcase } from "./artist-showcase";
 import { ArtistStyleMatches } from "./artist-style-matches";
 import { useCatalogData } from "./catalog-context";
-import { SectionMark } from "./section-mark";
 import { StyleFilterControl, styleFilterOptions } from "./style-filter-control";
 import { useStyleFilter } from "./style-filter-context";
 

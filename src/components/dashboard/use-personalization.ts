@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { chicagoStyleOptions } from "@/lib/chicago-styles";
 import { isHttpUrl } from "@/lib/http-url";
 import {
   defaultRecommendationActions,
@@ -14,18 +15,8 @@ import {
   type TasteVibe,
   type VenueSizePreference,
 } from "@/lib/recommendations";
-import { canonicalTechnoSubGenres } from "@/lib/style-normalization";
 
 const storageKey = "sound-city.local-profile.v1";
-
-export const styleOptions: TasteStyle[] = [
-  "house",
-  "techno",
-  "acid",
-  "melodic house",
-  "deep house",
-  ...canonicalTechnoSubGenres,
-];
 
 type LocalPersonalization = {
   profile: TasteProfile;
@@ -41,7 +32,7 @@ export type PersonalizationEvent = {
 };
 
 function isTasteStyle(value: string): value is TasteStyle {
-  return styleOptions.includes(value as TasteStyle);
+  return chicagoStyleOptions.includes(value as TasteStyle);
 }
 
 const vibeValues = ["raw", "deep", "melodic", "high-energy"] as const;

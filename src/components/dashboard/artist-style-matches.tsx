@@ -1,6 +1,7 @@
-import { LoadError } from "./load-error";
-import { LoadingRows } from "./loading-rows";
-import { SourceTrustLine } from "./source-trust-line";
+import { LoadError } from "@/components/ui/load-error";
+import { LoadingRows } from "@/components/ui/loading-rows";
+import { SourceTrustLine } from "@/components/ui/source-trust-line";
+
 import type { ArtistDirectoryState } from "./types";
 
 export function ArtistStyleMatches({

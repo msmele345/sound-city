@@ -1,6 +1,6 @@
 import { parseHttpUrl } from "@/lib/http-url";
 
-import type { CatalogVenueSignal } from "./types";
+import type { VenueSignalCategory } from "./types";
 
 export function formatEventDate(startsAt: string) {
   return new Intl.DateTimeFormat("en-US", {
@@ -43,7 +43,7 @@ export function formatVerifiedTrustDate(lastVerifiedAt: string, now = new Date()
   return formatted;
 }
 
-export function formatSignalCategory(category: CatalogVenueSignal["category"]) {
+export function formatSignalCategory(category: VenueSignalCategory) {
   return category.replace("-", " ");
 }
 

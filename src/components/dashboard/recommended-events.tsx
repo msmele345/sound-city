@@ -7,19 +7,18 @@ import {
   type RecommendationActions,
   type TasteProfile,
 } from "@/lib/recommendations";
-
-import { feedbackMs, prefersReducedMotion } from "./motion";
-
-type Recommendation = ReturnType<typeof rankRecommendedEvents>[number];
+import { LoadError } from "@/components/ui/load-error";
+import { LoadingRows } from "@/components/ui/loading-rows";
+import { feedbackMs, prefersReducedMotion } from "@/components/ui/motion";
 
 import { nextDateAfterTonight } from "./chicago-day";
 import { EventRow } from "./event-row";
-import { LoadError } from "./load-error";
-import { LoadingRows } from "./loading-rows";
 import { NothingTonight } from "./nothing-tonight";
 import { TasteProfilePanel } from "./taste-profile-panel";
 import type { EventFeedState } from "./types";
 import type { PersonalizationEvent } from "./use-personalization";
+
+type Recommendation = ReturnType<typeof rankRecommendedEvents>[number];
 
 export function RecommendedEvents({
   feed,

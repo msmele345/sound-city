@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 
 import { EventsView } from "@/components/dashboard/events-view";
-import { LoadingRows } from "@/components/dashboard/loading-rows";
+import { LoadingRows } from "@/components/ui/loading-rows";
 
 export default function EventsPage() {
   return (

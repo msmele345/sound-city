@@ -3,13 +3,13 @@
 import { useMemo } from "react";
 
 import { compareStartsAt } from "@/lib/starts-at";
+import { LoadError } from "@/components/ui/load-error";
+import { LoadingRows } from "@/components/ui/loading-rows";
 
 import { chicagoDayKey, dayHeading, nextDateAfterTonight } from "./chicago-day";
 import { useEventActions } from "./event-actions";
 import { EventRow } from "./event-row";
 import { groupFeedRows } from "./feed-rows";
-import { LoadError } from "./load-error";
-import { LoadingRows } from "./loading-rows";
 import { NothingTonight } from "./nothing-tonight";
 import { StyleFilterControl, styleFilterOptions } from "./style-filter-control";
 import type { EventFeedState } from "./types";

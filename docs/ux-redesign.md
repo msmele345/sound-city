@@ -3,8 +3,9 @@
 > **For future agents:** This redesign was **not part of the original MVP plan**
 > (`plans/sound-city-mvp.md`). It was introduced after a design critique and
 > then evolved across the public views ([issue #31](https://github.com/msmele345/sound-city/issues/31)).
-> Read this before touching `src/components/dashboard/`, `src/app/globals.css`,
-> or `src/app/layout.tsx` so you don't unknowingly revert the design language.
+> Read this before touching `src/components/dashboard/`, `src/components/ui/`,
+> `src/app/globals.css`, or `src/app/layout.tsx` so you don't unknowingly revert
+> the design language.
 
 ## Why this happened
 
@@ -55,7 +56,12 @@ values or reach for arbitrary Tailwind colors.
   the names above are the current contract, covered by
   `dashboard-shell.test.tsx`. Admin is a footer link, not a nav item.
 - **Shared primitives:** `Button` (quiet and pressed), `Chip`, `SegmentedControl`,
-  `SectionMark`, and `EventRow` (recommendation, feed, compact, and saved).
+  `SectionMark`, `LoadingRows`, `LoadError`, `SourceTrustLine`, the `motion`
+  helper, and the `format` helpers live in `src/components/ui/`, shared by
+  public and admin views. That layer must not import from view folders (lint
+  enforces this). The known Chicago style list is `chicagoStyleOptions` in
+  `src/lib/chicago-styles.ts`. `EventRow` (recommendation, feed, compact, and
+  saved) stays with the public views.
   Loading lists use `LoadingRows` (skeleton geometry plus a screen-reader
   status). Failures use `LoadError` with Retry. Taste controls sit behind the
   Tune disclosure. Style options stay checkboxes; vibe, venue size, and start

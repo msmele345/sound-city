@@ -3,12 +3,12 @@
 import { useMemo, useState } from "react";
 
 import { compareStartsAt } from "@/lib/starts-at";
+import { Button } from "@/components/ui/button";
+import { formatSignalCategory } from "@/components/ui/format";
+import { LoadError } from "@/components/ui/load-error";
+import { LoadingRows } from "@/components/ui/loading-rows";
 
-import { Button } from "./button";
 import { EventRow } from "./event-row";
-import { formatSignalCategory } from "./format";
-import { LoadError } from "./load-error";
-import { LoadingRows } from "./loading-rows";
 import type { CatalogEvent, EventFeedState, VenueDirectoryState } from "./types";
 
 function VenueUpcoming({
