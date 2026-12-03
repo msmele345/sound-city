@@ -1,3 +1,4 @@
+import type { CatalogSource, VenueSignalCategory } from "@/components/ui/types";
 import type { RecommendationEvent } from "@/lib/recommendations";
 
 export type CatalogEvent = RecommendationEvent & {
@@ -25,12 +26,6 @@ export type EventFeedState =
   | { status: "loading"; events: CatalogEvent[] }
   | { status: "ready"; events: CatalogEvent[] }
   | { status: "error"; events: CatalogEvent[] };
-
-export type CatalogSource = {
-  title: string;
-  url: string;
-  lastVerifiedAt: string;
-};
 
 export type CatalogArtistLink = {
   id: string;
@@ -64,7 +59,7 @@ export type ArtistDirectoryState =
 
 export type CatalogVenueSignal = {
   id: string;
-  category: "sound" | "crowd" | "room" | "door" | "layout";
+  category: VenueSignalCategory;
   value: string;
   source: CatalogSource;
 };

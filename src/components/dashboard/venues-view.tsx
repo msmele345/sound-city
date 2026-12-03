@@ -1,7 +1,8 @@
 "use client";
 
+import { SectionMark } from "@/components/ui/section-mark";
+
 import { useCatalogData } from "./catalog-context";
-import { SectionMark } from "./section-mark";
 import { VenueDirectory } from "./venue-directory";
 
 export function VenuesView() {

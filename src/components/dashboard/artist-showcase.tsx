@@ -1,6 +1,8 @@
+
+import { LoadError } from "@/components/ui/load-error";
+import { LoadingRows } from "@/components/ui/loading-rows";
+
 import { EventRow } from "./event-row";
-import { LoadError } from "./load-error";
-import { LoadingRows } from "./loading-rows";
 import type { EventFeedState, ShowcaseState } from "./types";
 
 export function ArtistShowcase({

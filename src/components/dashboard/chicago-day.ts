@@ -1,4 +1,4 @@
-import { formatEventDate } from "./format";
+import { formatEventDate } from "@/components/ui/format";
 
 const chicago = "America/Chicago";
 

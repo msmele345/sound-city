@@ -4,9 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, type ReactNode } from "react";
 
-import { Button } from "./button";
+import { Button } from "@/components/ui/button";
+import { LoadingRows } from "@/components/ui/loading-rows";
+
 import { CatalogProvider, useCatalogData } from "./catalog-context";
-import { LoadingRows } from "./loading-rows";
 import {
   PersonalizationProvider,
   usePersonalizationData,

@@ -1,8 +1,9 @@
 "use client";
 
+import { SectionMark } from "@/components/ui/section-mark";
+
 import { useCatalogData } from "./catalog-context";
 import { EventDiscoveryFeed } from "./event-discovery-feed";
-import { SectionMark } from "./section-mark";
 import { useStyleFilter } from "./style-filter-context";
 
 export function EventsView() {

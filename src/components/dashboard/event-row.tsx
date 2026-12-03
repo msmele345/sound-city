@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { isHttpUrl } from "@/lib/http-url";
 
-import { Button } from "./button";
-import { feedbackMs, prefersReducedMotion } from "./motion";
-import { formatEventDate, formatEventTime } from "./format";
+import { Button } from "@/components/ui/button";
+import { formatEventDate, formatEventTime } from "@/components/ui/format";
+import { feedbackMs, prefersReducedMotion } from "@/components/ui/motion";
+import { SourceTrustLine } from "@/components/ui/source-trust-line";
+
 import { MatchMeter } from "./match-meter";
-import { SourceTrustLine } from "./source-trust-line";
 import type { CatalogEvent } from "./types";
 
 function EventTitle({

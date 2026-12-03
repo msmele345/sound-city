@@ -4,7 +4,8 @@ import { useState } from "react";
 
 import type { TasteProfile } from "@/lib/recommendations";
 
-import { Button } from "./button";
+import { Button } from "@/components/ui/button";
+
 import {
   TasteProfileControls,
   tasteSummary,

@@ -6,11 +6,12 @@ import { isUpcomingPublicStart } from "@/lib/public-events";
 import { compareStartsAt } from "@/lib/starts-at";
 import type { EventSnapshot } from "@/lib/recommendations";
 
-import { Button } from "./button";
+import { Button } from "@/components/ui/button";
+import { SectionMark } from "@/components/ui/section-mark";
+
 import { useCatalogData } from "./catalog-context";
 import { useEventActions } from "./event-actions";
 import { EventRow } from "./event-row";
-import { SectionMark } from "./section-mark";
 import type { CatalogEvent } from "./types";
 
 const chicago = "America/Chicago";

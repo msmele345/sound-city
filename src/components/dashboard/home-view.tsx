@@ -1,12 +1,13 @@
 "use client";
 
+import { SectionMark } from "@/components/ui/section-mark";
+
 import { ArtistShowcase } from "./artist-showcase";
 import { useCatalogData } from "./catalog-context";
 import { useEventActions } from "./event-actions";
 import { NextUp } from "./next-up";
 import { usePersonalizationData } from "./personalization-context";
 import { RecommendedEvents } from "./recommended-events";
-import { SectionMark } from "./section-mark";
 import { useStyleFilter } from "./style-filter-context";
 
 export function HomeView() {
