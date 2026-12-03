@@ -1,4 +1,4 @@
-import { AdminSourceTargets } from "@/components/admin-source-targets";
+import { AdminSourceTargets } from "@/components/admin/sources/admin-source-targets";
 
 export default function AdminSourcesPage() {
   // Mirror the server-side dev-static gate: the fixture parser is only offered

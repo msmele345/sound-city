@@ -7,10 +7,9 @@ import {
   FormGrid,
   formValue,
   handleFormSubmit,
-  ProvenanceFields,
-  provenanceFromForm,
   SubmitButton,
-} from "./form-primitives";
+} from "../form-primitives";
+import { ProvenanceFields, provenanceFromForm } from "./form-primitives";
 import {
   artistLinkKinds,
   type ArtistLinkKind,

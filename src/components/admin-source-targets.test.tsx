@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { AdminSourceTargets } from "./admin-source-targets";
+import { AdminSourceTargets } from "./admin/sources/admin-source-targets";
 
 const fetchMock = vi.fn();
 
@@ -177,6 +177,33 @@ describe("AdminSourceTargets", () => {
       (option) => (option as HTMLOptionElement).value,
     );
     expect(options).toContain("dev-static");
+  });
+
+  it("keeps an existing dev-static target selectable when the parser is gated off", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ...refreshSnapshot,
+        targets: [
+          { ...refreshSnapshot.targets[0], parserStrategy: "dev-static" },
+        ],
+      }),
+    });
+
+    render(<AdminSourceTargets allowDevParser={false} />);
+
+    const targetRow = await screen.findByRole("listitem", {
+      name: /smartbarchicago\.com\/calendar source target/i,
+    });
+    const parserSelect = within(targetRow).getByLabelText(
+      /parser strategy/i,
+    ) as HTMLSelectElement;
+    const options = within(parserSelect).getAllByRole("option").map(
+      (option) => (option as HTMLOptionElement).value,
+    );
+
+    expect(options).toContain("dev-static");
+    expect(parserSelect.value).toBe("dev-static");
   });
 
   it("toggles a target's enabled state", async () => {

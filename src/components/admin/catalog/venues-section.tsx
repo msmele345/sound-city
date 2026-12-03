@@ -8,10 +8,9 @@ import {
   formNumber,
   formValue,
   handleFormSubmit,
-  ProvenanceFields,
-  provenanceFromForm,
   SubmitButton,
-} from "./form-primitives";
+} from "../form-primitives";
+import { ProvenanceFields, provenanceFromForm } from "./form-primitives";
 import type { CreateVenueInput, UpdateVenueInput, VenueRecord } from "./types";
 
 export function CreateVenueForm({

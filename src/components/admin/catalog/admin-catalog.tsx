@@ -7,11 +7,7 @@ import { useAdminSession } from "../use-admin-session";
 import { ArtistLinksList, CreateArtistLinkForm } from "./artist-links-section";
 import { ArtistsList, CreateArtistForm } from "./artists-section";
 import { CreateEventForm, EventsList } from "./events-section";
-import {
-  formValue,
-  SectionHeading,
-  SubmitButton,
-} from "./form-primitives";
+import { formValue, SectionHeading, SubmitButton } from "../form-primitives";
 import { SourceProvenanceList } from "./provenance-section";
 import { useAdminCatalog } from "./use-admin-catalog";
 import {
