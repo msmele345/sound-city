@@ -1,6 +1,6 @@
 # Sound-City V2 PRD: Auto Refresh Review Queue
 
-> Builds on `PRD.md` and the shipped v1 Admin CRUD workflow. V2 keeps Sound
+> Builds on `plans/PRD.md` and the shipped v1 Admin CRUD workflow. V2 keeps Sound
 > City Chicago-only and source-verified while reducing the manual work required
 > to find upcoming events.
 

@@ -1,6 +1,6 @@
 # Plan: Sound-City MVP
 
-> Source PRD: `PRD.md`
+> Source PRD: `plans/PRD.md`
 
 ## Architectural Decisions
 
