@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { AdminCatalog } from "./admin-catalog";
+import { AdminCatalog } from "./admin/catalog/admin-catalog";
 
 const fetchMock = vi.fn();
 
