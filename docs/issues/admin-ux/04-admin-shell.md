@@ -8,13 +8,13 @@
 
 **Status:** ready-for-agent
 
-- [ ] A shared admin layout wraps both existing routes, and existing links and bookmarks to them still work.
-- [ ] The sticky primary nav links to Catalog and Sources and sets `aria-current="page"` on the current page only. Catalog is not marked current on `/admin/sources`.
-- [ ] The masthead is compact and has a quiet link to `/`.
-- [ ] A skip link targets the only `<main id="content">`, which is also present when a view is locked. The view's unlock form renders inside it.
-- [ ] Changing admin routes moves focus to the new view's heading; the first page load does not move focus.
-- [ ] Sticky navigation does not cover focused headings or skip-link targets.
-- [ ] Tests for the old masthead's `pointer-events` class are replaced with tests of the navigation behavior.
-- [ ] Everything touched follows the design contract: 12px type floor, AA contrast on faint text, uppercase mono for labels and data only, 36px pointer / 44px touch targets, and press feedback under 200ms that is off under reduced motion.
-- [ ] Behavior is built test-first through what a maintainer can perceive or do (no class-name or DOM-nesting assertions). Admin API route tests are untouched; test, typecheck, lint, and production build pass.
-- [ ] The PR includes before-and-after screenshots at 1024×768 and 375×812 and a summary of what was checked at each width.
+- [x] A shared admin layout wraps both existing routes, and existing links and bookmarks to them still work.
+- [x] The sticky primary nav links to Catalog and Sources and sets `aria-current="page"` on the current page only. Catalog is not marked current on `/admin/sources`.
+- [x] The masthead is compact and has a quiet link to `/`.
+- [x] A skip link targets the only `<main id="content">`, which is also present when a view is locked. The view's unlock form renders inside it.
+- [x] Changing admin routes moves focus to the new view's heading; the first page load does not move focus.
+- [x] Sticky navigation does not cover focused headings or skip-link targets.
+- [x] Tests for the old masthead's `pointer-events` class are replaced with tests of the navigation behavior.
+- [x] Everything touched follows the design contract: 12px type floor, AA contrast on faint text, uppercase mono for labels and data only, 36px pointer / 44px touch targets, and press feedback under 200ms that is off under reduced motion.
+- [x] Behavior is built test-first through what a maintainer can perceive or do (no class-name or DOM-nesting assertions). Admin API route tests are untouched; test, typecheck, lint, and production build pass.
+- [x] The PR includes before-and-after screenshots at 1024×768 and 375×812 and a summary of what was checked at each width.
