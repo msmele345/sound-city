@@ -1,27 +1,28 @@
 ## WHAT — Stack & Structure
 - Project Name: Sound City
 - Runtime: Node.js 22, npm 10.9.4 or higher
-- Framework: React 19 / Next.js 
-- DB: Neon Postgres vercel
-- Key dirs: src/app/ (routes), src/components/
 - CI/CD: Vercel for deployment
 
 # Project Overview and Plan:
-See @PRD.md to review project goals
-See @plans/sound-city-mvp.md
+- `CONTEXT.md`: domain language (catalog, personalization, refresh and review).
+  Use its terms in code, tests, issues and PRs, and skip the words it lists under _Avoid_.
+  Never say bare "source": it is **provenance** (the page behind a published
+  record, stored in the `sources` table and `sourceId`) or a **source target** (a
+  URL that refresh checks). Older specs in `plans/` and `docs/` mix the two.
+- `GLOSSARY.md`: scene, style and interface vocabulary.
+- `plans/` holds the PRDs (`plans/PRD.md`, `plans/PRD-v2.md`) and the phase plans
+  and specs. `docs/` holds runbooks, design notes and issue drafts. Read
+  them when a task touches product scope, a plan phase or that area.
 
 ## UI / Design language
 The dashboard UI was redesigned (industrial-warehouse system) **after** the MVP
 plan — it is not described in the plan. Before editing any UI code
 (`src/components/`, `src/app/globals.css`, `src/app/layout.tsx`) or adding new
-components, read @docs/ux-redesign.md for the design invariants, the
+components, read docs/ux-redesign.md for the design invariants, the
 "do-not-reintroduce" list, and optional next steps.
 
 # Run Commands:
-- npm run dev
 - npm run dev:screenshots # local UX screenshots only; see docs/screenshot-fixture.md
-- npm test
-- npm run build
 - npx vercel --yes # for deploying current branch to vercel preview
 
 

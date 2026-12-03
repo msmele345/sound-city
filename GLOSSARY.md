@@ -1,0 +1,71 @@
+# Sound City Glossary
+
+The music-scene, style and interface vocabulary Sound City uses in specs, issues,
+code and copy. Product and domain terms (event, review item, refresh run and so
+on) live in [CONTEXT.md](CONTEXT.md).
+
+## Scene
+
+**House**:
+Four-on-the-floor dance music that grew out of Chicago clubs in the 1980s. The app's home genre, alongside techno.
+
+**Techno**:
+Machine-driven, repetitive dance music, often darker and harder than house. Sound City treats it as a first-class genre with its own sub-genres.
+
+**Underground**:
+Events, rooms and artists outside the obvious mainstream listings: small venues, lesser-known lineups, parties found through promoters rather than big calendars. What the discovery level asks for.
+_Avoid_: Niche, alternative, indie
+
+**After-hours**:
+A party that starts or runs late into the morning, after regular club close.
+_Avoid_: Afters, late-late
+
+**Door**:
+How entry works at a venue: cover, lines, guest list and door policy. One of the venue signal categories.
+_Avoid_: Entry, bouncer
+
+## Styles
+
+**Canonical style**:
+A style tag the app filters on reliably. Today: house, techno, acid, melodic house, deep house, and the four techno sub-genres below. The list stays open; free-form styles are still allowed.
+
+**Techno sub-genre**:
+One of four canonical techno tags: melodic, groovy, hard and trance. Incoming variants normalize to them ("melodic techno" becomes melodic, "hard techno" becomes hard), but "hard house" is not hard: it stays its own style.
+_Avoid_: Subgenre, sub-style
+
+**Acid**:
+House or techno built around the squelching TB-303 bassline. A canonical style.
+
+## Taste dimensions
+
+**Vibe**:
+The feel a listener wants from a night: raw, deep, melodic or high-energy. Melodic as a vibe is not the melodic techno sub-genre; one describes a mood, the other tags an event's sound.
+
+**Venue size**:
+The room scale a listener prefers: small room, midsize club or warehouse. It is derived from a venue's capacity.
+_Avoid_: Capacity (that is the venue's number; venue size is the preference bucket)
+
+**Start time**:
+When a listener wants to go out: early, late or after-hours.
+
+## Interface
+
+**Warehouse system**:
+The app's industrial visual language: concrete neutrals, square structure, rules instead of cards, and a single accent color. The invariants are in [docs/ux-redesign.md](docs/ux-redesign.md). Not to be confused with the warehouse venue size.
+_Avoid_: Theme, dark mode
+
+**Signal color**:
+The one amber accent, reserved for match scores, the current navigation item, section marks and focus rings.
+_Avoid_: Accent, highlight, brand color
+
+**Rule**:
+A structural line that separates content and carries hierarchy, used where other designs use cards or shadows.
+_Avoid_: Divider, border (when the role is meant), card
+
+**Spec-sheet readout**:
+Data laid out like an equipment spec sheet: an uppercase mono label above or beside its value.
+_Avoid_: Stat tile, KPI card, metric card
+
+**Quiet button**:
+The default button style: low emphasis, square, ruled.
+_Avoid_: Secondary button, ghost button

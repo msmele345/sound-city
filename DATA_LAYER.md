@@ -51,7 +51,7 @@ The current event feed is loaded by the dashboard client component.
 
 Key files:
 
-- `src/components/dashboard-shell.tsx`
+- `src/components/dashboard/event-discovery-feed.tsx`
 - `src/app/api/catalog/events/route.ts`
 - `src/app/api/catalog/venues/route.ts`
 - `src/app/api/catalog/artists/route.ts`

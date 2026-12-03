@@ -1,6 +1,6 @@
 # Plan: Sound-City V2 Auto Refresh Architecture
 
-> Source PRD: `PRD-v2.md`
+> Source PRD: `plans/PRD-v2.md`
 
 ## Architecture Summary
 
@@ -360,7 +360,7 @@ sub-genres alongside the existing free-form `styles` values.
 
 - Treat these as canonical style tags on events and artists (the existing
   `styles: string[]` columns already hold them — no schema change required).
-- Expose them in the public style filter (`src/components/dashboard-shell.tsx`)
+- Expose them in the public style filter (`src/components/dashboard/style-filter-control.tsx`)
   so users can narrow to a techno sub-genre, and in taste-profile style
   selection.
 - Parsers and the review queue should normalize incoming style text to these

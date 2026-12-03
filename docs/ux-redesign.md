@@ -54,7 +54,7 @@ values or reach for arbitrary Tailwind colors.
   (`/venues`), and **Saved** (`/saved`). The home side column also has **Next
   up** and the weekly **Artist Showcase**. Section headings may be renamed;
   the names above are the current contract, covered by
-  `dashboard-shell.test.tsx`. Admin is a footer link, not a nav item.
+  `src/components/dashboard-shell.test.tsx`. Admin is a footer link, not a nav item.
 - **Shared primitives:** `Button` (quiet and pressed), `Chip`, `SegmentedControl`,
   `SectionMark`, `LoadingRows`, `LoadError`, `SourceTrustLine`, the `motion`
   helper, and the `format` helpers live in `src/components/ui/`, shared by
