@@ -133,7 +133,7 @@ export function AdminCatalog() {
               onUpdate={catalog.updateVenueSignal}
               onDelete={catalog.deleteVenueSignal}
             />
-            <SourceProvenanceList sources={catalog.snapshot.sources} />
+            <SourceProvenanceList records={catalog.snapshot.sources} />
           </section>
         </main>
       )}

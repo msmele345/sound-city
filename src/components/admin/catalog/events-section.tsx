@@ -145,7 +145,7 @@ export function EventsList({
                     name="styles"
                     defaultValue={event.styles.join(", ")}
                   />
-                  <ProvenanceFields source={event.source} />
+                  <ProvenanceFields provenance={event.source} />
                 </FormGrid>
                 <div className="mt-4">
                   <SubmitButton>Save changes</SubmitButton>

@@ -147,7 +147,7 @@ export function VenueSignalsList({
                     name="value"
                     defaultValue={signal.value}
                   />
-                  <ProvenanceFields source={signal.source} />
+                  <ProvenanceFields provenance={signal.source} />
                 </FormGrid>
                 <div className="mt-4">
                   <SubmitButton>Save changes</SubmitButton>

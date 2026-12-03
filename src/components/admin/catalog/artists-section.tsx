@@ -145,7 +145,7 @@ export function ArtistsList({
                     />
                     Showcase artist
                   </label>
-                  <ProvenanceFields source={artist.source} />
+                  <ProvenanceFields provenance={artist.source} />
                 </FormGrid>
                 <div className="mt-4">
                   <SubmitButton>Save changes</SubmitButton>

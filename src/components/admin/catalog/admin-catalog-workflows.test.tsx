@@ -49,12 +49,12 @@ function makeSnapshot(venueName = "smartbar") {
         citySlug: "chicago",
         name: "Posthuman",
         slug: "posthuman",
-        bio: "Acid and techno act.",
+        bio: "Acid and techno artist.",
         styles: ["techno", "acid"],
         showcase: true,
         source: {
           id: "source_posthuman",
-          title: "Posthuman source",
+          title: "Posthuman profile page",
           url: "https://example.com/posthuman",
           lastVerifiedAt: "2026-05-15",
         },
@@ -87,7 +87,7 @@ function makeSnapshot(venueName = "smartbar") {
         styles: ["techno", "acid"],
         source: {
           id: "source_event",
-          title: "Family Matters listing",
+          title: "Family Matters event page",
           url: "https://example.com/event",
           lastVerifiedAt: "2026-05-15",
         },

@@ -94,19 +94,27 @@ export function TextAreaField({
   );
 }
 
-export function ProvenanceFields({ source }: { source?: ProvenanceRecord }) {
+export function ProvenanceFields({
+  provenance,
+}: {
+  provenance?: ProvenanceRecord;
+}) {
   return (
     <>
       <Field
         label="Source title"
         name="sourceTitle"
-        defaultValue={source?.title}
+        defaultValue={provenance?.title}
       />
-      <Field label="Source URL" name="sourceUrl" defaultValue={source?.url} />
+      <Field
+        label="Source URL"
+        name="sourceUrl"
+        defaultValue={provenance?.url}
+      />
       <Field
         label="Last verified"
         name="sourceLastVerifiedAt"
-        defaultValue={source?.lastVerifiedAt}
+        defaultValue={provenance?.lastVerifiedAt}
         type="date"
       />
     </>

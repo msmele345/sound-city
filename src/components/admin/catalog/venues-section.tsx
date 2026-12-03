@@ -133,7 +133,7 @@ export function VenuesList({
                     type="number"
                     defaultValue={venue.capacity ?? undefined}
                   />
-                  <ProvenanceFields source={venue.source} />
+                  <ProvenanceFields provenance={venue.source} />
                 </FormGrid>
                 <div className="mt-4">
                   <SubmitButton>Save changes</SubmitButton>

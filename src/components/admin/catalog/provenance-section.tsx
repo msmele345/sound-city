@@ -3,9 +3,9 @@
 import type { ProvenanceRecord } from "./types";
 
 export function SourceProvenanceList({
-  sources,
+  records,
 }: {
-  sources: ProvenanceRecord[];
+  records: ProvenanceRecord[];
 }) {
   return (
     <section aria-labelledby="sources-heading">
@@ -16,19 +16,19 @@ export function SourceProvenanceList({
         Source Provenance
       </h2>
       <ol className="mt-2">
-        {sources.map((source, index) => (
+        {records.map((provenance, index) => (
           <li
-            key={`${source.url}-${index}`}
+            key={`${provenance.url}-${index}`}
             className="border-b border-rule py-4"
           >
             <h3 className="font-display text-xl uppercase text-ink">
-              {source.title}
+              {provenance.title}
             </h3>
             <p className="mt-1 font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-faint">
-              Verified {source.lastVerifiedAt}
+              Verified {provenance.lastVerifiedAt}
             </p>
             <a
-              href={source.url}
+              href={provenance.url}
               target="_blank"
               rel="noreferrer"
               className="mt-2 inline-flex font-mono text-[0.68rem] uppercase tracking-[0.14em] text-signal underline decoration-rule-strong underline-offset-4"

@@ -151,7 +151,7 @@ export function ArtistLinksList({
                     defaultValue={link.label}
                   />
                   <Field label="Link URL" name="url" defaultValue={link.url} />
-                  <ProvenanceFields source={link.source} />
+                  <ProvenanceFields provenance={link.source} />
                 </FormGrid>
                 <div className="mt-4">
                   <SubmitButton>Save changes</SubmitButton>
