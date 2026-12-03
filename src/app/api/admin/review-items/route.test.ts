@@ -538,4 +538,56 @@ describe("admin review-items route handlers", () => {
     const body = await response.json();
     expect(body.error).toMatch(/past event/i);
   });
+
+  it("bulk-rejects expired pending event items via action=reject-expired while keeping upcoming items pending", async () => {
+    const pastItem = await createPendingReviewItem({
+      title: "Expired Bulk Route Event",
+      venueName: "Smartbar",
+      venueSlug: "smartbar",
+      startsAt: "2020-01-02T03:00:00.000Z",
+      styles: ["house"],
+    });
+    const upcomingItem = await createPendingReviewItem({
+      title: "Upcoming Bulk Route Event",
+      venueName: "Smartbar",
+      venueSlug: "smartbar",
+      startsAt: new Date(Date.now() + 14 * 86_400_000).toISOString(),
+      styles: ["techno"],
+    });
+
+    const response = await POST(
+      requestFor("/api/admin/review-items", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "reject-expired",
+          city: "chicago",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.rejectedCount).toBeGreaterThanOrEqual(1);
+    expect(
+      (body.reviewItems as { id: string; status: string; rejectionReason: string }[]).some(
+        (item) =>
+          item.id === pastItem.id &&
+          item.status === "rejected" &&
+          item.rejectionReason === "event-passed",
+      ),
+    ).toBe(true);
+    expect(
+      (body.reviewItems as { id: string }[]).some(
+        (item) => item.id === upcomingItem.id,
+      ),
+    ).toBe(false);
+
+    const pendingResponse = await GET(
+      requestFor("/api/admin/review-items?city=chicago&status=pending"),
+    );
+    const pendingBody = await pendingResponse.json();
+    const pendingIds = (pendingBody.items as { id: string }[]).map((i) => i.id);
+    expect(pendingIds).toContain(upcomingItem.id);
+    expect(pendingIds).not.toContain(pastItem.id);
+  });
 });

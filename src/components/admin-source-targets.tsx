@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
+import { isPastPublicStart, isUpcomingPublicStart } from "@/lib/public-events";
+
 type SourceOwnerKind =
   | "listing-platform"
   | "venue"
@@ -311,6 +313,84 @@ function draftTitle(item: ReviewItemRecord) {
   return typeof title === "string" && title.trim() ? title : "Untitled draft";
 }
 
+const chicagoTimeZone = "America/Chicago";
+
+function draftStartsAt(item: ReviewItemRecord): string | null {
+  const value = item.normalizedDraft.startsAt;
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+const eventReviewLanes = new Set<ReviewLane>([
+  "new-event",
+  "proposed-update",
+  "possible-duplicate",
+]);
+
+function isEventReviewLane(lane: ReviewLane): boolean {
+  return eventReviewLanes.has(lane);
+}
+
+function isPastEventDraft(item: ReviewItemRecord, now: Date): boolean {
+  if (!isEventReviewLane(item.lane)) {
+    return false;
+  }
+  return isPastPublicStart(item.normalizedDraft.startsAt, now, chicagoTimeZone);
+}
+
+const reviewDateFormatter = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: chicagoTimeZone,
+});
+
+const reviewTimeFormatter = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: chicagoTimeZone,
+});
+
+function formatReviewEventStart(startsAt: string): string | null {
+  const timestamp = Date.parse(startsAt);
+  if (!Number.isFinite(timestamp)) {
+    return null;
+  }
+  const date = new Date(timestamp);
+  return `${reviewDateFormatter.format(date)} / ${reviewTimeFormatter.format(date)}`;
+}
+
+function sortLaneReviewItems(
+  lane: ReviewLane,
+  items: ReviewItemRecord[],
+  now: Date,
+): ReviewItemRecord[] {
+  if (!isEventReviewLane(lane)) {
+    return items;
+  }
+
+  const rank = (item: ReviewItemRecord): [number, number] => {
+    const startsAt = draftStartsAt(item);
+    const timestamp = startsAt ? Date.parse(startsAt) : Number.NaN;
+    if (!Number.isFinite(timestamp)) {
+      return [1, 0];
+    }
+    if (isUpcomingPublicStart(startsAt!, now, chicagoTimeZone)) {
+      return [0, timestamp];
+    }
+    return [2, -timestamp];
+  };
+
+  return [...items].sort((left, right) => {
+    const [leftGroup, leftKey] = rank(left);
+    const [rightGroup, rightKey] = rank(right);
+    if (leftGroup !== rightGroup) {
+      return leftGroup - rightGroup;
+    }
+    return leftKey - rightKey;
+  });
+}
+
 function metricLine(run: RefreshRunRecord) {
   return [
     `${run.sourceTargetsChecked} target`,
@@ -417,6 +497,7 @@ function ReviewLanePanel({
   lane,
   items,
   pendingCount,
+  now,
   onApprove,
   onReject,
   onUpdateDraft,
@@ -424,6 +505,7 @@ function ReviewLanePanel({
   lane: ReviewLane;
   items: ReviewItemRecord[];
   pendingCount: number;
+  now: Date;
   onApprove(
     id: string,
     extra?: {
@@ -490,23 +572,40 @@ function ReviewLanePanel({
         <p className="mt-2 text-sm text-ink-dim">No items</p>
       ) : (
         <ol className="mt-2">
-          {items.map((item) => (
-            <li key={item.id} className="border-t border-rule py-2">
-              <div className="grid gap-2">
-                <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => toggleExpanded(item.id)}
-                    className="block w-full truncate text-left text-sm text-ink hover:text-signal"
-                  >
-                    {draftTitle(item)}
-                  </button>
-                  <p className="font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-faint">
-                    {item.status} / {item.confidence}% confidence
-                    {item.reviewedAt
-                      ? ` / reviewed ${item.reviewedAt.slice(0, 10)}`
-                      : ""}
-                  </p>
+          {items.map((item) => {
+            const startsAt = draftStartsAt(item);
+            const formattedStart = startsAt
+              ? formatReviewEventStart(startsAt)
+              : null;
+            const pastPendingDraft =
+              item.status === "pending" && isPastEventDraft(item, now);
+            return (
+              <li key={item.id} className="border-t border-rule py-2">
+                <div className="grid gap-2">
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleExpanded(item.id)}
+                      className="block w-full truncate text-left text-sm text-ink hover:text-signal"
+                    >
+                      {draftTitle(item)}
+                    </button>
+                    {formattedStart ? (
+                      <p className="mt-1 flex flex-wrap items-center gap-2 font-mono text-label uppercase tracking-[0.14em] text-ink-dim">
+                        {pastPendingDraft ? (
+                          <span className="border border-rule-strong px-1.5 py-0.5 text-ink">
+                            Past
+                          </span>
+                        ) : null}
+                        <span>{formattedStart}</span>
+                      </p>
+                    ) : null}
+                    <p className="font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-faint">
+                      {item.status} / {item.confidence}% confidence
+                      {item.reviewedAt
+                        ? ` / reviewed ${item.reviewedAt.slice(0, 10)}`
+                        : ""}
+                    </p>
                   {item.rejectionReason ? (
                     <p className="mt-1 text-xs text-ink-dim">
                       Rejected: {item.rejectionReason}
@@ -668,10 +767,12 @@ function ReviewLanePanel({
                       </ul>
                     ) : null}
                   </div>
+                  {/* Decision history / details end */}
                 </div>
               ) : null}
             </li>
-          ))}
+            );
+          })}
         </ol>
       )}
     </section>
@@ -1013,6 +1114,22 @@ export function AdminSourceTargets({
   const [reviewStatusFilter, setReviewStatusFilter] = useState<
     "pending" | "approved" | "rejected" | "all"
   >("pending");
+  const [isRejectingExpired, setIsRejectingExpired] = useState(false);
+
+  const reviewNow = useMemo(
+    () => new Date(),
+    // Re-evaluate cutoff whenever the review queue reloads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [refreshSnapshot.reviewItems],
+  );
+  const expiredPendingCount = useMemo(
+    () =>
+      refreshSnapshot.reviewItems.filter(
+        (item) =>
+          item.status === "pending" && isPastEventDraft(item, reviewNow),
+      ).length,
+    [refreshSnapshot.reviewItems, reviewNow],
+  );
 
   async function reviewAction(
     action: "approve" | "reject",
@@ -1038,6 +1155,42 @@ export function AdminSourceTargets({
       await loadSources();
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Review action failed");
+    }
+  }
+
+  async function rejectExpiredReviewItems() {
+    if (isRejectingExpired) {
+      return;
+    }
+    setIsRejectingExpired(true);
+    try {
+      setStatus("Rejecting expired review items");
+      const response = await fetch("/api/admin/review-items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...adminHeaders() },
+        body: JSON.stringify({ action: "reject-expired", city: "chicago" }),
+      });
+      const body = (await response.json()) as {
+        rejectedCount?: number;
+        error?: string;
+      };
+      if (!response.ok) {
+        if (response.status === 401) setRequiresSecret(true);
+        throw new Error(body.error ?? "Failed to reject expired review items");
+      }
+      const count = body.rejectedCount ?? 0;
+      await loadSources();
+      setStatus(
+        `Rejected ${count} expired review item${count === 1 ? "" : "s"}`,
+      );
+    } catch (error) {
+      setStatus(
+        error instanceof Error
+          ? error.message
+          : "Failed to reject expired review items",
+      );
+    } finally {
+      setIsRejectingExpired(false);
     }
   }
 
@@ -1348,38 +1501,55 @@ export function AdminSourceTargets({
             </section>
 
             <section aria-label="Review lanes" className="border-b border-rule pb-6">
-              <div className="mb-4 flex flex-wrap items-center gap-3">
-                <span className="font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-faint">
-                  Show:
-                </span>
-                {(["pending", "approved", "rejected", "all"] as const).map(
-                  (filter) => (
-                    <button
-                      key={filter}
-                      type="button"
-                      onClick={() => setReviewStatusFilter(filter)}
-                      className={`border px-2 py-1 font-mono text-[0.68rem] uppercase tracking-[0.14em] transition-colors ${
-                        reviewStatusFilter === filter
-                          ? "border-signal text-signal"
-                          : "border-rule text-ink-dim hover:text-signal"
-                      }`}
-                    >
-                      {filter}
-                    </button>
-                  ),
-                )}
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-faint">
+                    Show:
+                  </span>
+                  {(["pending", "approved", "rejected", "all"] as const).map(
+                    (filter) => (
+                      <button
+                        key={filter}
+                        type="button"
+                        onClick={() => setReviewStatusFilter(filter)}
+                        className={`border px-2 py-1 font-mono text-[0.68rem] uppercase tracking-[0.14em] transition-colors ${
+                          reviewStatusFilter === filter
+                            ? "border-signal text-signal"
+                            : "border-rule text-ink-dim hover:text-signal"
+                        }`}
+                      >
+                        {filter}
+                      </button>
+                    ),
+                  )}
+                </div>
+                {expiredPendingCount > 0 ? (
+                  <button
+                    type="button"
+                    disabled={isRejectingExpired}
+                    onClick={rejectExpiredReviewItems}
+                    className="min-h-9 border border-rule px-3 py-1.5 font-mono text-label uppercase tracking-[0.14em] text-signal transition-colors duration-150 pointer-coarse:min-h-11 hover:bg-panel hover:text-ink disabled:opacity-40"
+                  >
+                    Reject expired ({expiredPendingCount})
+                  </button>
+                ) : null}
               </div>
               <div className="grid gap-5 sm:grid-cols-2">
                 {reviewLanes.map((lane) => {
                   const allLaneItems = refreshSnapshot.reviewItems.filter(
                     (item) => item.lane === lane,
                   );
-                  const items =
+                  const filteredItems =
                     reviewStatusFilter === "all"
                       ? allLaneItems
                       : allLaneItems.filter(
                           (item) => item.status === reviewStatusFilter,
                         );
+                  const items = sortLaneReviewItems(
+                    lane,
+                    filteredItems,
+                    reviewNow,
+                  );
                   const pendingCount = allLaneItems.filter(
                     (item) => item.status === "pending",
                   ).length;
@@ -1389,6 +1559,7 @@ export function AdminSourceTargets({
                       lane={lane}
                       items={items}
                       pendingCount={pendingCount}
+                      now={reviewNow}
                       onApprove={(id, extra) =>
                         reviewAction("approve", id, extra)
                       }

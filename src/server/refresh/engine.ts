@@ -1,9 +1,10 @@
-import { isUpcomingPublicStart } from "@/lib/public-events";
+import { isPastPublicStart } from "@/lib/public-events";
 import type { CatalogReader } from "../catalog/catalog-store";
 import { parseDevStaticTarget } from "./dev-parser";
 import { externalFetcher } from "./external-fetcher";
 import { deriveSourceTargetHealth } from "./health";
 import type { RefreshStore } from "./refresh-store";
+import { expirePastPendingReviewItems } from "./review-operations";
 import { parseRssEventFeedTarget } from "./rss-event-feed-parser";
 import type {
   CreateReviewItemInput,
@@ -36,30 +37,21 @@ async function resolveCityTimeZone(
   );
 }
 
-function isPastEventStart(
-  startsAt: string,
-  now: Date,
-  timeZone: string,
-): boolean {
-  return (
-    Number.isFinite(Date.parse(startsAt)) &&
-    !isUpcomingPublicStart(startsAt, now, timeZone)
-  );
-}
+const eventCandidateLanes = new Set<ParserCandidate["lane"]>([
+  "new-event",
+  "proposed-update",
+  "possible-duplicate",
+]);
 
 function isPastEventCandidate(
   candidate: ParserCandidate,
   now: Date,
   timeZone: string,
 ): boolean {
-  if (candidate.lane === "source-health" || candidate.lane === "stale-task") {
+  if (!eventCandidateLanes.has(candidate.lane)) {
     return false;
   }
-  const startsAt = candidate.normalizedDraft.startsAt;
-  if (typeof startsAt !== "string" || !startsAt.trim()) {
-    return false;
-  }
-  return isPastEventStart(startsAt, now, timeZone);
+  return isPastPublicStart(candidate.normalizedDraft.startsAt, now, timeZone);
 }
 
 type RunManualRefreshInput = {
@@ -362,7 +354,7 @@ async function createStaleTasksForPastEvents(
   const pastEvents = events.filter(
     (event) =>
       !existingStaleEntityIds.has(event.id) &&
-      isPastEventStart(event.startsAt, now, city.timeZone),
+      isPastPublicStart(event.startsAt, now, city.timeZone),
   );
   const items: ReviewItemRecord[] = [];
 
@@ -907,6 +899,20 @@ async function executeRefresh(
       await log(store, run.id, {
         level: "warning",
         message: "No eligible source targets found",
+      });
+    }
+
+    const { expiredItems } = await expirePastPendingReviewItems(
+      store,
+      catalogStore,
+      input.cityId,
+      "refresh-engine",
+      { now: runNow },
+    );
+    if (expiredItems.length > 0) {
+      await log(store, run.id, {
+        level: "info",
+        message: `Expired ${expiredItems.length} past pending review item(s)`,
       });
     }
 

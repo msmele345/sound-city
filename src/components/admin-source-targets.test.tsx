@@ -694,4 +694,203 @@ describe("AdminSourceTargets", () => {
       }),
     );
   });
+
+  it("sorts upcoming review items ahead of past items and shows Chicago start time with a PAST badge", async () => {
+    const pastStart = "2020-01-15T04:00:00.000Z"; // Tue, Jan 14, 2020 / 10:00 PM Chicago
+    const soonStart = new Date(Date.now() + 2 * 86_400_000).toISOString();
+    const laterStart = new Date(Date.now() + 10 * 86_400_000).toISOString();
+
+    const reviewItems = [
+      {
+        id: "review_item_past",
+        runId: "refresh_run_city_chicago_1",
+        lane: "new-event",
+        status: "pending",
+        priority: 80,
+        confidence: 85,
+        normalizedDraft: {
+          title: "Ancient Past Show",
+          startsAt: pastStart,
+        },
+        evidence: { sourceUrls: ["https://fixtures.test"], excerpts: [], contentHashes: [] },
+      },
+      {
+        id: "review_item_later",
+        runId: "refresh_run_city_chicago_1",
+        lane: "new-event",
+        status: "pending",
+        priority: 80,
+        confidence: 90,
+        normalizedDraft: {
+          title: "Later Upcoming Show",
+          startsAt: laterStart,
+        },
+        evidence: { sourceUrls: ["https://fixtures.test"], excerpts: [], contentHashes: [] },
+      },
+      {
+        id: "review_item_soon",
+        runId: "refresh_run_city_chicago_1",
+        lane: "new-event",
+        status: "pending",
+        priority: 80,
+        confidence: 88,
+        normalizedDraft: {
+          title: "Soonest Upcoming Show",
+          startsAt: soonStart,
+        },
+        evidence: { sourceUrls: ["https://fixtures.test"], excerpts: [], contentHashes: [] },
+      },
+    ];
+
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/admin/source-targets?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => refreshSnapshot });
+      }
+      if (url === "/api/admin/refresh-runs?city=chicago") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            runs: [],
+            logsByRun: {},
+            outcomesByRun: {},
+            reviewItems,
+          }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected fetch ${url}`));
+    });
+
+    render(<AdminSourceTargets allowDevParser={false} />);
+
+    const newEventLane = await screen.findByRole("region", {
+      name: /new event lane/i,
+    });
+    const rows = await within(newEventLane).findAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent("Soonest Upcoming Show");
+    expect(rows[1]).toHaveTextContent("Later Upcoming Show");
+    expect(rows[2]).toHaveTextContent("Ancient Past Show");
+
+    expect(rows[0]).not.toHaveTextContent(/\bpast\b/i);
+    expect(rows[2]).toHaveTextContent(/\bpast\b/i);
+    expect(rows[2]).toHaveTextContent(/Jan 14, 2020/i);
+    expect(rows[2]).toHaveTextContent(/10:00 PM/i);
+  });
+
+  it("offers a one-click Reject expired action for past pending event items and reloads the queue", async () => {
+    const user = userEvent.setup();
+    const upcomingStart = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    let expiredCleared = false;
+
+    const initialItems = [
+      {
+        id: "review_item_past_1",
+        runId: "refresh_run_city_chicago_1",
+        lane: "new-event",
+        status: "pending",
+        priority: 80,
+        confidence: 85,
+        normalizedDraft: {
+          title: "Expired Event One",
+          startsAt: "2020-01-10T03:00:00.000Z",
+        },
+        evidence: { sourceUrls: ["https://fixtures.test"], excerpts: [], contentHashes: [] },
+      },
+      {
+        id: "review_item_past_2",
+        runId: "refresh_run_city_chicago_1",
+        lane: "proposed-update",
+        status: "pending",
+        priority: 70,
+        confidence: 80,
+        normalizedDraft: {
+          title: "Expired Update Two",
+          startsAt: "2020-02-10T03:00:00.000Z",
+        },
+        evidence: { sourceUrls: ["https://fixtures.test"], excerpts: [], contentHashes: [] },
+      },
+      {
+        id: "review_item_stale_task",
+        runId: "refresh_run_city_chicago_1",
+        lane: "stale-task",
+        status: "pending",
+        priority: 10,
+        confidence: 100,
+        normalizedDraft: {
+          title: "Catalog Stale Show",
+          startsAt: "2020-01-01T03:00:00.000Z",
+        },
+        evidence: { sourceUrls: ["https://fixtures.test"], excerpts: [], contentHashes: [] },
+      },
+      {
+        id: "review_item_upcoming",
+        runId: "refresh_run_city_chicago_1",
+        lane: "new-event",
+        status: "pending",
+        priority: 80,
+        confidence: 90,
+        normalizedDraft: {
+          title: "Active Upcoming Show",
+          startsAt: upcomingStart,
+        },
+        evidence: { sourceUrls: ["https://fixtures.test"], excerpts: [], contentHashes: [] },
+      },
+    ];
+
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/api/admin/source-targets?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => refreshSnapshot });
+      }
+      if (url === "/api/admin/refresh-runs?city=chicago") {
+        const items = expiredCleared
+          ? initialItems.map((item) =>
+              item.id.startsWith("review_item_past_")
+                ? { ...item, status: "rejected", rejectionReason: "event-passed" }
+                : item,
+            )
+          : initialItems;
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            runs: [],
+            logsByRun: {},
+            outcomesByRun: {},
+            reviewItems: items,
+          }),
+        });
+      }
+      if (url === "/api/admin/review-items" && init?.method === "POST") {
+        expiredCleared = true;
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            rejectedCount: 2,
+            reviewItems: [],
+          }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected fetch ${url}`));
+    });
+
+    render(<AdminSourceTargets allowDevParser={false} />);
+
+    const rejectExpiredButton = await screen.findByRole("button", {
+      name: /reject expired \(2\)/i,
+    });
+    await user.click(rejectExpiredButton);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/admin/review-items",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ action: "reject-expired", city: "chicago" }),
+      }),
+    );
+
+    const alert = screen.getByRole("alert", { name: /source targets status/i });
+    expect(alert).toHaveTextContent(/rejected 2 expired review items/i);
+    expect(
+      screen.queryByRole("button", { name: /reject expired/i }),
+    ).not.toBeInTheDocument();
+  });
 });

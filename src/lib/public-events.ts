@@ -22,6 +22,19 @@ export function isUpcomingPublicStart(
   return Number.isFinite(start) && start > cutoff;
 }
 
+export function isPastPublicStart(
+  startsAt: unknown,
+  now: Date,
+  timeZone: string,
+): boolean {
+  return (
+    typeof startsAt === "string" &&
+    startsAt.trim().length > 0 &&
+    Number.isFinite(Date.parse(startsAt)) &&
+    !isUpcomingPublicStart(startsAt, now, timeZone)
+  );
+}
+
 type ZonedParts = {
   year: number;
   month: number;
