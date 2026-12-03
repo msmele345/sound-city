@@ -1,6 +1,6 @@
-import { isUpcomingPublicStart } from "@/lib/public-events";
+import { isPastPublicStart, isUpcomingPublicStart } from "@/lib/public-events";
 import { normalizeStyleTags } from "@/lib/style-normalization";
-import type { CatalogStore } from "../catalog/catalog-store";
+import type { CatalogReader, CatalogStore } from "../catalog/catalog-store";
 import * as CatalogOps from "../catalog/operations";
 import type { CreateEventInput, SourceInput } from "../catalog/types";
 import type { RefreshStore } from "./refresh-store";
@@ -32,6 +32,17 @@ export type ApproveResult = {
 export type RejectResult = {
   reviewItem: ReviewItemRecord;
 };
+
+export type ExpirePastOptions = {
+  now?: Date;
+};
+
+export type ExpirePastResult = {
+  expiredItems: ReviewItemRecord[];
+};
+
+const expiredEventRejectionReason = "event-passed";
+const expiredEventRejectionNotes = "Event start date passed before approval";
 
 // ─── Validation ───────────────────────────────────────────────────
 
@@ -549,4 +560,78 @@ export async function rejectReviewItem(
 
     return { reviewItem: updated };
   });
+}
+
+const expirableEventLanes = new Set<ReviewLane>([
+  "new-event",
+  "proposed-update",
+  "possible-duplicate",
+]);
+
+function isPastPendingEventReviewItem(
+  item: ReviewItemRecord,
+  referenceNow: Date,
+  timeZone: string,
+): boolean {
+  if (item.status !== "pending" || !expirableEventLanes.has(item.lane)) {
+    return false;
+  }
+  return isPastPublicStart(item.normalizedDraft.startsAt, referenceNow, timeZone);
+}
+
+/**
+ * Auto-reject pending event review items whose start date has passed.
+ * Does not increment source-target rejection counters because natural time
+ * passage is not a source-quality rejection.
+ */
+export async function expirePastPendingReviewItems(
+  refreshStore: RefreshStore,
+  catalogStore: CatalogReader | undefined,
+  cityId: string,
+  reviewer: string,
+  options: ExpirePastOptions = {},
+): Promise<ExpirePastResult> {
+  const referenceNow = options.now ?? new Date();
+  const cities = catalogStore ? await catalogStore.listCities() : [];
+  const timeZone =
+    cities.find((candidate) => candidate.id === cityId)?.timeZone ??
+    defaultCityTimeZone;
+
+  const items = await refreshStore.listReviewItems(cityId);
+  const expirable = items.filter((item) =>
+    isPastPendingEventReviewItem(item, referenceNow, timeZone),
+  );
+  if (expirable.length === 0) {
+    return { expiredItems: [] };
+  }
+
+  const reviewedAt = referenceNow.toISOString();
+  const expiredItems = await refreshStore.withTransaction(async (txStore) => {
+    const updatedItems: ReviewItemRecord[] = [];
+    for (const item of expirable) {
+      const current = await txStore.getReviewItem(item.id);
+      if (!current || !isPastPendingEventReviewItem(current, referenceNow, timeZone)) {
+        continue;
+      }
+      const updated = await txStore.updateReviewItem(item.id, {
+        status: "rejected",
+        reviewedBy: reviewer,
+        reviewedAt,
+        rejectionReason: expiredEventRejectionReason,
+        reviewNotes: expiredEventRejectionNotes,
+      });
+      await txStore.createDecisionHistory({
+        reviewItemId: item.id,
+        decision: "rejected",
+        fieldName: null,
+        reason: expiredEventRejectionReason,
+        notes: expiredEventRejectionNotes,
+        reviewedBy: reviewer,
+      });
+      updatedItems.push(updated);
+    }
+    return updatedItems;
+  });
+
+  return { expiredItems };
 }

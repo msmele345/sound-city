@@ -4,6 +4,7 @@ import { getCatalogStore } from "@/server/catalog/catalog-store";
 import { getRefreshStore } from "@/server/refresh/refresh-store";
 import {
   approveReviewItem,
+  expirePastPendingReviewItems,
   rejectReviewItem,
 } from "@/server/refresh/review-operations";
 import type { ApproveOptions } from "@/server/refresh/review-operations";
@@ -82,11 +83,12 @@ function cityIdFromSlug(citySlug: string) {
 
 // ─── Request body types ───────────────────────────────────────────
 
-type ReviewAction = "approve" | "reject";
+type ReviewAction = "approve" | "reject" | "reject-expired";
 
 type ReviewActionBody = {
   action: ReviewAction;
-  id: string;
+  id?: string;
+  city?: string;
   acceptedFields?: string[];
   editedDraft?: Record<string, unknown>;
   reason?: string;
@@ -182,9 +184,9 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * Approve or reject review items.
+ * Approve, reject, or bulk-reject expired review items.
  * `POST /api/admin/review-items`
- * Body: { action: "approve" | "reject", id, acceptedFields?, editedDraft?, reason?, notes? }
+ * Body: { action: "approve" | "reject" | "reject-expired", id?, city?, acceptedFields?, editedDraft?, reason?, notes? }
  */
 export async function POST(request: NextRequest) {
   const protection = adminProtectionResponse(request);
@@ -242,6 +244,30 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           { reviewItem: result.reviewItem, history },
           { status: 200 },
+        );
+      }
+
+      case "reject-expired": {
+        if (body.city !== undefined && typeof body.city !== "string") {
+          throw new Error("city must be a string");
+        }
+        const citySlug =
+          body.city?.trim() ||
+          request.nextUrl.searchParams.get("city")?.trim() ||
+          "chicago";
+        const result = await expirePastPendingReviewItems(
+          refreshStore,
+          catalogStore,
+          cityIdFromSlug(citySlug),
+          reviewer,
+        );
+
+        return NextResponse.json(
+          {
+            rejectedCount: result.expiredItems.length,
+            reviewItems: result.expiredItems,
+          },
+          { status: 200, headers: { "Cache-Control": "no-store" } },
         );
       }
 

@@ -2813,4 +2813,155 @@ describe("refresh engine", () => {
       .map((item) => item.targetEntityId);
     expect(staleEntityIds).toEqual(["event_past_listing"]);
   });
+
+  it("auto-expires pre-existing past pending event review items during refresh without penalizing source targets", async () => {
+    const store = createSeedRefreshStore();
+    const owner = await store.createSourceOwner({
+      cityId: "city_chicago",
+      name: "Backlog Venue",
+      slug: "backlog-venue",
+      kind: "venue",
+      notes: "",
+    });
+    const target = await store.createSourceTarget({
+      cityId: "city_chicago",
+      ownerId: owner.id,
+      url: "https://backlog-venue.test/events.ics",
+      sourceType: "official-venue-calendar",
+      parserStrategy: "venue-calendar",
+      trustLevel: "primary",
+      enabled: true,
+      confidenceAdjustment: 0,
+      healthStatus: "healthy",
+      refreshCadence: "daily",
+      notes: "",
+    });
+
+    const pastPending = await store.createReviewItem({
+      cityId: "city_chicago",
+      runId: "prior_run_1",
+      sourceTargetId: target.id,
+      lane: "new-event",
+      priority: 80,
+      confidence: 85,
+      confidenceReasons: ["venue calendar"],
+      targetEntityType: "event",
+      targetEntityId: null,
+      matchFingerprint: "backlog-past-event",
+      normalizedDraft: {
+        title: "Old Unreviewed Show",
+        venueName: "Backlog Venue",
+        startsAt: "2026-06-10T03:00:00.000Z",
+      },
+      fieldDiffs: null,
+      linkedDrafts: [],
+      conflicts: null,
+      evidence: {
+        sourceUrls: [target.url],
+        excerpts: ["Old Unreviewed Show"],
+        contentHashes: ["hash_old"],
+      },
+      parserVersion: "venue-calendar@1",
+      fetchTimestamp: "2026-06-01T12:00:00.000Z",
+    });
+
+    const upcomingPending = await store.createReviewItem({
+      cityId: "city_chicago",
+      runId: "prior_run_1",
+      sourceTargetId: target.id,
+      lane: "new-event",
+      priority: 80,
+      confidence: 85,
+      confidenceReasons: ["venue calendar"],
+      targetEntityType: "event",
+      targetEntityId: null,
+      matchFingerprint: "backlog-upcoming-event",
+      normalizedDraft: {
+        title: "Upcoming Backlog Show",
+        venueName: "Backlog Venue",
+        startsAt: "2026-07-15T03:00:00.000Z",
+      },
+      fieldDiffs: null,
+      linkedDrafts: [],
+      conflicts: null,
+      evidence: {
+        sourceUrls: [target.url],
+        excerpts: ["Upcoming Backlog Show"],
+        contentHashes: ["hash_upcoming"],
+      },
+      parserVersion: "venue-calendar@1",
+      fetchTimestamp: "2026-06-01T12:00:00.000Z",
+    });
+
+    const staleTask = await store.createReviewItem({
+      cityId: "city_chicago",
+      runId: "prior_run_1",
+      sourceTargetId: null,
+      lane: "stale-task",
+      priority: 10,
+      confidence: 100,
+      confidenceReasons: ["startsAt is before current time"],
+      targetEntityType: "event",
+      targetEntityId: "event_existing_stale",
+      matchFingerprint: "stale:event_existing_stale",
+      normalizedDraft: {
+        title: "Catalog Past Show",
+        startsAt: "2026-05-01T03:00:00.000Z",
+      },
+      fieldDiffs: null,
+      linkedDrafts: [],
+      conflicts: null,
+      evidence: {
+        sourceUrls: ["https://backlog-venue.test/past"],
+        excerpts: ["Catalog Past Show"],
+        contentHashes: ["stale:event_existing_stale"],
+      },
+      parserVersion: "stale-detector@1",
+      fetchTimestamp: "2026-06-01T12:00:00.000Z",
+    });
+
+    const result = await runManualRefresh(store, {
+      cityId: "city_chicago",
+      triggeredBy: "admin-secret",
+      now: new Date("2026-07-01T18:00:00.000Z"),
+      fetcher: async () => ({
+        body: [
+          "BEGIN:VCALENDAR",
+          "VERSION:2.0",
+          "BEGIN:VEVENT",
+          "UID:future-show@backlog-venue.test",
+          "SUMMARY:Brand New Future Show",
+          "DTSTART:20260720T030000Z",
+          "LOCATION:Backlog Venue",
+          "END:VEVENT",
+          "END:VCALENDAR",
+        ].join("\r\n"),
+        contentType: "text/calendar",
+        status: 200,
+      }),
+    });
+
+    expect(result.run.status).toBe("succeeded");
+    expect(await store.getReviewItem(pastPending.id)).toMatchObject({
+      status: "rejected",
+      reviewedBy: "refresh-engine",
+      rejectionReason: "event-passed",
+    });
+    expect(await store.listDecisionHistory(pastPending.id)).toMatchObject([
+      {
+        reviewItemId: pastPending.id,
+        decision: "rejected",
+        reason: "event-passed",
+        reviewedBy: "refresh-engine",
+      },
+    ]);
+    expect((await store.getReviewItem(upcomingPending.id))?.status).toBe(
+      "pending",
+    );
+    expect((await store.getReviewItem(staleTask.id))?.status).toBe("pending");
+    expect((await store.getSourceTarget(target.id))?.rejectionCount).toBe(0);
+
+    const logs = await store.listRunLogs(result.run.id);
+    expect(logs.some((entry) => /expired 1 past pending review item/i.test(entry.message))).toBe(true);
+  });
 });

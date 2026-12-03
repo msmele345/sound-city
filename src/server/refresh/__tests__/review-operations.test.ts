@@ -3,6 +3,7 @@ import { createSeedCatalogStore } from "../../catalog/catalog-store";
 import { createSeedRefreshStore } from "../store";
 import {
   approveReviewItem,
+  expirePastPendingReviewItems,
   rejectReviewItem,
   canonicalSourceId,
 } from "../review-operations";
@@ -1088,6 +1089,191 @@ describe("review-operations", () => {
 
       const target = await refreshStore.getSourceTarget("st_1");
       expect(target!.rejectionCount).toBe(0);
+    });
+  });
+
+  describe("expirePastPendingReviewItems", () => {
+    it("rejects past pending event items with decision history without penalizing source targets", async () => {
+      const referenceNow = new Date("2026-06-29T04:30:00.000Z"); // 11:30 PM Chicago
+
+      const pastNew = await refreshStore.createReviewItem(
+        makeItem({
+          lane: "new-event",
+          normalizedDraft: {
+            title: "Past New Show",
+            venueName: "Smartbar",
+            startsAt: "2026-06-28T22:00:00.000Z", // 5:00 PM Chicago (>6h before 11:30 PM)
+          },
+        }),
+      );
+      const pastUpdate = await refreshStore.createReviewItem(
+        makeItem({
+          lane: "proposed-update",
+          targetEntityId: "event_existing",
+          normalizedDraft: {
+            title: "Past Update Show",
+            startsAt: "2026-06-20T03:00:00.000Z",
+          },
+        }),
+      );
+      const pastDuplicate = await refreshStore.createReviewItem(
+        makeItem({
+          lane: "possible-duplicate",
+          targetEntityId: "event_existing",
+          normalizedDraft: {
+            title: "Past Duplicate Show",
+            startsAt: "2026-06-20T03:00:00.000Z",
+          },
+        }),
+      );
+      const insideGrace = await refreshStore.createReviewItem(
+        makeItem({
+          lane: "new-event",
+          normalizedDraft: {
+            title: "Tonight Inside Grace",
+            venueName: "Smartbar",
+            startsAt: "2026-06-29T03:00:00.000Z", // 10:00 PM Chicago (1.5h ago)
+          },
+        }),
+      );
+      const upcoming = await refreshStore.createReviewItem(
+        makeItem({
+          lane: "new-event",
+          normalizedDraft: {
+            title: "Future Show",
+            venueName: "Smartbar",
+            startsAt: "2026-07-05T03:00:00.000Z",
+          },
+        }),
+      );
+
+      const result = await expirePastPendingReviewItems(
+        refreshStore,
+        catalogStore,
+        "city_chicago",
+        "refresh-engine",
+        { now: referenceNow },
+      );
+
+      expect(result.expiredItems.map((item) => item.id).sort()).toEqual(
+        [pastNew.id, pastUpdate.id, pastDuplicate.id].sort(),
+      );
+
+      for (const id of [pastNew.id, pastUpdate.id, pastDuplicate.id]) {
+        const stored = await refreshStore.getReviewItem(id);
+        expect(stored?.status).toBe("rejected");
+        expect(stored?.reviewedBy).toBe("refresh-engine");
+        expect(stored?.reviewedAt).toBe(referenceNow.toISOString());
+        expect(stored?.rejectionReason).toBe("event-passed");
+
+        const history = await refreshStore.listDecisionHistory(id);
+        expect(history).toHaveLength(1);
+        expect(history[0]).toMatchObject({
+          reviewItemId: id,
+          decision: "rejected",
+          reason: "event-passed",
+          reviewedBy: "refresh-engine",
+        });
+      }
+
+      expect((await refreshStore.getReviewItem(insideGrace.id))?.status).toBe(
+        "pending",
+      );
+      expect((await refreshStore.getReviewItem(upcoming.id))?.status).toBe(
+        "pending",
+      );
+
+      const target = await refreshStore.getSourceTarget("st_1");
+      expect(target!.rejectionCount).toBe(0);
+    });
+
+    it("leaves stale-task, source-health, non-pending, and undated items untouched", async () => {
+      const referenceNow = new Date("2026-06-29T04:30:00.000Z");
+
+      const staleTask = await refreshStore.createReviewItem(
+        makeItem({
+          lane: "stale-task",
+          sourceTargetId: null,
+          targetEntityId: "event_stale",
+          normalizedDraft: {
+            title: "Stale Catalog Event",
+            startsAt: "2026-05-01T03:00:00.000Z",
+          },
+        }),
+      );
+      const sourceHealth = await refreshStore.createReviewItem(
+        makeItem({
+          lane: "source-health",
+          targetEntityType: "source-target",
+          targetEntityId: "st_1",
+          normalizedDraft: {
+            title: "Source Warning",
+            startsAt: "2026-05-01T03:00:00.000Z",
+          },
+        }),
+      );
+      const undated = await refreshStore.createReviewItem(
+        makeItem({
+          lane: "new-event",
+          normalizedDraft: {
+            title: "Undated Event",
+            venueName: "Smartbar",
+          },
+        }),
+      );
+      const invalidDate = await refreshStore.createReviewItem(
+        makeItem({
+          lane: "new-event",
+          normalizedDraft: {
+            title: "Bad Date Event",
+            venueName: "Smartbar",
+            startsAt: "not-a-date",
+          },
+        }),
+      );
+      const alreadyRejected = await refreshStore.createReviewItem(
+        makeItem({
+          lane: "new-event",
+          normalizedDraft: {
+            title: "Already Rejected Past Event",
+            startsAt: "2026-05-01T03:00:00.000Z",
+          },
+        }),
+      );
+      await rejectReviewItem(
+        refreshStore,
+        alreadyRejected.id,
+        "admin-secret",
+        "Manual reason",
+      );
+
+      const result = await expirePastPendingReviewItems(
+        refreshStore,
+        catalogStore,
+        "city_chicago",
+        "refresh-engine",
+        { now: referenceNow },
+      );
+
+      expect(result.expiredItems).toEqual([]);
+      expect((await refreshStore.getReviewItem(staleTask.id))?.status).toBe(
+        "pending",
+      );
+      expect((await refreshStore.getReviewItem(sourceHealth.id))?.status).toBe(
+        "pending",
+      );
+      expect((await refreshStore.getReviewItem(undated.id))?.status).toBe(
+        "pending",
+      );
+      expect((await refreshStore.getReviewItem(invalidDate.id))?.status).toBe(
+        "pending",
+      );
+      expect(
+        (await refreshStore.getReviewItem(alreadyRejected.id))?.rejectionReason,
+      ).toBe("Manual reason");
+      expect(
+        await refreshStore.listDecisionHistory(alreadyRejected.id),
+      ).toHaveLength(1);
     });
   });
 });
