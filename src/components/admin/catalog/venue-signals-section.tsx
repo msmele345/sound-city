@@ -9,11 +9,10 @@ import {
   FormGrid,
   formValue,
   handleFormSubmit,
-  ProvenanceFields,
-  provenanceFromForm,
   SubmitButton,
   TextAreaField,
-} from "./form-primitives";
+} from "../form-primitives";
+import { ProvenanceFields, provenanceFromForm } from "./form-primitives";
 import {
   venueSignalCategories,
   type CreateVenueSignalInput,

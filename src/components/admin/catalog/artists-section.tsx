@@ -2,17 +2,15 @@
 
 import {
   confirmDelete,
-  csv,
   DeleteButton,
   Field,
   FormGrid,
   formValue,
   handleFormSubmit,
-  ProvenanceFields,
-  provenanceFromForm,
   SubmitButton,
   TextAreaField,
-} from "./form-primitives";
+} from "../form-primitives";
+import { csv, ProvenanceFields, provenanceFromForm } from "./form-primitives";
 import type {
   ArtistRecord,
   CreateArtistInput,
