@@ -1,7 +1,10 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { navigationStub } from "@/test/navigation-stub";
+
 import { AdminSourceTargets } from "./admin/sources/admin-source-targets";
+import { AdminShell } from "./admin/admin-shell";
 
 const fetchMock = vi.fn();
 
@@ -53,24 +56,31 @@ afterEach(() => {
 });
 
 describe("AdminSourceTargets", () => {
-  it("keeps header navigation clickable above the display masthead", async () => {
+  it("shares admin navigation with the shell and marks Sources current", async () => {
+    navigationStub.pathname = "/admin/sources";
     fetchMock.mockResolvedValue({ ok: true, json: async () => refreshSnapshot });
 
-    render(<AdminSourceTargets allowDevParser={false} />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser={false} />
+      </AdminShell>,
+    );
 
-    const dashboardLink = screen.getByRole("link", {
-      name: /back to dashboard/i,
-    });
-    const catalogLink = screen.getByRole("link", {
-      name: /admin catalog/i,
-    });
-    const masthead = await screen.findByRole("heading", {
-      name: /source targets/i,
-    });
+    await screen.findByRole("heading", { name: /source targets/i });
 
-    expect(dashboardLink).toHaveAttribute("href", "/");
-    expect(catalogLink).toHaveAttribute("href", "/admin");
-    expect(masthead).toHaveClass("pointer-events-none");
+    const nav = screen.getByRole("navigation", { name: /admin navigation/i });
+
+    expect(within(nav).getByRole("link", { name: /sources/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      within(nav).getByRole("link", { name: /catalog/i }),
+    ).not.toHaveAttribute("aria-current");
+    expect(within(nav).getByRole("link", { name: /catalog/i })).toHaveAttribute(
+      "href",
+      "/admin",
+    );
   });
 
   it("unlocks protected refresh source requests with a maintainer secret", async () => {
