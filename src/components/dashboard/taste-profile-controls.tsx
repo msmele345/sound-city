@@ -8,7 +8,6 @@ import {
   type TasteVibe,
   type VenueSizePreference,
 } from "@/lib/recommendations";
-
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { SegmentedControl } from "@/components/ui/segmented-control";

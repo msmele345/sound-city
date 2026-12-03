@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 
 import { compareStartsAt } from "@/lib/starts-at";
-
 import { Button } from "@/components/ui/button";
 import { formatSignalCategory } from "@/components/ui/format";
 import { LoadError } from "@/components/ui/load-error";

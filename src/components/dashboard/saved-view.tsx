@@ -5,7 +5,6 @@ import Link from "next/link";
 import { isUpcomingPublicStart } from "@/lib/public-events";
 import { compareStartsAt } from "@/lib/starts-at";
 import type { EventSnapshot } from "@/lib/recommendations";
-
 import { Button } from "@/components/ui/button";
 import { SectionMark } from "@/components/ui/section-mark";
 

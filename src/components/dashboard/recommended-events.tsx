@@ -7,7 +7,6 @@ import {
   type RecommendationActions,
   type TasteProfile,
 } from "@/lib/recommendations";
-
 import { LoadError } from "@/components/ui/load-error";
 import { LoadingRows } from "@/components/ui/loading-rows";
 import { feedbackMs, prefersReducedMotion } from "@/components/ui/motion";

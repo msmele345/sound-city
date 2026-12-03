@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useMemo } from "react";
 
 import { compareStartsAt } from "@/lib/starts-at";
-
 import { formatEventDate, formatEventTime } from "@/components/ui/format";
 import { LoadError } from "@/components/ui/load-error";
 import { LoadingRows } from "@/components/ui/loading-rows";

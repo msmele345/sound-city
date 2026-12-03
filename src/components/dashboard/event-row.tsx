@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 
 import { isHttpUrl } from "@/lib/http-url";
-
 import { Button } from "@/components/ui/button";
 import { formatEventDate, formatEventTime } from "@/components/ui/format";
 import { feedbackMs, prefersReducedMotion } from "@/components/ui/motion";
