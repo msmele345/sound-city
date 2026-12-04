@@ -187,13 +187,11 @@ export function useAdminSources(session: AdminSession) {
     if (!ready) return;
     let active = true;
 
-    announce("Loading source targets");
     void Promise.all([readSources(), readRefreshRuns()])
       .then(([body, refreshes]) => {
         if (!active) return;
         applySourcesSnapshot(body);
         applyRefreshSnapshot(refreshes);
-        announce("Source targets ready");
       })
       .catch((error: unknown) => {
         if (active) reportLoadFailure(error, "Source targets unavailable");
@@ -203,7 +201,6 @@ export function useAdminSources(session: AdminSession) {
       active = false;
     };
   }, [
-    announce,
     applyRefreshSnapshot,
     applySourcesSnapshot,
     readRefreshRuns,

@@ -12,7 +12,11 @@ import {
 
 import { Button } from "@/components/ui/button";
 
-import { AdminDataProvider, useAdminCounts } from "./admin-data";
+import {
+  AdminDataProvider,
+  useAdminCounts,
+  useAdminLoadStatus,
+} from "./admin-data";
 import {
   AdminSessionContext,
   useAdminSessionState,
@@ -79,6 +83,15 @@ function AdminFrame({
   children: ReactNode;
 }) {
   const counts = useAdminCounts();
+  const { ready, announce } = session;
+  const { catalogLoaded, sourcesLoaded, refreshLoaded } = useAdminLoadStatus();
+  const allLoaded = catalogLoaded && sourcesLoaded && refreshLoaded;
+
+  // The shell owns the load, so it speaks for every dataset at once instead of
+  // letting a dataset the current view does not use report first.
+  useEffect(() => {
+    if (ready && allLoaded) announce("Admin data ready");
+  }, [allLoaded, ready, announce]);
 
   return (
     <div className="relative z-10 mx-auto w-full max-w-[78rem] px-5 py-8 sm:px-8 lg:px-12">

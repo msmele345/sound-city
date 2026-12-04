@@ -48,6 +48,16 @@ export function useAdminSourcesData() {
   return useAdminData().sources;
 }
 
+/** Which datasets have finished their first successful load. */
+export function useAdminLoadStatus() {
+  const { catalog, sources } = useAdminData();
+  return {
+    catalogLoaded: catalog.catalogLoaded,
+    sourcesLoaded: sources.sourcesLoaded,
+    refreshLoaded: sources.refreshLoaded,
+  };
+}
+
 export type AdminCounts = {
   /** Null while the catalog is loading or its first load failed. */
   catalogRecords: number | null;

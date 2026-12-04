@@ -113,13 +113,11 @@ export function useAdminCatalog(session: AdminSession) {
     if (!ready) return;
     let active = true;
 
-    announce("Loading admin catalog");
     void readCatalog()
       .then((body) => {
         if (!active) return;
         setSnapshot(body);
         setCatalogLoaded(true);
-        announce("Admin catalog ready");
       })
       .catch((error: unknown) => {
         if (active) reportLoadFailure(error, "Admin catalog unavailable");
@@ -128,7 +126,7 @@ export function useAdminCatalog(session: AdminSession) {
     return () => {
       active = false;
     };
-  }, [announce, readCatalog, ready, reportLoadFailure, sessionKey]);
+  }, [readCatalog, ready, reportLoadFailure, sessionKey]);
 
   const mutate = useCallback(
     async (
