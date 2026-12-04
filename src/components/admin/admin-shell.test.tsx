@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { navigationStub } from "@/test/navigation-stub";
 
+import { AdminReviewQueue } from "./review/admin-review-queue";
 import { AdminCatalog } from "./catalog/admin-catalog";
 import { AdminSourceTargets } from "./sources/admin-source-targets";
 import { AdminShell } from "./admin-shell";
@@ -119,6 +120,7 @@ function secretSentWith(call: unknown[]) {
 
 beforeEach(() => {
   fetchMock.mockReset();
+  fetchMock.mockImplementation(adminApi());
   global.fetch = fetchMock;
   window.sessionStorage.clear();
 });
@@ -131,8 +133,48 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+
+const sourceTarget = {
+  id: "source_target_smartbar_calendar",
+  ownerId: "source_owner_smartbar",
+  cityId: "city_chicago",
+  url: "https://smartbarchicago.com/calendar",
+  sourceType: "official-venue-calendar",
+  parserStrategy: "venue-calendar",
+  trustLevel: "primary",
+  enabled: true,
+  confidenceAdjustment: 0,
+  healthStatus: "healthy",
+  failureCount: 0,
+  rejectionCount: 0,
+  duplicateCount: 0,
+  refreshCadence: "daily",
+  lastFetchedAt: null,
+  lastSuccessfulRunAt: null,
+  lastFailureAt: null,
+  lastFailureReason: null,
+  notes: "",
+};
+
+function reviewItem(id: string, status: "pending" | "approved" = "pending") {
+  return {
+    id,
+    runId: "refresh_run_1",
+    lane: "new-event",
+    status,
+    priority: 80,
+    confidence: 86,
+    normalizedDraft: { title: id },
+    evidence: { sourceUrls: [], excerpts: [], contentHashes: [] },
+  };
+}
+
+function countItem(label: string, value: number) {
+  return screen.getByRole("listitem", { name: `${label}: ${value}` });
+}
+
 describe("AdminShell", () => {
-  it("provides the shared frame around every admin view", () => {
+  it("provides the shared frame around every admin view", async () => {
     navigationStub.pathname = "/admin";
 
     render(
@@ -140,6 +182,8 @@ describe("AdminShell", () => {
         <h1 tabIndex={-1}>Admin Catalog</h1>
       </AdminShell>,
     );
+
+    await screen.findByRole("listitem", { name: /pending reviews: 0/i });
 
     expect(
       screen.getByRole("link", { name: /skip to content/i }),
@@ -164,13 +208,15 @@ describe("AdminShell", () => {
     );
   });
 
-  it("marks only the current route in the admin nav", () => {
+  it("marks only the current route in the admin nav", async () => {
     navigationStub.pathname = "/admin";
     const { rerender } = render(
       <AdminShell>
         <p>View</p>
       </AdminShell>,
     );
+
+    await screen.findByRole("listitem", { name: /pending reviews: 0/i });
 
     const nav = () =>
       screen.getByRole("navigation", { name: /admin navigation/i });
@@ -197,13 +243,15 @@ describe("AdminShell", () => {
     ).not.toHaveAttribute("aria-current");
   });
 
-  it("moves focus to the new view heading only after a route change", () => {
+  it("moves focus to the new view heading only after a route change", async () => {
     navigationStub.pathname = "/admin";
     const { rerender } = render(
       <AdminShell>
         <h1 tabIndex={-1}>Admin Catalog</h1>
       </AdminShell>,
     );
+
+    await screen.findByRole("listitem", { name: /pending reviews: 0/i });
 
     expect(
       screen.getByRole("heading", { name: /admin catalog/i }),
@@ -275,9 +323,9 @@ describe("AdminShell", () => {
     );
     expect(
       requestsTo("/api/admin/source-targets").map(secretSentWith),
-    ).toEqual(["door-code"]);
+    ).toEqual([null, "door-code"]);
     expect(
-      await screen.findByRole("heading", { name: /source targets/i }),
+      await screen.findByRole("heading", { name: /^sources$/i }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("form", { name: /unlock admin/i }),
@@ -287,11 +335,11 @@ describe("AdminShell", () => {
   it("checks a secret with the form disabled and lets a wrong one be retried", async () => {
     const user = userEvent.setup();
     const api = adminApi({ secret: "door-code" });
-    let releaseCheck: () => void = () => {};
+    const releaseChecks: (() => void)[] = [];
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (new Headers(init?.headers).get(adminSecretHeader) === "wrong-code") {
         return new Promise((resolve) => {
-          releaseCheck = () => resolve(api(url, init));
+          releaseChecks.push(() => resolve(api(url, init)));
         });
       }
       return api(url, init);
@@ -315,7 +363,7 @@ describe("AdminShell", () => {
     await waitFor(() => expect(unlockButton).toBeDisabled());
     expect(secretInput).toBeDisabled();
 
-    releaseCheck();
+    releaseChecks.forEach((release) => release());
 
     expect(
       await screen.findByRole("alert", { name: /admin error/i }),
@@ -401,6 +449,34 @@ describe("AdminShell", () => {
     ).not.toBeInTheDocument();
   });
 
+
+  it("loads counts on unlock and hides them on Lock", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(adminApi({ secret: "door-code" }));
+    navigationStub.pathname = "/admin";
+
+    render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
+
+    const unlock = await screen.findByRole("form", { name: /^unlock admin$/i });
+    expect(screen.queryByText("Catalog records")).not.toBeInTheDocument();
+
+    await user.type(within(unlock).getByLabelText(/admin secret/i), "door-code");
+    await user.click(within(unlock).getByRole("button", { name: /unlock/i }));
+
+    expect(await countItem("Catalog records", 3)).toBeInTheDocument();
+
+    const footer = screen.getByRole("contentinfo");
+    await user.click(within(footer).getByRole("button", { name: /^lock$/i }));
+
+    expect(screen.queryByText("Catalog records")).not.toBeInTheDocument();
+    expect(screen.queryByText("Enabled sources")).not.toBeInTheDocument();
+    expect(screen.queryByText("Pending reviews")).not.toBeInTheDocument();
+  });
+
   it("offers Lock only while a secret is stored", async () => {
     fetchMock.mockImplementation(adminApi());
     navigationStub.pathname = "/admin";
@@ -415,6 +491,595 @@ describe("AdminShell", () => {
     expect(
       screen.queryByRole("button", { name: /^lock$/i }),
     ).not.toBeInTheDocument();
+  });
+
+
+  it("orders the admin nav Catalog, Review Queue, Sources", async () => {
+    navigationStub.pathname = "/admin/review";
+    fetchMock.mockImplementation(adminApi());
+
+    render(
+      <AdminShell>
+        <p>View</p>
+      </AdminShell>,
+    );
+
+    await screen.findByRole("listitem", { name: /pending reviews: 0/i });
+
+    const nav = screen.getByRole("navigation", { name: /admin navigation/i });
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(["/admin", "/admin/review", "/admin/sources"]);
+    expect(
+      within(nav).getByRole("link", { name: /review queue/i }),
+    ).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows the pending review count in the nav on every admin route", async () => {
+    fetchMock.mockImplementation(
+      adminApi({
+        overrides: {
+          "GET /api/admin/refresh-runs?city=chicago": () => ({
+            body: {
+              runs: [],
+              logsByRun: {},
+              outcomesByRun: {},
+              reviewItems: [
+                reviewItem("a"),
+                reviewItem("b"),
+                reviewItem("c"),
+                reviewItem("d", "approved"),
+              ],
+            },
+          }),
+        },
+      }),
+    );
+    navigationStub.pathname = "/admin";
+
+    const { rerender } = render(
+      <AdminShell>
+        <p>View</p>
+      </AdminShell>,
+    );
+
+    const link = await screen.findByRole("link", {
+      name: "Review Queue, 3 pending reviews",
+    });
+    expect(link).toHaveAttribute("href", "/admin/review");
+    expect(link).not.toHaveAttribute("aria-current");
+
+    navigationStub.pathname = "/admin/sources";
+    rerender(
+      <AdminShell>
+        <p>View</p>
+      </AdminShell>,
+    );
+
+    expect(
+      screen.getByRole("link", { name: "Review Queue, 3 pending reviews" }),
+    ).toBeInTheDocument();
+  });
+
+  it("reads a single pending review in the singular", async () => {
+    fetchMock.mockImplementation(
+      adminApi({
+        overrides: {
+          "GET /api/admin/refresh-runs?city=chicago": () => ({
+            body: {
+              runs: [],
+              logsByRun: {},
+              outcomesByRun: {},
+              reviewItems: [reviewItem("only")],
+            },
+          }),
+        },
+      }),
+    );
+
+    render(
+      <AdminShell>
+        <p>View</p>
+      </AdminShell>,
+    );
+
+    expect(
+      await screen.findByRole("link", {
+        name: "Review Queue, 1 pending review",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves the pending count off the nav while it is loading or unavailable", async () => {
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/admin/refresh-runs")) {
+        return new Promise(() => {});
+      }
+      return adminApi()(url, init);
+    });
+
+    const { unmount } = render(
+      <AdminShell>
+        <p>View</p>
+      </AdminShell>,
+    );
+
+    expect(
+      screen.queryByRole("link", { name: /pending review/i }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    fetchMock.mockImplementation(
+      adminApi({
+        overrides: {
+          "GET /api/admin/refresh-runs?city=chicago": () => ({
+            status: 500,
+            body: { error: "Refresh runs unavailable" },
+          }),
+        },
+      }),
+    );
+
+    render(
+      <AdminShell>
+        <p>View</p>
+      </AdminShell>,
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("alert", { name: /admin error/i }),
+      ).toHaveTextContent(/refresh runs unavailable/i),
+    );
+    expect(
+      screen.queryByRole("link", { name: /pending review/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows live catalog records, enabled sources, and pending reviews in the masthead", async () => {
+    fetchMock.mockImplementation(
+      adminApi({
+        overrides: {
+          "GET /api/admin/catalog?city=chicago": () => ({
+            body: {
+              ...catalogSnapshot,
+              sources: [
+                {
+                  id: "source_a",
+                  title: "A listing",
+                  url: "https://a.test",
+                  lastVerifiedAt: "2026-05-15",
+                },
+                {
+                  id: "source_b",
+                  title: "B listing",
+                  url: "https://b.test",
+                  lastVerifiedAt: "2026-05-15",
+                },
+              ],
+            },
+          }),
+          "GET /api/admin/source-targets?city=chicago": () => ({
+            body: {
+              owners: [],
+              targets: [
+                sourceTarget,
+                { ...sourceTarget, id: "source_target_off", enabled: false },
+              ],
+              healthByTarget: {},
+            },
+          }),
+          "GET /api/admin/refresh-runs?city=chicago": () => ({
+            body: {
+              runs: [],
+              logsByRun: {},
+              outcomesByRun: {},
+              reviewItems: [
+                reviewItem("a"),
+                reviewItem("b"),
+                reviewItem("c", "approved"),
+              ],
+            },
+          }),
+        },
+      }),
+    );
+
+    render(
+      <AdminShell>
+        <p>View</p>
+      </AdminShell>,
+    );
+
+    await screen.findByText("Catalog records");
+
+    // One venue, one artist, one artist link — provenance entries are not
+    // records and do not inflate the total.
+    expect(countItem("Catalog records", 3)).toBeInTheDocument();
+    expect(countItem("Enabled sources", 1)).toBeInTheDocument();
+    expect(countItem("Pending reviews", 2)).toBeInTheDocument();
+  });
+
+  it("hides a count while its dataset is loading or failed instead of showing zero", async () => {
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/admin/catalog")) {
+        return new Promise(() => {});
+      }
+      return adminApi()(url, init);
+    });
+
+    const { unmount } = render(
+      <AdminShell>
+        <p>View</p>
+      </AdminShell>,
+    );
+
+    expect(await screen.findByText("Enabled sources")).toBeInTheDocument();
+    expect(screen.queryByText("Catalog records")).not.toBeInTheDocument();
+    unmount();
+
+    fetchMock.mockImplementation(
+      adminApi({
+        overrides: {
+          "GET /api/admin/catalog?city=chicago": () => ({
+            status: 500,
+            body: { error: "Admin catalog unavailable" },
+          }),
+        },
+      }),
+    );
+
+    render(
+      <AdminShell>
+        <p>View</p>
+      </AdminShell>,
+    );
+
+    expect(await screen.findByText("Enabled sources")).toBeInTheDocument();
+    expect(screen.queryByText("Catalog records")).not.toBeInTheDocument();
+  });
+
+  it("loads each dataset once and shares it across admin routes", async () => {
+    fetchMock.mockImplementation(
+      adminApi({
+        overrides: {
+          "GET /api/admin/refresh-runs?city=chicago": () => ({
+            body: {
+              runs: [],
+              logsByRun: {},
+              outcomesByRun: {},
+              reviewItems: [reviewItem("Shared Queue Night")],
+            },
+          }),
+        },
+      }),
+    );
+    navigationStub.pathname = "/admin";
+
+    const { rerender } = render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
+
+    await screen.findByRole("listitem", { name: /smartbar venue record/i });
+    expect(requestsTo("/api/admin/catalog")).toHaveLength(1);
+    expect(requestsTo("/api/admin/source-targets")).toHaveLength(1);
+    expect(requestsTo("/api/admin/refresh-runs")).toHaveLength(1);
+
+    navigationStub.pathname = "/admin/review";
+    rerender(
+      <AdminShell>
+        <AdminReviewQueue />
+      </AdminShell>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: /review queue/i }),
+    ).toBeInTheDocument();
+    // The lanes render from the review data the shell already loaded.
+    expect(
+      screen.getByRole("button", { name: /shared queue night/i }),
+    ).toBeInTheDocument();
+    expect(requestsTo("/api/admin/catalog")).toHaveLength(1);
+    expect(requestsTo("/api/admin/source-targets")).toHaveLength(1);
+    expect(requestsTo("/api/admin/refresh-runs")).toHaveLength(1);
+  });
+
+  it("moves focus to the Review Queue heading on navigation", async () => {
+    fetchMock.mockImplementation(adminApi());
+    navigationStub.pathname = "/admin";
+
+    const { rerender } = render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
+
+    await screen.findByRole("listitem", { name: /smartbar venue record/i });
+
+    navigationStub.pathname = "/admin/review";
+    rerender(
+      <AdminShell>
+        <AdminReviewQueue />
+      </AdminShell>,
+    );
+
+    expect(screen.getByRole("heading", { name: /review queue/i })).toHaveFocus();
+  });
+
+  it("updates the pending count when a review decision lands", async () => {
+    const user = userEvent.setup();
+    let approved = false;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/admin/catalog")) {
+        return respond({ body: catalogSnapshot });
+      }
+      if (url.startsWith("/api/admin/source-targets")) {
+        return respond({ body: emptySources });
+      }
+      if (url.startsWith("/api/admin/refresh-runs")) {
+        return respond({
+          body: {
+            runs: [],
+            logsByRun: {},
+            outcomesByRun: {},
+            reviewItems: approved
+              ? [reviewItem("kept"), reviewItem("decided", "approved")]
+              : [reviewItem("kept"), reviewItem("decided")],
+          },
+        });
+      }
+      if (url === "/api/admin/review-items" && init?.method === "POST") {
+        approved = true;
+        return respond({ body: { reviewItem: { status: "approved" } } });
+      }
+      return respond({ status: 404, body: { error: "Not found" } });
+    });
+    navigationStub.pathname = "/admin/review";
+
+    render(
+      <AdminShell>
+        <AdminReviewQueue />
+      </AdminShell>,
+    );
+
+    await screen.findByRole("link", {
+      name: "Review Queue, 2 pending reviews",
+    });
+    expect(countItem("Pending reviews", 2)).toBeInTheDocument();
+
+    const actions = screen.getAllByRole("group", { name: /actions for/i })[0];
+    await user.click(within(actions).getByRole("button", { name: /approve/i }));
+
+    expect(
+      await screen.findByRole("link", {
+        name: "Review Queue, 1 pending review",
+      }),
+    ).toBeInTheDocument();
+    expect(countItem("Pending reviews", 1)).toBeInTheDocument();
+  });
+
+  it("keeps a view usable when another dataset fails to load", async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.startsWith("/api/admin/catalog")) {
+        return respond({
+          status: 500,
+          body: { error: "Admin catalog unavailable" },
+        });
+      }
+      if (url.startsWith("/api/admin/source-targets")) {
+        return respond({
+          body: {
+            owners: [
+              {
+                id: "source_owner_smartbar",
+                cityId: "city_chicago",
+                name: "smartbar",
+                slug: "smartbar",
+                kind: "venue",
+                notes: "",
+              },
+            ],
+            targets: [sourceTarget],
+            healthByTarget: {},
+          },
+        });
+      }
+      return respond({
+        body: { runs: [], logsByRun: {}, outcomesByRun: {}, reviewItems: [] },
+      });
+    });
+    navigationStub.pathname = "/admin/sources";
+
+    render(
+      <AdminShell>
+        <AdminSourceTargets />
+      </AdminShell>,
+    );
+
+    expect(
+      await screen.findByRole("listitem", {
+        name: /smartbarchicago\.com\/calendar source target/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("alert", { name: /admin error/i }),
+    ).toHaveTextContent(/admin catalog unavailable/i);
+    expect(screen.queryByRole("listitem", { name: /catalog records/i })).not.toBeInTheDocument();
+  });
+
+  it("updates the catalog record count after a catalog change", async () => {
+    const user = userEvent.setup();
+    let linkDeleted = false;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/admin/catalog")) {
+        if (init?.method === "DELETE") {
+          linkDeleted = true;
+          return respond({ body: { ok: true } });
+        }
+        return respond({
+          body: linkDeleted
+            ? {
+                ...catalogSnapshot,
+                artists: catalogSnapshot.artists.map((artist) => ({
+                  ...artist,
+                  links: [],
+                })),
+              }
+            : catalogSnapshot,
+        });
+      }
+      if (url.startsWith("/api/admin/source-targets")) {
+        return respond({ body: emptySources });
+      }
+      return respond({
+        body: { runs: [], logsByRun: {}, outcomesByRun: {}, reviewItems: [] },
+      });
+    });
+    navigationStub.pathname = "/admin";
+
+    render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
+
+    await screen.findByRole("listitem", { name: "Catalog records: 3" });
+
+    const linkRow = screen.getByRole("listitem", {
+      name: /resident advisor profile artist link record/i,
+    });
+    await user.click(within(linkRow).getByRole("button", { name: /delete/i }));
+
+    expect(
+      await screen.findByRole("listitem", { name: "Catalog records: 2" }),
+    ).toBeInTheDocument();
+  });
+
+  it("updates the enabled source count after a target toggle", async () => {
+    const user = userEvent.setup();
+    let disabled = false;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/admin/catalog")) {
+        return respond({ body: catalogSnapshot });
+      }
+      if (url.startsWith("/api/admin/source-targets")) {
+        if (init?.method === "PATCH") {
+          disabled = true;
+          return respond({ body: { ok: true } });
+        }
+        return respond({
+          body: {
+            owners: [
+              {
+                id: "source_owner_smartbar",
+                cityId: "city_chicago",
+                name: "smartbar",
+                slug: "smartbar",
+                kind: "venue",
+                notes: "",
+              },
+            ],
+            targets: [{ ...sourceTarget, enabled: !disabled }],
+            healthByTarget: {},
+          },
+        });
+      }
+      return respond({
+        body: { runs: [], logsByRun: {}, outcomesByRun: {}, reviewItems: [] },
+      });
+    });
+    navigationStub.pathname = "/admin/sources";
+
+    render(
+      <AdminShell>
+        <AdminSourceTargets />
+      </AdminShell>,
+    );
+
+    await screen.findByRole("listitem", { name: "Enabled sources: 1" });
+
+    const targetRow = screen.getByRole("listitem", {
+      name: /smartbarchicago\.com\/calendar source target/i,
+    });
+    await user.click(within(targetRow).getByRole("button", { name: /disable/i }));
+
+    expect(
+      await screen.findByRole("listitem", { name: "Enabled sources: 0" }),
+    ).toBeInTheDocument();
+  });
+
+  it("updates the pending count after a refresh run", async () => {
+    const user = userEvent.setup();
+    let refreshed = false;
+    const run = {
+      id: "refresh_run_new_items",
+      status: "succeeded",
+      startedAt: "2026-07-26T10:00:00.000Z",
+      finishedAt: "2026-07-26T10:00:03.000Z",
+      sourceTargetsChecked: 1,
+      sourceTargetsFailed: 0,
+      draftsCreated: 2,
+      updatesProposed: 0,
+      duplicatesFlagged: 0,
+      staleTasksCreated: 0,
+      errorSummary: null,
+    };
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/admin/catalog")) {
+        return respond({ body: catalogSnapshot });
+      }
+      if (url.startsWith("/api/admin/source-targets")) {
+        return respond({ body: emptySources });
+      }
+      if (url.startsWith("/api/admin/refresh-runs")) {
+        if (init?.method === "POST") {
+          refreshed = true;
+          return respond({
+            status: 201,
+            body: {
+              run,
+              logs: [],
+              outcomes: [],
+              reviewItems: [reviewItem("fresh_a"), reviewItem("fresh_b")],
+            },
+          });
+        }
+        return respond({
+          body: {
+            runs: refreshed ? [run] : [],
+            logsByRun: {},
+            outcomesByRun: {},
+            reviewItems: refreshed
+              ? [reviewItem("fresh_a"), reviewItem("fresh_b")]
+              : [],
+          },
+        });
+      }
+      return respond({ status: 404, body: { error: "Not found" } });
+    });
+    navigationStub.pathname = "/admin/review";
+
+    render(
+      <AdminShell>
+        <AdminReviewQueue />
+      </AdminShell>,
+    );
+
+    await screen.findByRole("listitem", { name: "Pending reviews: 0" });
+    await user.click(screen.getByRole("button", { name: /run refresh/i }));
+
+    expect(
+      await screen.findByRole("link", {
+        name: "Review Queue, 2 pending reviews",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("listitem", { name: "Pending reviews: 2" }),
+    ).toBeInTheDocument();
   });
 
   describe("announcements", () => {
@@ -695,11 +1360,15 @@ describe("AdminShell", () => {
       await user.click(screen.getByRole("button", { name: /^lock$/i }));
 
       const status = screen.getByRole("status", { name: /admin status/i });
-      await waitFor(() => expect(status).toHaveTextContent(/admin catalog ready/i));
-      releaseSave();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitFor(() =>
+        expect(status).toHaveTextContent(/^admin data ready$/i),
+      );
+      await act(async () => {
+        releaseSave();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
 
-      expect(status).toHaveTextContent(/admin catalog ready/i);
+      expect(status).toHaveTextContent(/^admin data ready$/i);
       expect(status).not.toHaveTextContent(/venue saved/i);
     });
   });

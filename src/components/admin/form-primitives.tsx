@@ -128,7 +128,7 @@ export function RowButton({
     <button
       type="button"
       onClick={onClick}
-      className="border border-rule px-3 py-2 font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-dim transition-colors duration-150 hover:bg-panel hover:text-signal"
+      className="min-h-9 border border-rule px-3 py-2 font-mono text-label uppercase tracking-[0.14em] text-ink-dim transition-colors duration-150 pointer-coarse:min-h-11 hover:bg-panel hover:text-signal"
     >
       {children}
     </button>
@@ -150,16 +150,21 @@ export function DeleteButton({ onClick }: { onClick(): void }) {
 export function SectionHeading({
   title,
   index,
+  id,
 }: {
   title: string;
   index: string;
+  id?: string;
 }) {
   return (
     <div className="flex items-end justify-between gap-4 border-b-2 border-rule-strong pb-2">
-      <h2 className="font-display text-2xl uppercase leading-none text-ink sm:text-3xl">
+      <h2
+        id={id}
+        className="font-display text-2xl uppercase leading-none text-ink sm:text-3xl"
+      >
         {title}
       </h2>
-      <span className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-ink-faint">
+      <span className="font-mono text-label uppercase tracking-[0.18em] text-ink-faint">
         {index}
       </span>
     </div>

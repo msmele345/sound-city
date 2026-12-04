@@ -1,12 +1,11 @@
 "use client";
 
-import { useAdminSession } from "../use-admin-session";
+import { useAdminCatalogData } from "../admin-data";
 import { ArtistLinksList, CreateArtistLinkForm } from "./artist-links-section";
 import { ArtistsList, CreateArtistForm } from "./artists-section";
 import { CreateEventForm, EventsList } from "./events-section";
 import { SectionHeading } from "../form-primitives";
 import { SourceProvenanceList } from "./provenance-section";
-import { useAdminCatalog } from "./use-admin-catalog";
 import {
   CreateVenueSignalForm,
   VenueSignalsList,
@@ -14,8 +13,7 @@ import {
 import { CreateVenueForm, VenuesList } from "./venues-section";
 
 export function AdminCatalog() {
-  const session = useAdminSession();
-  const catalog = useAdminCatalog(session);
+  const catalog = useAdminCatalogData();
 
   return (
     <>
@@ -34,8 +32,15 @@ export function AdminCatalog() {
       </header>
 
       <div className="mt-10 grid gap-12 lg:grid-cols-[0.95fr_1.25fr]">
-        <section aria-labelledby="create-heading" className="space-y-8">
-          <SectionHeading title="Create Records" index="Mutations / 01" />
+        <section
+          aria-labelledby="admin-catalog-create-heading"
+          className="space-y-8"
+        >
+          <SectionHeading
+            id="admin-catalog-create-heading"
+            title="Create Records"
+            index="Catalog / 01"
+          />
 
           <CreateVenueForm onCreate={catalog.createVenue} />
           <CreateArtistForm onCreate={catalog.createArtist} />
@@ -50,8 +55,15 @@ export function AdminCatalog() {
           />
         </section>
 
-        <section aria-labelledby="lists-heading" className="space-y-10">
-          <SectionHeading title="Catalog Lists" index="Review / 02" />
+        <section
+          aria-labelledby="admin-catalog-lists-heading"
+          className="space-y-10"
+        >
+          <SectionHeading
+            id="admin-catalog-lists-heading"
+            title="Catalog Lists"
+            index="Catalog / 02"
+          />
 
           <VenuesList
             venues={catalog.snapshot.venues}
