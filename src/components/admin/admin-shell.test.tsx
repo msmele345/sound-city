@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { navigationStub } from "@/test/navigation-stub";
@@ -120,6 +120,7 @@ function secretSentWith(call: unknown[]) {
 
 beforeEach(() => {
   fetchMock.mockReset();
+  fetchMock.mockImplementation(adminApi());
   global.fetch = fetchMock;
   window.sessionStorage.clear();
 });
@@ -168,15 +169,12 @@ function reviewItem(id: string, status: "pending" | "approved" = "pending") {
   };
 }
 
-function countRow(label: string) {
-  const term = screen.getByText(label);
-  const row = term.closest("div");
-  if (!row) throw new Error(`No count row for ${label}`);
-  return row;
+function countItem(label: string, value: number) {
+  return screen.getByRole("listitem", { name: `${label}: ${value}` });
 }
 
 describe("AdminShell", () => {
-  it("provides the shared frame around every admin view", () => {
+  it("provides the shared frame around every admin view", async () => {
     navigationStub.pathname = "/admin";
 
     render(
@@ -184,6 +182,8 @@ describe("AdminShell", () => {
         <h1 tabIndex={-1}>Admin Catalog</h1>
       </AdminShell>,
     );
+
+    await screen.findByRole("listitem", { name: /pending reviews: 0/i });
 
     expect(
       screen.getByRole("link", { name: /skip to content/i }),
@@ -208,13 +208,15 @@ describe("AdminShell", () => {
     );
   });
 
-  it("marks only the current route in the admin nav", () => {
+  it("marks only the current route in the admin nav", async () => {
     navigationStub.pathname = "/admin";
     const { rerender } = render(
       <AdminShell>
         <p>View</p>
       </AdminShell>,
     );
+
+    await screen.findByRole("listitem", { name: /pending reviews: 0/i });
 
     const nav = () =>
       screen.getByRole("navigation", { name: /admin navigation/i });
@@ -241,13 +243,15 @@ describe("AdminShell", () => {
     ).not.toHaveAttribute("aria-current");
   });
 
-  it("moves focus to the new view heading only after a route change", () => {
+  it("moves focus to the new view heading only after a route change", async () => {
     navigationStub.pathname = "/admin";
     const { rerender } = render(
       <AdminShell>
         <h1 tabIndex={-1}>Admin Catalog</h1>
       </AdminShell>,
     );
+
+    await screen.findByRole("listitem", { name: /pending reviews: 0/i });
 
     expect(
       screen.getByRole("heading", { name: /admin catalog/i }),
@@ -463,8 +467,7 @@ describe("AdminShell", () => {
     await user.type(within(unlock).getByLabelText(/admin secret/i), "door-code");
     await user.click(within(unlock).getByRole("button", { name: /unlock/i }));
 
-    await screen.findByText("Catalog records");
-    expect(countRow("Catalog records")).toHaveTextContent("Catalog records3");
+    expect(await countItem("Catalog records", 3)).toBeInTheDocument();
 
     const footer = screen.getByRole("contentinfo");
     await user.click(within(footer).getByRole("button", { name: /^lock$/i }));
@@ -491,7 +494,7 @@ describe("AdminShell", () => {
   });
 
 
-  it("orders the admin nav Catalog, Review Queue, Sources", () => {
+  it("orders the admin nav Catalog, Review Queue, Sources", async () => {
     navigationStub.pathname = "/admin/review";
     fetchMock.mockImplementation(adminApi());
 
@@ -500,6 +503,8 @@ describe("AdminShell", () => {
         <p>View</p>
       </AdminShell>,
     );
+
+    await screen.findByRole("listitem", { name: /pending reviews: 0/i });
 
     const nav = screen.getByRole("navigation", { name: /admin navigation/i });
     expect(
@@ -692,9 +697,9 @@ describe("AdminShell", () => {
 
     // One venue, one artist, one artist link — provenance entries are not
     // records and do not inflate the total.
-    expect(countRow("Catalog records")).toHaveTextContent("Catalog records3");
-    expect(countRow("Enabled sources")).toHaveTextContent("Enabled sources1");
-    expect(countRow("Pending reviews")).toHaveTextContent("Pending reviews2");
+    expect(countItem("Catalog records", 3)).toBeInTheDocument();
+    expect(countItem("Enabled sources", 1)).toBeInTheDocument();
+    expect(countItem("Pending reviews", 2)).toBeInTheDocument();
   });
 
   it("hides a count while its dataset is loading or failed instead of showing zero", async () => {
@@ -803,6 +808,104 @@ describe("AdminShell", () => {
     );
 
     expect(screen.getByRole("heading", { name: /review queue/i })).toHaveFocus();
+  });
+
+  it("updates the pending count when a review decision lands", async () => {
+    const user = userEvent.setup();
+    let approved = false;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/admin/catalog")) {
+        return respond({ body: catalogSnapshot });
+      }
+      if (url.startsWith("/api/admin/source-targets")) {
+        return respond({ body: emptySources });
+      }
+      if (url.startsWith("/api/admin/refresh-runs")) {
+        return respond({
+          body: {
+            runs: [],
+            logsByRun: {},
+            outcomesByRun: {},
+            reviewItems: approved
+              ? [reviewItem("kept"), reviewItem("decided", "approved")]
+              : [reviewItem("kept"), reviewItem("decided")],
+          },
+        });
+      }
+      if (url === "/api/admin/review-items" && init?.method === "POST") {
+        approved = true;
+        return respond({ body: { reviewItem: { status: "approved" } } });
+      }
+      return respond({ status: 404, body: { error: "Not found" } });
+    });
+    navigationStub.pathname = "/admin/review";
+
+    render(
+      <AdminShell>
+        <AdminReviewQueue />
+      </AdminShell>,
+    );
+
+    await screen.findByRole("link", {
+      name: "Review Queue, 2 pending reviews",
+    });
+    expect(countItem("Pending reviews", 2)).toBeInTheDocument();
+
+    const actions = screen.getAllByRole("group", { name: /actions for/i })[0];
+    await user.click(within(actions).getByRole("button", { name: /approve/i }));
+
+    expect(
+      await screen.findByRole("link", {
+        name: "Review Queue, 1 pending review",
+      }),
+    ).toBeInTheDocument();
+    expect(countItem("Pending reviews", 1)).toBeInTheDocument();
+  });
+
+  it("keeps a view usable when another dataset fails to load", async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.startsWith("/api/admin/catalog")) {
+        return respond({
+          status: 500,
+          body: { error: "Admin catalog unavailable" },
+        });
+      }
+      if (url.startsWith("/api/admin/source-targets")) {
+        return respond({
+          body: {
+            owners: [
+              {
+                id: "source_owner_smartbar",
+                cityId: "city_chicago",
+                name: "smartbar",
+                slug: "smartbar",
+                kind: "venue",
+                notes: "",
+              },
+            ],
+            targets: [sourceTarget],
+            healthByTarget: {},
+          },
+        });
+      }
+      return respond({
+        body: { runs: [], logsByRun: {}, outcomesByRun: {}, reviewItems: [] },
+      });
+    });
+    navigationStub.pathname = "/admin/sources";
+
+    render(
+      <AdminShell>
+        <AdminSourceTargets />
+      </AdminShell>,
+    );
+
+    expect(
+      await screen.findByRole("listitem", {
+        name: /smartbarchicago\.com\/calendar source target/i,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("listitem", { name: /catalog records/i })).not.toBeInTheDocument();
   });
 
   describe("announcements", () => {
@@ -1086,8 +1189,10 @@ describe("AdminShell", () => {
       await waitFor(() =>
         expect(status).toHaveTextContent(/(admin catalog|source targets) ready/i),
       );
-      releaseSave();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await act(async () => {
+        releaseSave();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
 
       expect(status).toHaveTextContent(/(admin catalog|source targets) ready/i);
       expect(status).not.toHaveTextContent(/venue saved/i);

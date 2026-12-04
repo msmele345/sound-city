@@ -128,7 +128,7 @@ export function RowButton({
     <button
       type="button"
       onClick={onClick}
-      className="border border-rule px-3 py-2 font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-dim transition-colors duration-150 hover:bg-panel hover:text-signal"
+      className="min-h-9 border border-rule px-3 py-2 font-mono text-label uppercase tracking-[0.14em] text-ink-dim transition-colors duration-150 pointer-coarse:min-h-11 hover:bg-panel hover:text-signal"
     >
       {children}
     </button>
@@ -164,7 +164,7 @@ export function SectionHeading({
       >
         {title}
       </h2>
-      <span className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-ink-faint">
+      <span className="font-mono text-label uppercase tracking-[0.18em] text-ink-faint">
         {index}
       </span>
     </div>

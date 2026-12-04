@@ -137,7 +137,7 @@ function AdminFrame({
                   </span>
                   <span>{route.label}</span>
                   {pending === null ? null : (
-                    <span aria-hidden="true" className="text-signal">
+                    <span aria-hidden="true" className="text-ink tabular-nums">
                       {pending}
                     </span>
                   )}
@@ -192,19 +192,28 @@ function AdminCounts({
   if (rows.length === 0) return null;
 
   return (
-    <dl
+    <ul
       aria-label="Live admin counts"
       className="mt-4 flex flex-wrap gap-x-8 gap-y-2 border-t border-rule pt-3"
     >
       {rows.map((row) => (
-        <div key={row.label} className="flex items-baseline gap-2">
-          <dt className="font-mono text-label uppercase tracking-[0.2em] text-ink-faint">
+        <li
+          key={row.label}
+          aria-label={`${row.label}: ${row.value}`}
+          className="flex items-baseline gap-2"
+        >
+          <span
+            aria-hidden="true"
+            className="font-mono text-label uppercase tracking-[0.2em] text-ink-faint"
+          >
             {row.label}
-          </dt>
-          <dd className="font-mono text-label text-ink">{row.value}</dd>
-        </div>
+          </span>
+          <span aria-hidden="true" className="font-mono text-label text-ink tabular-nums">
+            {row.value}
+          </span>
+        </li>
       ))}
-    </dl>
+    </ul>
   );
 }
 
