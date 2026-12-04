@@ -62,6 +62,8 @@ values or reach for arbitrary Tailwind colors.
   enforces this). The known Chicago style list is `chicagoStyleOptions` in
   `src/lib/chicago-styles.ts`. `EventRow` (recommendation, feed, compact, and
   saved) stays with the public views.
+  `Button` has one disabled style for pending and unavailable actions: faint
+  ink (still AA), a dashed rule, no hover change, and no press feedback.
   Loading lists use `LoadingRows` (skeleton geometry plus a screen-reader
   status). Failures use `LoadError` with Retry. Taste controls sit behind the
   Tune disclosure. Style options stay checkboxes; vibe, venue size, and start

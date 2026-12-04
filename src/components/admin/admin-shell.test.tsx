@@ -1,16 +1,130 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { navigationStub } from "@/test/navigation-stub";
 
 import { AdminCatalog } from "./catalog/admin-catalog";
+import { AdminSourceTargets } from "./sources/admin-source-targets";
 import { AdminShell } from "./admin-shell";
+import { adminSecretHeader, adminSecretStorageKey } from "./use-admin-session";
 
 const fetchMock = vi.fn();
+
+const catalogSnapshot = {
+  venues: [
+    {
+      id: "venue_smartbar",
+      citySlug: "chicago",
+      name: "Smartbar",
+      slug: "smartbar",
+      neighborhood: "Wrigleyville",
+      address: "3730 N Clark St",
+      capacity: 400,
+      source: {
+        id: "source_smartbar",
+        title: "Smartbar venue page",
+        url: "https://example.com/smartbar",
+        lastVerifiedAt: "2026-05-15",
+      },
+      signals: [],
+    },
+  ],
+  artists: [
+    {
+      id: "artist_posthuman",
+      citySlug: "chicago",
+      name: "Posthuman",
+      slug: "posthuman",
+      bio: "Acid and techno act.",
+      styles: ["acid"],
+      showcase: false,
+      source: {
+        id: "source_posthuman",
+        title: "Posthuman source",
+        url: "https://example.com/posthuman",
+        lastVerifiedAt: "2026-05-15",
+      },
+      links: [
+        {
+          id: "link_posthuman_ra",
+          artistSlug: "posthuman",
+          kind: "resident-advisor",
+          label: "Resident Advisor profile",
+          url: "https://example.com/posthuman-ra",
+          source: {
+            id: "source_posthuman_ra",
+            title: "Resident Advisor profile",
+            url: "https://example.com/posthuman-ra",
+            lastVerifiedAt: "2026-05-15",
+          },
+        },
+      ],
+    },
+  ],
+  events: [],
+  sources: [],
+};
+
+const emptySources = { owners: [], targets: [], healthByTarget: {} };
+const emptyRefreshRuns = {
+  runs: [],
+  logsByRun: {},
+  outcomesByRun: {},
+  reviewItems: [],
+};
+
+type ApiReply = { status?: number; body: unknown };
+
+function respond({ status = 200, body }: ApiReply) {
+  return Promise.resolve({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  });
+}
+
+// A fake admin API. When `secret` is set, every request without that secret
+// gets the real 401 reply.
+function adminApi({
+  secret,
+  overrides = {},
+}: {
+  secret?: string;
+  overrides?: Record<string, (init?: RequestInit) => ApiReply>;
+} = {}) {
+  return (url: string, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    if (secret && headers.get(adminSecretHeader) !== secret) {
+      return respond({ status: 401, body: { error: "Admin secret required" } });
+    }
+    const method = init?.method ?? "GET";
+    const override = overrides[`${method} ${url}`];
+    if (override) return respond(override(init));
+    if (url.startsWith("/api/admin/catalog")) return respond({ body: catalogSnapshot });
+    if (url.startsWith("/api/admin/source-targets")) return respond({ body: emptySources });
+    if (url.startsWith("/api/admin/refresh-runs")) return respond({ body: emptyRefreshRuns });
+    return respond({ status: 404, body: { error: "Not found" } });
+  };
+}
+
+function requestsTo(path: string) {
+  return fetchMock.mock.calls.filter(([url]) => String(url).startsWith(path));
+}
+
+function secretSentWith(call: unknown[]) {
+  return new Headers((call[1] as RequestInit | undefined)?.headers).get(
+    adminSecretHeader,
+  );
+}
 
 beforeEach(() => {
   fetchMock.mockReset();
   global.fetch = fetchMock;
   window.sessionStorage.clear();
+});
+
+beforeEach(() => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
 afterEach(() => {
@@ -122,6 +236,472 @@ describe("AdminShell", () => {
     );
 
     const main = screen.getByRole("main");
-    expect(await within(main).findByRole("form", { name: /unlock admin catalog/i })).toBeInTheDocument();
+    expect(await within(main).findByRole("form", { name: /^unlock admin$/i })).toBeInTheDocument();
+  });
+
+  it("unlocks once and keeps every admin route unlocked for the session", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(adminApi({ secret: "door-code" }));
+    navigationStub.pathname = "/admin";
+
+    const { rerender } = render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
+
+    const main = screen.getByRole("main");
+    const unlock = await within(main).findByRole("form", { name: /unlock admin/i });
+    await user.type(within(unlock).getByLabelText(/admin secret/i), "door-code");
+    await user.click(within(unlock).getByRole("button", { name: /unlock/i }));
+
+    expect(
+      await within(main).findByRole("listitem", { name: /smartbar venue record/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("form", { name: /unlock admin/i }),
+    ).not.toBeInTheDocument();
+    expect(window.sessionStorage.getItem(adminSecretStorageKey)).toBe("door-code");
+
+    navigationStub.pathname = "/admin/sources";
+    rerender(
+      <AdminShell>
+        <AdminSourceTargets />
+      </AdminShell>,
+    );
+
+    await waitFor(() =>
+      expect(requestsTo("/api/admin/source-targets")).not.toHaveLength(0),
+    );
+    expect(
+      requestsTo("/api/admin/source-targets").map(secretSentWith),
+    ).toEqual(["door-code"]);
+    expect(
+      await screen.findByRole("heading", { name: /source targets/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("form", { name: /unlock admin/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("checks a secret with the form disabled and lets a wrong one be retried", async () => {
+    const user = userEvent.setup();
+    const api = adminApi({ secret: "door-code" });
+    let releaseCheck: () => void = () => {};
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (new Headers(init?.headers).get(adminSecretHeader) === "wrong-code") {
+        return new Promise((resolve) => {
+          releaseCheck = () => resolve(api(url, init));
+        });
+      }
+      return api(url, init);
+    });
+    navigationStub.pathname = "/admin";
+
+    render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
+
+    const unlock = await screen.findByRole("form", { name: /^unlock admin$/i });
+    const secretInput = within(unlock).getByLabelText(/admin secret/i);
+    const unlockButton = within(unlock).getByRole("button", { name: /unlock/i });
+    expect(secretInput).toBeRequired();
+
+    await user.type(secretInput, "wrong-code");
+    await user.click(unlockButton);
+
+    await waitFor(() => expect(unlockButton).toBeDisabled());
+    expect(secretInput).toBeDisabled();
+
+    releaseCheck();
+
+    expect(
+      await screen.findByRole("alert", { name: /admin error/i }),
+    ).toHaveTextContent(/admin secret was not accepted/i);
+    await waitFor(() => expect(unlockButton).toBeEnabled());
+    expect(secretInput).toBeEnabled();
+    expect(window.sessionStorage.getItem(adminSecretStorageKey)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /^lock$/i }),
+    ).not.toBeInTheDocument();
+
+    await user.clear(secretInput);
+    await user.type(secretInput, "door-code");
+    await user.click(unlockButton);
+
+    expect(
+      await screen.findByRole("listitem", { name: /smartbar venue record/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert", { name: /admin error/i })).toBeEmptyDOMElement();
+  });
+
+  it("locks a protected session from the footer and asks for the secret again", async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem(adminSecretStorageKey, "door-code");
+    fetchMock.mockImplementation(adminApi({ secret: "door-code" }));
+    navigationStub.pathname = "/admin";
+
+    render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
+
+    expect(
+      await screen.findByRole("listitem", { name: /smartbar venue record/i }),
+    ).toBeInTheDocument();
+
+    const footer = screen.getByRole("contentinfo");
+    await user.click(within(footer).getByRole("button", { name: /^lock$/i }));
+
+    expect(window.sessionStorage.getItem(adminSecretStorageKey)).toBeNull();
+    expect(
+      screen.queryByRole("listitem", { name: /smartbar venue record/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      await within(screen.getByRole("main")).findByRole("form", {
+        name: /^unlock admin$/i,
+      }),
+    ).toBeInTheDocument();
+    expect(requestsTo("/api/admin/catalog").map(secretSentWith)).toEqual([
+      "door-code",
+      null,
+    ]);
+    expect(
+      within(footer).queryByRole("button", { name: /^lock$/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reloads an unprotected deployment normally after Lock", async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem(adminSecretStorageKey, "door-code");
+    fetchMock.mockImplementation(adminApi());
+    navigationStub.pathname = "/admin";
+
+    render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
+
+    await screen.findByRole("listitem", { name: /smartbar venue record/i });
+    await user.click(screen.getByRole("button", { name: /^lock$/i }));
+
+    expect(
+      await screen.findByRole("listitem", { name: /smartbar venue record/i }),
+    ).toBeInTheDocument();
+    expect(requestsTo("/api/admin/catalog").map(secretSentWith)).toEqual([
+      "door-code",
+      null,
+    ]);
+    expect(
+      screen.queryByRole("form", { name: /^unlock admin$/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers Lock only while a secret is stored", async () => {
+    fetchMock.mockImplementation(adminApi());
+    navigationStub.pathname = "/admin";
+
+    render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
+
+    await screen.findByRole("listitem", { name: /smartbar venue record/i });
+    expect(
+      screen.queryByRole("button", { name: /^lock$/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  describe("announcements", () => {
+    const statusRegion = () => screen.getByRole("status", { name: /admin status/i });
+    const errorRegion = () => screen.getByRole("alert", { name: /admin error/i });
+
+    async function saveSmartbar(user: ReturnType<typeof userEvent.setup>) {
+      const row = await screen.findByRole("listitem", {
+        name: /smartbar venue record/i,
+      });
+      const form = within(row).getByRole("form", { name: /edit smartbar/i });
+      await user.click(within(form).getByRole("button", { name: /save changes/i }));
+    }
+
+    it("announces routine changes politely, naming the record and action", async () => {
+      const user = userEvent.setup();
+      fetchMock.mockImplementation(
+        adminApi({
+          overrides: {
+            "PATCH /api/admin/catalog": () => ({ body: { ok: true } }),
+            "DELETE /api/admin/catalog": () => ({ body: { ok: true } }),
+          },
+        }),
+      );
+      navigationStub.pathname = "/admin";
+
+      render(
+        <AdminShell>
+          <AdminCatalog />
+        </AdminShell>,
+      );
+
+      await saveSmartbar(user);
+      await waitFor(() => expect(statusRegion()).toHaveTextContent(/^venue saved$/i));
+      expect(errorRegion()).toBeEmptyDOMElement();
+
+      const linkRow = screen.getByRole("listitem", {
+        name: /resident advisor profile artist link record/i,
+      });
+      await user.click(within(linkRow).getByRole("button", { name: /delete/i }));
+
+      await waitFor(() =>
+        expect(statusRegion()).toHaveTextContent(/^artist link deleted$/i),
+      );
+      expect(statusRegion()).not.toHaveTextContent(/saved/i);
+      expect(errorRegion()).toBeEmptyDOMElement();
+    });
+
+    it("alerts on a failed action and clears it when the next action starts", async () => {
+      const user = userEvent.setup();
+      let patches = 0;
+      fetchMock.mockImplementation(
+        adminApi({
+          overrides: {
+            "PATCH /api/admin/catalog": () =>
+              ++patches === 1
+                ? { status: 400, body: { error: "Source URL must be a valid URL" } }
+                : { body: { ok: true } },
+          },
+        }),
+      );
+      navigationStub.pathname = "/admin";
+
+      render(
+        <AdminShell>
+          <AdminCatalog />
+        </AdminShell>,
+      );
+
+      await saveSmartbar(user);
+      await waitFor(() =>
+        expect(errorRegion()).toHaveTextContent(/source url must be a valid url/i),
+      );
+      expect(statusRegion()).toBeEmptyDOMElement();
+
+      await saveSmartbar(user);
+      await waitFor(() => expect(statusRegion()).toHaveTextContent(/^venue saved$/i));
+      expect(errorRegion()).toBeEmptyDOMElement();
+    });
+
+    it("clears old messages when the route changes", async () => {
+      const user = userEvent.setup();
+      fetchMock.mockImplementation(
+        adminApi({
+          overrides: {
+            "PATCH /api/admin/catalog": () => ({
+              status: 400,
+              body: { error: "Source URL must be a valid URL" },
+            }),
+          },
+        }),
+      );
+      navigationStub.pathname = "/admin";
+
+      const { rerender } = render(
+        <AdminShell>
+          <AdminCatalog />
+        </AdminShell>,
+      );
+
+      await saveSmartbar(user);
+      await waitFor(() =>
+        expect(errorRegion()).toHaveTextContent(/source url must be a valid url/i),
+      );
+
+      // A view that announces nothing of its own still starts with no messages.
+      navigationStub.pathname = "/admin/sources";
+      rerender(
+        <AdminShell>
+          <h1 tabIndex={-1}>Source Targets</h1>
+        </AdminShell>,
+      );
+
+      expect(errorRegion()).toBeEmptyDOMElement();
+      expect(statusRegion()).toBeEmptyDOMElement();
+    });
+
+    it("reports a 401 during an action as an alert and shows the unlock form", async () => {
+      const user = userEvent.setup();
+      fetchMock.mockImplementation(
+        adminApi({
+          overrides: {
+            "PATCH /api/admin/catalog": () => ({
+              status: 401,
+              body: { error: "Admin secret required" },
+            }),
+          },
+        }),
+      );
+      navigationStub.pathname = "/admin";
+
+      render(
+        <AdminShell>
+          <AdminCatalog />
+        </AdminShell>,
+      );
+
+      await saveSmartbar(user);
+
+      await waitFor(() =>
+        expect(errorRegion()).toHaveTextContent(/admin secret required/i),
+      );
+      expect(statusRegion()).toBeEmptyDOMElement();
+      expect(
+        within(screen.getByRole("main")).getByRole("form", { name: /^unlock admin$/i }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe("session edge cases", () => {
+    it("accepts a correct secret even when one admin read fails for another reason", async () => {
+      const user = userEvent.setup();
+      fetchMock.mockImplementation(
+        adminApi({
+          secret: "door-code",
+          overrides: {
+            "GET /api/admin/refresh-runs?city=chicago": () => ({
+              status: 500,
+              body: { error: "Refresh runs unavailable" },
+            }),
+          },
+        }),
+      );
+      navigationStub.pathname = "/admin/sources";
+
+      render(
+        <AdminShell>
+          <AdminSourceTargets />
+        </AdminShell>,
+      );
+
+      const unlock = await screen.findByRole("form", { name: /^unlock admin$/i });
+      await user.type(within(unlock).getByLabelText(/admin secret/i), "door-code");
+      await user.click(within(unlock).getByRole("button", { name: /unlock/i }));
+
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("form", { name: /^unlock admin$/i }),
+        ).not.toBeInTheDocument(),
+      );
+      expect(window.sessionStorage.getItem(adminSecretStorageKey)).toBe("door-code");
+      expect(
+        screen.getByRole("alert", { name: /admin error/i }),
+      ).toHaveTextContent(/refresh runs unavailable/i);
+    });
+
+    it("does not submit a blank secret", async () => {
+      const user = userEvent.setup();
+      fetchMock.mockImplementation(adminApi({ secret: "door-code" }));
+      navigationStub.pathname = "/admin";
+
+      render(
+        <AdminShell>
+          <AdminCatalog />
+        </AdminShell>,
+      );
+
+      const unlock = await screen.findByRole("form", { name: /^unlock admin$/i });
+      const requestsBefore = fetchMock.mock.calls.length;
+      await user.type(within(unlock).getByLabelText(/admin secret/i), "   ");
+      await user.click(within(unlock).getByRole("button", { name: /unlock/i }));
+
+      expect(
+        await screen.findByRole("alert", { name: /admin error/i }),
+      ).toHaveTextContent(/enter the admin secret/i);
+      expect(fetchMock.mock.calls).toHaveLength(requestsBefore);
+    });
+
+    it("keeps the session locked when Lock is pressed during an unlock check", async () => {
+      const user = userEvent.setup();
+      window.sessionStorage.setItem(adminSecretStorageKey, "old-code");
+      const api = adminApi({ secret: "door-code" });
+      let releaseCheck: () => void = () => {};
+      fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+        if (new Headers(init?.headers).get(adminSecretHeader) === "door-code") {
+          return new Promise((resolve) => {
+            releaseCheck = () => resolve(api(url, init));
+          });
+        }
+        return api(url, init);
+      });
+      navigationStub.pathname = "/admin";
+
+      render(
+        <AdminShell>
+          <AdminCatalog />
+        </AdminShell>,
+      );
+
+      const unlock = await screen.findByRole("form", { name: /^unlock admin$/i });
+      await user.type(within(unlock).getByLabelText(/admin secret/i), "door-code");
+      await user.click(within(unlock).getByRole("button", { name: /unlock/i }));
+      await user.click(screen.getByRole("button", { name: /^lock$/i }));
+      releaseCheck();
+
+      await waitFor(() =>
+        expect(
+          screen.getByRole("status", { name: /admin status/i }),
+        ).toHaveTextContent(/admin secret required/i),
+      );
+      expect(window.sessionStorage.getItem(adminSecretStorageKey)).toBeNull();
+      expect(
+        screen.getByRole("form", { name: /^unlock admin$/i }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("listitem", { name: /smartbar venue record/i }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("does not announce a save that finishes after Lock", async () => {
+      const user = userEvent.setup();
+      window.sessionStorage.setItem(adminSecretStorageKey, "door-code");
+      const api = adminApi({
+        overrides: { "PATCH /api/admin/catalog": () => ({ body: { ok: true } }) },
+      });
+      let releaseSave: () => void = () => {};
+      fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+        if (init?.method === "PATCH") {
+          return new Promise((resolve) => {
+            releaseSave = () => resolve(api(url, init));
+          });
+        }
+        return api(url, init);
+      });
+      navigationStub.pathname = "/admin";
+
+      render(
+        <AdminShell>
+          <AdminCatalog />
+        </AdminShell>,
+      );
+
+      const row = await screen.findByRole("listitem", {
+        name: /smartbar venue record/i,
+      });
+      const form = within(row).getByRole("form", { name: /edit smartbar/i });
+      await user.click(within(form).getByRole("button", { name: /save changes/i }));
+      await user.click(screen.getByRole("button", { name: /^lock$/i }));
+
+      const status = screen.getByRole("status", { name: /admin status/i });
+      await waitFor(() => expect(status).toHaveTextContent(/admin catalog ready/i));
+      releaseSave();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(status).toHaveTextContent(/admin catalog ready/i);
+      expect(status).not.toHaveTextContent(/venue saved/i);
+    });
   });
 });
+

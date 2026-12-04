@@ -1,6 +1,6 @@
 export type RefreshRunRecord = {
   id: string;
-  status: "pending" | "running" | "succeeded" | "failed" | "partial";
+  status: "pending" | "running" | "succeeded" | "failed" | "partial" | "skipped";
   startedAt: string | null;
   finishedAt: string | null;
   sourceTargetsChecked: number;

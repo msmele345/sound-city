@@ -167,7 +167,7 @@ a.sr-only:focus {
       border-color 150ms;
   }
 
-  .pressable:active {
+  .pressable:active:not(:disabled) {
     transform: translate3d(0, 1px, 0);
   }
 

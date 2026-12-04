@@ -140,7 +140,7 @@ describe("AdminCatalog", () => {
     );
     expect(
       await within(main).findByRole("form", {
-        name: /unlock admin catalog/i,
+        name: /^unlock admin$/i,
       }),
     ).toBeInTheDocument();
   });
@@ -166,14 +166,18 @@ describe("AdminCatalog", () => {
       });
     });
 
-    render(<AdminCatalog />);
+    render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
 
     expect(
-      await screen.findByRole("alert", { name: /admin status/i }),
+      await screen.findByRole("status", { name: /admin status/i }),
     ).toHaveTextContent(/admin secret required/i);
 
     const unlockForm = screen.getByRole("form", {
-      name: /unlock admin catalog/i,
+      name: /^unlock admin$/i,
     });
     await user.type(
       within(unlockForm).getByLabelText(/admin secret/i),
@@ -220,7 +224,11 @@ describe("AdminCatalog", () => {
       });
     });
 
-    render(<AdminCatalog />);
+    render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
 
     expect(
       await screen.findByRole("heading", { name: /admin catalog/i }),
@@ -280,7 +288,7 @@ describe("AdminCatalog", () => {
     await user.click(within(createLink).getByRole("button", { name: /create/i }));
 
     expect(
-      await screen.findByRole("alert", { name: /admin status/i }),
+      await screen.findByRole("alert", { name: /admin error/i }),
     ).toHaveTextContent(/valid url/i);
 
     const eventRow = screen.getByRole("listitem", {

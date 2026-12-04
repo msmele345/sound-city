@@ -5,6 +5,7 @@ import {
   adminSecretHeader,
   adminSecretStorageKey,
 } from "../use-admin-session";
+import { AdminShell } from "../admin-shell";
 import { AdminCatalog } from "./admin-catalog";
 
 const fetchMock = vi.fn();
@@ -119,7 +120,11 @@ describe("AdminCatalog workflows", () => {
     window.sessionStorage.setItem(adminSecretStorageKey, "stored-secret");
     fetchMock.mockResolvedValue({ ok: true, json: async () => makeSnapshot() });
 
-    render(<AdminCatalog />);
+    render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
 
     expect(
       await screen.findByRole("heading", { name: /^venues$/i }),
@@ -158,7 +163,11 @@ describe("AdminCatalog workflows", () => {
       });
     });
 
-    render(<AdminCatalog />);
+    render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
 
     const venueRow = await screen.findByRole("listitem", {
       name: /smartbar venue record/i,
@@ -205,7 +214,11 @@ describe("AdminCatalog workflows", () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     fetchMock.mockResolvedValue({ ok: true, json: async () => makeSnapshot() });
 
-    render(<AdminCatalog />);
+    render(
+      <AdminShell>
+        <AdminCatalog />
+      </AdminShell>,
+    );
 
     const venueRow = await screen.findByRole("listitem", {
       name: /smartbar venue record/i,

@@ -2,11 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import {
-  AdminRequestError,
-  isUnauthorizedAdminError,
-  type AdminSession,
-} from "../use-admin-session";
+import { formatAdminChange } from "@/components/ui/format";
+
+import { AdminRequestError, type AdminSession } from "../use-admin-session";
 import type {
   AdminCatalogEntity,
   AdminCatalogSnapshot,
@@ -30,11 +28,16 @@ const emptySnapshot: AdminCatalogSnapshot = {
 };
 
 export function useAdminCatalog(session: AdminSession) {
-  const { adminSecret, adminHeaders, saveSecret, markLocked, markUnlocked } =
-    session;
+  const {
+    ready,
+    adminHeaders,
+    announce,
+    reportLoadFailure,
+    reportActionFailure,
+    registerLoader,
+  } = session;
 
   const [snapshot, setSnapshot] = useState<AdminCatalogSnapshot>(emptySnapshot);
-  const [status, setStatus] = useState("Loading admin catalog");
 
   const artistLinks = useMemo(
     () => snapshot.artists.flatMap((artist) => artist.links),
@@ -46,7 +49,7 @@ export function useAdminCatalog(session: AdminSession) {
   );
 
   const readCatalog = useCallback(
-    async (secret = adminSecret) => {
+    async (secret?: string) => {
       const response = await fetch("/api/admin/catalog?city=chicago", {
         headers: adminHeaders(secret),
       });
@@ -61,52 +64,37 @@ export function useAdminCatalog(session: AdminSession) {
       }
       return body;
     },
-    [adminHeaders, adminSecret],
+    [adminHeaders],
   );
 
   const loadCatalog = useCallback(
-    async (secret = adminSecret) => {
-      try {
-        const body = await readCatalog(secret);
-        setSnapshot(body);
-        setStatus("Admin catalog ready");
-        markUnlocked();
-      } catch (error) {
-        if (isUnauthorizedAdminError(error)) {
-          markLocked();
-        }
-        throw error;
-      }
+    async (secret?: string) => {
+      setSnapshot(await readCatalog(secret));
     },
-    [adminSecret, markLocked, markUnlocked, readCatalog],
+    [readCatalog],
   );
 
+  useEffect(() => registerLoader(loadCatalog), [loadCatalog, registerLoader]);
+
   useEffect(() => {
+    if (!ready) return;
     let active = true;
 
-    void readCatalog(adminSecret)
+    announce("Loading admin catalog");
+    void readCatalog()
       .then((body) => {
-        if (active) {
-          setSnapshot(body);
-          setStatus("Admin catalog ready");
-          markUnlocked();
-        }
+        if (!active) return;
+        setSnapshot(body);
+        announce("Admin catalog ready");
       })
       .catch((error: unknown) => {
-        if (active) {
-          if (isUnauthorizedAdminError(error)) {
-            markLocked();
-          }
-          setStatus(
-            error instanceof Error ? error.message : "Admin catalog failed",
-          );
-        }
+        if (active) reportLoadFailure(error, "Admin catalog unavailable");
       });
 
     return () => {
       active = false;
     };
-  }, [adminSecret, markLocked, markUnlocked, readCatalog]);
+  }, [announce, readCatalog, ready, reportLoadFailure]);
 
   const mutate = useCallback(
     async (
@@ -115,59 +103,48 @@ export function useAdminCatalog(session: AdminSession) {
       input: unknown,
       id?: string,
     ) => {
-      const response = await fetch("/api/admin/catalog", {
+      const change = formatAdminChange(
+        entity,
+        method === "DELETE" ? "delete" : "save",
+      );
+      announce(change.pending);
+      const { response, body } = await fetch("/api/admin/catalog", {
         method,
         headers: { "Content-Type": "application/json", ...adminHeaders() },
         body: JSON.stringify({ entity, id, input }),
-      });
-      const body = (await response.json()) as { error?: string };
+      })
+        .then(async (response) => ({
+          response,
+          body: (await response.json()) as { error?: string },
+        }))
+        .catch(() => {
+          throw new AdminRequestError(0, change.failed);
+        });
       if (!response.ok) {
-        if (response.status === 401) {
-          markLocked();
-        }
-        throw new Error(body.error ?? "Admin mutation failed");
+        throw new AdminRequestError(response.status, body.error ?? change.failed);
       }
-      setStatus(`${entity} saved`);
       await loadCatalog();
+      announce(change.done);
     },
-    [adminHeaders, loadCatalog, markLocked],
+    [adminHeaders, announce, loadCatalog],
   );
 
   const runMutation = useCallback(
-    async (
-      action: () => Promise<void>,
-      fallbackMessage: string,
-    ): Promise<boolean> => {
+    async (action: () => Promise<void>): Promise<boolean> => {
       try {
         await action();
         return true;
       } catch (error) {
-        setStatus(error instanceof Error ? error.message : fallbackMessage);
+        reportActionFailure(error, "Admin change failed");
         return false;
       }
     },
-    [],
-  );
-
-  const unlock = useCallback(
-    async (secret: string) => {
-      saveSecret(secret);
-      setStatus("Checking admin secret");
-
-      try {
-        await loadCatalog(secret);
-      } catch (error) {
-        setStatus(
-          error instanceof Error ? error.message : "Admin secret failed",
-        );
-      }
-    },
-    [loadCatalog, saveSecret],
+    [reportActionFailure],
   );
 
   const createVenue = useCallback(
     (input: CreateVenueInput) =>
-      runMutation(() => mutate("POST", "venue", input), "Admin mutation failed"),
+      runMutation(() => mutate("POST", "venue", input)),
     [mutate, runMutation],
   );
 
@@ -175,7 +152,6 @@ export function useAdminCatalog(session: AdminSession) {
     (id: string, input: UpdateVenueInput) =>
       runMutation(
         () => mutate("PATCH", "venue", input, id),
-        "Admin mutation failed",
       ),
     [mutate, runMutation],
   );
@@ -184,7 +160,6 @@ export function useAdminCatalog(session: AdminSession) {
     (id: string) =>
       runMutation(
         () => mutate("DELETE", "venue", undefined, id),
-        "Admin deletion failed",
       ),
     [mutate, runMutation],
   );
@@ -193,7 +168,6 @@ export function useAdminCatalog(session: AdminSession) {
     (input: CreateArtistInput) =>
       runMutation(
         () => mutate("POST", "artist", input),
-        "Admin mutation failed",
       ),
     [mutate, runMutation],
   );
@@ -202,7 +176,6 @@ export function useAdminCatalog(session: AdminSession) {
     (id: string, input: UpdateArtistInput) =>
       runMutation(
         () => mutate("PATCH", "artist", input, id),
-        "Admin mutation failed",
       ),
     [mutate, runMutation],
   );
@@ -211,14 +184,13 @@ export function useAdminCatalog(session: AdminSession) {
     (id: string) =>
       runMutation(
         () => mutate("DELETE", "artist", undefined, id),
-        "Admin deletion failed",
       ),
     [mutate, runMutation],
   );
 
   const createEvent = useCallback(
     (input: CreateEventInput) =>
-      runMutation(() => mutate("POST", "event", input), "Admin mutation failed"),
+      runMutation(() => mutate("POST", "event", input)),
     [mutate, runMutation],
   );
 
@@ -226,7 +198,6 @@ export function useAdminCatalog(session: AdminSession) {
     (id: string, input: UpdateEventInput) =>
       runMutation(
         () => mutate("PATCH", "event", input, id),
-        "Admin mutation failed",
       ),
     [mutate, runMutation],
   );
@@ -235,7 +206,6 @@ export function useAdminCatalog(session: AdminSession) {
     (id: string) =>
       runMutation(
         () => mutate("DELETE", "event", undefined, id),
-        "Admin deletion failed",
       ),
     [mutate, runMutation],
   );
@@ -244,7 +214,6 @@ export function useAdminCatalog(session: AdminSession) {
     (input: CreateArtistLinkInput) =>
       runMutation(
         () => mutate("POST", "artistLink", input),
-        "Admin mutation failed",
       ),
     [mutate, runMutation],
   );
@@ -253,7 +222,6 @@ export function useAdminCatalog(session: AdminSession) {
     (id: string, input: UpdateArtistLinkInput) =>
       runMutation(
         () => mutate("PATCH", "artistLink", input, id),
-        "Admin mutation failed",
       ),
     [mutate, runMutation],
   );
@@ -262,7 +230,6 @@ export function useAdminCatalog(session: AdminSession) {
     (id: string) =>
       runMutation(
         () => mutate("DELETE", "artistLink", undefined, id),
-        "Admin deletion failed",
       ),
     [mutate, runMutation],
   );
@@ -271,7 +238,6 @@ export function useAdminCatalog(session: AdminSession) {
     (input: CreateVenueSignalInput) =>
       runMutation(
         () => mutate("POST", "venueSignal", input),
-        "Admin mutation failed",
       ),
     [mutate, runMutation],
   );
@@ -280,7 +246,6 @@ export function useAdminCatalog(session: AdminSession) {
     (id: string, input: UpdateVenueSignalInput) =>
       runMutation(
         () => mutate("PATCH", "venueSignal", input, id),
-        "Admin mutation failed",
       ),
     [mutate, runMutation],
   );
@@ -289,7 +254,6 @@ export function useAdminCatalog(session: AdminSession) {
     (id: string) =>
       runMutation(
         () => mutate("DELETE", "venueSignal", undefined, id),
-        "Admin deletion failed",
       ),
     [mutate, runMutation],
   );
@@ -298,9 +262,7 @@ export function useAdminCatalog(session: AdminSession) {
     snapshot,
     artistLinks,
     venueSignals,
-    status,
     loadCatalog,
-    unlock,
     createVenue,
     updateVenue,
     deleteVenue,
