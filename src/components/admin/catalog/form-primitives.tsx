@@ -10,10 +10,6 @@ export function csv(value: string) {
     .filter(Boolean);
 }
 
-export function isoInputValue(value: string) {
-  return value.slice(0, 16);
-}
-
 export function provenanceFromForm(form: FormData): ProvenanceInput {
   return {
     title: String(form.get("sourceTitle") ?? ""),

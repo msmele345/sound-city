@@ -1,6 +1,6 @@
 "use client";
 
-import type { FormEvent, ReactNode } from "react";
+import { useId, type FormEvent, type ReactNode, type Ref } from "react";
 
 export function formValue(form: FormData, name: string) {
   return String(form.get(name) ?? "");
@@ -31,24 +31,43 @@ export function Field({
   defaultValue,
   required = true,
   type = "text",
+  error,
+  inputRef,
+  onInput,
 }: {
   label: string;
   name: string;
   defaultValue?: string | number;
   required?: boolean;
   type?: string;
+  /** A problem with this field, shown under it and read with it. */
+  error?: string | null;
+  inputRef?: Ref<HTMLInputElement>;
+  onInput?(): void;
 }) {
+  const errorId = useId();
   return (
-    <label className="block font-mono text-[0.68rem] uppercase tracking-[0.16em] text-ink-faint">
-      {label}
-      <input
-        name={name}
-        required={required}
-        type={type}
-        defaultValue={defaultValue}
-        className="mt-2 w-full border border-rule bg-bg px-3 py-2 font-sans text-sm normal-case tracking-normal text-ink"
-      />
-    </label>
+    <div>
+      <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
+        {label}
+        <input
+          ref={inputRef}
+          name={name}
+          required={required}
+          type={type}
+          defaultValue={defaultValue}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          onInput={onInput}
+          className="mt-2 w-full border border-rule bg-bg px-3 py-2 font-sans text-sm normal-case tracking-normal text-ink aria-invalid:border-rule-strong"
+        />
+      </label>
+      {error ? (
+        <p id={errorId} className="mt-2 text-meta text-ink">
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -64,7 +83,7 @@ export function SelectField({
   defaultValue?: string;
 }) {
   return (
-    <label className="block font-mono text-[0.68rem] uppercase tracking-[0.16em] text-ink-faint">
+    <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
       {label}
       <select
         name={name}
@@ -91,7 +110,7 @@ export function TextAreaField({
   defaultValue?: string;
 }) {
   return (
-    <label className="block font-mono text-[0.68rem] uppercase tracking-[0.16em] text-ink-faint">
+    <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
       {label}
       <textarea
         name={name}

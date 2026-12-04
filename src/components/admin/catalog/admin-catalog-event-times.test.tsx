@@ -1,0 +1,192 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { AdminShell } from "../admin-shell";
+import { AdminCatalog } from "./admin-catalog";
+
+const fetchMock = vi.fn();
+
+const eventSource = {
+  id: "source_event",
+  title: "Family Matters listing",
+  url: "https://example.com/event",
+  lastVerifiedAt: "2026-05-15",
+};
+
+function makeSnapshot(startsAt: string) {
+  return {
+    cities: [{ id: "city_chicago", name: "Chicago", slug: "chicago" }],
+    venues: [
+      {
+        id: "venue_smartbar",
+        citySlug: "chicago",
+        name: "smartbar",
+        slug: "smartbar",
+        neighborhood: "Wrigleyville",
+        address: "3730 N Clark St",
+        capacity: 400,
+        source: eventSource,
+        signals: [],
+      },
+    ],
+    artists: [],
+    events: [
+      {
+        id: "event_family_matters",
+        citySlug: "chicago",
+        title: "Family Matters feat. Posthuman",
+        slug: "family-matters-posthuman",
+        startsAt,
+        venue: { name: "smartbar", slug: "smartbar", neighborhood: "Wrigleyville" },
+        artists: [{ name: "Posthuman", slug: "posthuman" }],
+        styles: ["techno", "acid"],
+        source: eventSource,
+      },
+    ],
+    sources: [eventSource],
+  };
+}
+
+function serveCatalog(startsAt: string) {
+  fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
+    Promise.resolve({
+      ok: true,
+      json: async () => (init?.method ? { ok: true } : makeSnapshot(startsAt)),
+    }),
+  );
+}
+
+function sentInput(method: "PATCH" | "POST") {
+  const call = fetchMock.mock.calls.find(
+    ([, init]) => (init as RequestInit | undefined)?.method === method,
+  );
+  return call ? JSON.parse(String((call[1] as RequestInit).body)).input : undefined;
+}
+
+function renderCatalog() {
+  render(
+    <AdminShell>
+      <AdminCatalog />
+    </AdminShell>,
+  );
+}
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  global.fetch = fetchMock;
+  window.sessionStorage.clear();
+});
+
+describe("AdminCatalog event start times", () => {
+  it("shows each event's start date and time in Chicago time", async () => {
+    serveCatalog("2026-05-22T02:00:00.000Z");
+    renderCatalog();
+
+    const eventRow = await screen.findByRole("listitem", {
+      name: /family matters feat\. posthuman event record/i,
+    });
+
+    expect(within(eventRow).getByText("Thu, May 21, 2026 / 9:00 PM")).toBeInTheDocument();
+    expect(within(eventRow).getByText(/smartbar/i)).toBeInTheDocument();
+    expect(within(eventRow).getByText(/posthuman/i, { selector: "p" })).toBeInTheDocument();
+  });
+
+  it("prefills the edit form with the Chicago date and time shown in the list", async () => {
+    serveCatalog("2026-05-22T02:00:00.000Z");
+    renderCatalog();
+
+    const editForm = await screen.findByRole("form", {
+      name: /edit family matters feat\. posthuman/i,
+    });
+
+    expect(
+      within(editForm).getByLabelText(/starts at \(chicago time\)/i),
+    ).toHaveValue("2026-05-21T21:00");
+  });
+
+  it("creates an event with its Chicago start time sent as a UTC timestamp", async () => {
+    const user = userEvent.setup();
+    serveCatalog("2026-05-22T02:00:00.000Z");
+    renderCatalog();
+
+    const createForm = await screen.findByRole("form", { name: /^create event$/i });
+    await fillCreateEvent(user, createForm, "2026-05-21T21:00");
+    await user.click(within(createForm).getByRole("button", { name: /create/i }));
+
+    await vi.waitFor(() =>
+      expect(sentInput("POST")?.startsAt).toBe("2026-05-22T02:00:00.000Z"),
+    );
+  });
+
+  it("keeps a stored Postgres start time at the same moment when saved unchanged", async () => {
+    const user = userEvent.setup();
+    serveCatalog("2026-05-22 02:00:45+00");
+    renderCatalog();
+
+    const eventRow = await screen.findByRole("listitem", {
+      name: /family matters feat\. posthuman event record/i,
+    });
+    expect(within(eventRow).getByText("Thu, May 21, 2026 / 9:00 PM")).toBeInTheDocument();
+
+    const editForm = within(eventRow).getByRole("form", {
+      name: /edit family matters feat\. posthuman/i,
+    });
+    await user.click(within(editForm).getByRole("button", { name: /save changes/i }));
+
+    await vi.waitFor(() =>
+      expect(sentInput("PATCH")?.startsAt).toBe("2026-05-22T02:00:45.000Z"),
+    );
+  });
+
+  it("sends a changed start time as a UTC timestamp", async () => {
+    const user = userEvent.setup();
+    serveCatalog("2026-05-22T02:00:00.000Z");
+    renderCatalog();
+
+    const editForm = await screen.findByRole("form", {
+      name: /edit family matters feat\. posthuman/i,
+    });
+    const startsAt = within(editForm).getByLabelText(/starts at \(chicago time\)/i);
+    await user.clear(startsAt);
+    await user.type(startsAt, "2026-01-14T23:00");
+    await user.click(within(editForm).getByRole("button", { name: /save changes/i }));
+
+    await vi.waitFor(() =>
+      expect(sentInput("PATCH")?.startsAt).toBe("2026-01-15T05:00:00.000Z"),
+    );
+  });
+
+  it("refuses a start time Chicago skips when clocks spring forward", async () => {
+    const user = userEvent.setup();
+    serveCatalog("2026-05-22T02:00:00.000Z");
+    renderCatalog();
+
+    const createForm = await screen.findByRole("form", { name: /^create event$/i });
+    await fillCreateEvent(user, createForm, "2026-03-08T02:30");
+    await user.click(within(createForm).getByRole("button", { name: /create/i }));
+
+    const startsAt = within(createForm).getByLabelText(/starts at \(chicago time\)/i);
+    expect(startsAt).toBeInvalid();
+    expect(startsAt).toHaveAccessibleDescription(/does not exist in Chicago/i);
+    expect(startsAt).toHaveFocus();
+    expect(sentInput("POST")).toBeUndefined();
+  });
+});
+
+async function fillCreateEvent(
+  user: ReturnType<typeof userEvent.setup>,
+  form: HTMLElement,
+  chicagoStart: string,
+) {
+  const field = within(form);
+  await user.type(field.getByLabelText(/event title/i), "Late Shift");
+  await user.type(field.getByLabelText(/event slug/i), "late-shift");
+  await user.type(field.getByLabelText(/starts at \(chicago time\)/i), chicagoStart);
+  await user.type(field.getByLabelText(/venue slug/i), "smartbar");
+  await user.type(field.getByLabelText(/artist slugs/i), "posthuman");
+  await user.type(field.getByLabelText(/styles/i), "techno");
+  await user.type(field.getByLabelText(/source title/i), "Late Shift listing");
+  await user.type(field.getByLabelText(/source url/i), "https://example.com/late");
+  await user.type(field.getByLabelText(/last verified/i), "2026-05-19");
+}
+

@@ -2,6 +2,7 @@ import { launchCatalogData } from "@/server/catalog/launch-data";
 
 import {
   formatAdminChange,
+  formatChicagoDateTime,
   formatEventDate,
   formatEventTime,
   formatRefreshResult,
@@ -20,6 +21,22 @@ describe("dashboard formatters", () => {
   it("formats event times in the Chicago time zone", () => {
     expect(formatEventTime("2026-05-22T02:00:00.000Z")).toBe("9:00 PM");
     expect(formatEventTime("2026-01-15T05:00:00.000Z")).toBe("11:00 PM");
+  });
+
+  it("formats admin start times in Chicago with the year, in either season", () => {
+    expect(formatChicagoDateTime("2026-05-22T02:00:00.000Z")).toBe(
+      "Thu, May 21, 2026 / 9:00 PM",
+    );
+    expect(formatChicagoDateTime("2026-05-22 02:00:00+00")).toBe(
+      "Thu, May 21, 2026 / 9:00 PM",
+    );
+    expect(formatChicagoDateTime("2026-01-15T05:00:00.000Z")).toBe(
+      "Wed, Jan 14, 2026 / 11:00 PM",
+    );
+  });
+
+  it("gives no admin start time for a value that is not a time", () => {
+    expect(formatChicagoDateTime("not a time")).toBeNull();
   });
 
   it("formats a date-only verified timestamp as that calendar day", () => {
