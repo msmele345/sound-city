@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { navigationStub } from "@/test/navigation-stub";
@@ -97,14 +97,18 @@ describe("AdminSourceTargets", () => {
       return Promise.resolve({ ok: true, json: async () => refreshSnapshot });
     });
 
-    render(<AdminSourceTargets allowDevParser={false} />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser={false} />
+      </AdminShell>,
+    );
 
     expect(
-      await screen.findByRole("alert", { name: /source targets status/i }),
+      await screen.findByRole("status", { name: /admin status/i }),
     ).toHaveTextContent(/admin secret required/i);
 
     const unlockForm = screen.getByRole("form", {
-      name: /unlock source targets/i,
+      name: /^unlock admin$/i,
     });
     await user.type(
       within(unlockForm).getByLabelText(/admin secret/i),
@@ -130,7 +134,11 @@ describe("AdminSourceTargets", () => {
   it("groups targets under their owner and hides the dev-static parser outside local/test", async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => refreshSnapshot });
 
-    render(<AdminSourceTargets allowDevParser={false} />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser={false} />
+      </AdminShell>,
+    );
 
     const ownerSection = await screen.findByRole("region", {
       name: /smartbar source owner/i,
@@ -160,7 +168,11 @@ describe("AdminSourceTargets", () => {
       json: async () => ({ owners: [], targets: [] }),
     });
 
-    render(<AdminSourceTargets allowDevParser={false} />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser={false} />
+      </AdminShell>,
+    );
 
     expect(
       await screen.findByText(/create a source owner first/i),
@@ -177,7 +189,11 @@ describe("AdminSourceTargets", () => {
   it("offers the dev-static parser when allowed", async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => refreshSnapshot });
 
-    render(<AdminSourceTargets allowDevParser />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser />
+      </AdminShell>,
+    );
 
     const createTarget = await screen.findByRole("form", {
       name: /create source target/i,
@@ -200,7 +216,11 @@ describe("AdminSourceTargets", () => {
       }),
     });
 
-    render(<AdminSourceTargets allowDevParser={false} />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser={false} />
+      </AdminShell>,
+    );
 
     const targetRow = await screen.findByRole("listitem", {
       name: /smartbarchicago\.com\/calendar source target/i,
@@ -225,7 +245,11 @@ describe("AdminSourceTargets", () => {
       return Promise.resolve({ ok: true, json: async () => ({ ok: true }) });
     });
 
-    render(<AdminSourceTargets allowDevParser={false} />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser={false} />
+      </AdminShell>,
+    );
 
     const targetRow = await screen.findByRole("listitem", {
       name: /smartbarchicago\.com\/calendar source target/i,
@@ -324,7 +348,11 @@ describe("AdminSourceTargets", () => {
       return Promise.reject(new Error(`Unexpected fetch ${url}`));
     });
 
-    render(<AdminSourceTargets allowDevParser />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser />
+      </AdminShell>,
+    );
 
     await user.click(
       await screen.findByRole("button", { name: /run refresh/i }),
@@ -349,6 +377,9 @@ describe("AdminSourceTargets", () => {
       .toBeInTheDocument();
     expect(screen.getByText(/proposed update/i)).toBeInTheDocument();
     expect(screen.getByText(/bunker signal/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("status", { name: /admin status/i }),
+    ).toHaveTextContent(/^refresh succeeded$/i);
   });
 
   it("identifies the active run when a manual refresh overlaps", async () => {
@@ -385,14 +416,18 @@ describe("AdminSourceTargets", () => {
       return Promise.reject(new Error(`Unexpected fetch ${url}`));
     });
 
-    render(<AdminSourceTargets allowDevParser={false} />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser={false} />
+      </AdminShell>,
+    );
 
     await user.click(
       await screen.findByRole("button", { name: /run refresh/i }),
     );
 
     expect(
-      screen.getByRole("alert", { name: /source targets status/i }),
+      await screen.findByRole("alert", { name: /admin error/i }),
     ).toHaveTextContent(
       /refresh already active.*refresh_run_city_chicago_active/i,
     );
@@ -470,7 +505,11 @@ describe("AdminSourceTargets", () => {
       return Promise.reject(new Error(`Unexpected fetch ${url}`));
     });
 
-    render(<AdminSourceTargets allowDevParser={false} />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser={false} />
+      </AdminShell>,
+    );
 
     const runHistory = await screen.findByRole("region", {
       name: /refresh run history/i,
@@ -524,7 +563,11 @@ describe("AdminSourceTargets", () => {
       return Promise.reject(new Error(`Unexpected fetch ${url}`));
     });
 
-    render(<AdminSourceTargets allowDevParser={false} />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser={false} />
+      </AdminShell>,
+    );
 
     const failedTarget = await screen.findByRole("listitem", {
       name: /smartbarchicago\.com\/calendar failed target/i,
@@ -564,7 +607,11 @@ describe("AdminSourceTargets", () => {
       return Promise.reject(new Error(`Unexpected fetch ${url}`));
     });
 
-    render(<AdminSourceTargets allowDevParser={false} />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser={false} />
+      </AdminShell>,
+    );
 
     expect(
       await screen.findByRole("status", {
@@ -639,7 +686,11 @@ describe("AdminSourceTargets", () => {
       return Promise.reject(new Error(`Unexpected fetch ${url}`));
     });
 
-    render(<AdminSourceTargets allowDevParser={false} />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser={false} />
+      </AdminShell>,
+    );
 
     await user.click(
       await screen.findByRole("button", { name: /run refresh/i }),
@@ -702,7 +753,11 @@ describe("AdminSourceTargets", () => {
       return Promise.reject(new Error(`Unexpected fetch ${url}`));
     });
 
-    render(<AdminSourceTargets allowDevParser />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser />
+      </AdminShell>,
+    );
 
     await user.click(await screen.findByText("Original Warehouse Night"));
 
@@ -730,6 +785,87 @@ describe("AdminSourceTargets", () => {
         body: expect.stringContaining('"title":"Original Warehouse Night"'),
       }),
     );
+  });
+
+  it("announces review decisions in plain words", async () => {
+    const user = userEvent.setup();
+    const pendingItem = (id: string, title: string) => ({
+      id,
+      runId: "refresh_run_city_chicago_1",
+      lane: "new-event",
+      status: "pending",
+      priority: 80,
+      confidence: 86,
+      normalizedDraft: { title },
+      evidence: { sourceUrls: [], excerpts: [], contentHashes: [] },
+    });
+    const refreshBody = {
+      runs: [],
+      logsByRun: {},
+      reviewItems: [
+        pendingItem("review_item_a", "Approve Me Night"),
+        pendingItem("review_item_b", "Reject Me Night"),
+      ],
+    };
+    let finishApproval: () => void = () => {};
+
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/api/admin/source-targets?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => refreshSnapshot });
+      }
+      if (url === "/api/admin/refresh-runs?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => refreshBody });
+      }
+      if (url === "/api/admin/review-items" && init?.method === "POST") {
+        const reply = { ok: true, json: async () => ({ reviewItem: {} }) };
+        if (String(init.body).includes('"action":"approve"')) {
+          return new Promise((resolve) => {
+            finishApproval = () => resolve(reply);
+          });
+        }
+        return Promise.resolve(reply);
+      }
+      return Promise.reject(new Error(`Unexpected fetch ${url}`));
+    });
+
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser />
+      </AdminShell>,
+    );
+
+    const status = () => screen.getByRole("status", { name: /admin status/i });
+
+    const approveActions = await screen.findByRole("group", {
+      name: /actions for approve me night/i,
+    });
+    await user.click(
+      within(approveActions).getByRole("button", { name: /approve/i }),
+    );
+    await waitFor(() =>
+      expect(status()).toHaveTextContent(/^approving review item$/i),
+    );
+    finishApproval();
+    await waitFor(() =>
+      expect(status()).toHaveTextContent(/^review item approved$/i),
+    );
+
+    const rejectActions = screen.getByRole("group", {
+      name: /actions for reject me night/i,
+    });
+    await user.click(
+      within(rejectActions).getByRole("button", { name: /reject/i }),
+    );
+    const rejectForm = screen.getByRole("form", { name: /reject review item/i });
+    await user.type(within(rejectForm).getByLabelText(/reason/i), "Not a real show");
+    await user.click(within(rejectForm).getByRole("button", { name: /confirm/i }));
+
+    await waitFor(() =>
+      expect(status()).toHaveTextContent(/^review item rejected$/i),
+    );
+    expect(
+      screen.getByRole("alert", { name: /admin error/i }),
+    ).toBeEmptyDOMElement();
   });
 
   it("sorts upcoming review items ahead of past items and shows Chicago start time with a PAST badge", async () => {
@@ -797,7 +933,11 @@ describe("AdminSourceTargets", () => {
       return Promise.reject(new Error(`Unexpected fetch ${url}`));
     });
 
-    render(<AdminSourceTargets allowDevParser={false} />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser={false} />
+      </AdminShell>,
+    );
 
     const newEventLane = await screen.findByRole("region", {
       name: /new event lane/i,
@@ -909,7 +1049,11 @@ describe("AdminSourceTargets", () => {
       return Promise.reject(new Error(`Unexpected fetch ${url}`));
     });
 
-    render(<AdminSourceTargets allowDevParser={false} />);
+    render(
+      <AdminShell>
+        <AdminSourceTargets allowDevParser={false} />
+      </AdminShell>,
+    );
 
     const rejectExpiredButton = await screen.findByRole("button", {
       name: /reject expired \(2\)/i,
@@ -924,8 +1068,9 @@ describe("AdminSourceTargets", () => {
       }),
     );
 
-    const alert = screen.getByRole("alert", { name: /source targets status/i });
-    expect(alert).toHaveTextContent(/rejected 2 expired review items/i);
+    expect(
+      await screen.findByRole("status", { name: /admin status/i }),
+    ).toHaveTextContent(/rejected 2 expired review items/i);
     expect(
       screen.queryByRole("button", { name: /reject expired/i }),
     ).not.toBeInTheDocument();

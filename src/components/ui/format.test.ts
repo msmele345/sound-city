@@ -1,8 +1,10 @@
 import { launchCatalogData } from "@/server/catalog/launch-data";
 
 import {
+  formatAdminChange,
   formatEventDate,
   formatEventTime,
+  formatRefreshResult,
   formatSignalCategory,
   formatSourceDisplayName,
   formatVerifiedDate,
@@ -85,5 +87,60 @@ describe("dashboard formatters", () => {
     expect(formatSignalCategory("room")).toBe("room");
     expect(formatSignalCategory("door")).toBe("door");
     expect(formatSignalCategory("layout")).toBe("layout");
+  });
+});
+
+describe("admin feedback copy", () => {
+  it("names the record and the action for each admin change", () => {
+    expect(formatAdminChange("venue", "save")).toEqual({
+      pending: "Saving venue",
+      done: "Venue saved",
+      failed: "Venue could not be saved",
+    });
+    expect(formatAdminChange("artistLink", "delete")).toEqual({
+      pending: "Deleting artist link",
+      done: "Artist link deleted",
+      failed: "Artist link could not be deleted",
+    });
+    expect(formatAdminChange("venueSignal", "save").done).toBe("Venue signal saved");
+    expect(formatAdminChange("sourceTarget", "save").done).toBe("Source target saved");
+    expect(formatAdminChange("sourceOwner", "delete").done).toBe("Source owner deleted");
+    expect(formatAdminChange("sourceTarget", "enable")).toEqual({
+      pending: "Enabling source target",
+      done: "Source target enabled",
+      failed: "Source target could not be enabled",
+    });
+    expect(formatAdminChange("sourceTarget", "disable").done).toBe(
+      "Source target disabled",
+    );
+    expect(formatAdminChange("reviewItem", "approve")).toEqual({
+      pending: "Approving review item",
+      done: "Review item approved",
+      failed: "Review item could not be approved",
+    });
+    expect(formatAdminChange("reviewItem", "reject")).toEqual({
+      pending: "Rejecting review item",
+      done: "Review item rejected",
+      failed: "Review item could not be rejected",
+    });
+  });
+
+  it("reads refresh results as plain outcomes, with failures marked as errors", () => {
+    expect(formatRefreshResult("succeeded")).toEqual({
+      message: "Refresh succeeded",
+      failed: false,
+    });
+    expect(formatRefreshResult("partial")).toEqual({
+      message: "Refresh partly succeeded. Some source targets failed.",
+      failed: false,
+    });
+    expect(formatRefreshResult("skipped")).toEqual({
+      message: "Refresh skipped because another run is active",
+      failed: false,
+    });
+    expect(formatRefreshResult("failed")).toEqual({
+      message: "Refresh failed",
+      failed: true,
+    });
   });
 });

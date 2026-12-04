@@ -79,3 +79,76 @@ function siteName(url: URL | null) {
   return siteNameByHost[host] ?? siteNameByHost[host.replace(/^[^.]+\./, "")] ?? host;
 }
 
+export type AdminRecordKind =
+  | "venue"
+  | "artist"
+  | "event"
+  | "artistLink"
+  | "venueSignal"
+  | "sourceOwner"
+  | "sourceTarget"
+  | "reviewItem";
+
+export type AdminChangeAction =
+  | "save"
+  | "delete"
+  | "enable"
+  | "disable"
+  | "approve"
+  | "reject";
+
+const adminRecordLabels: Record<AdminRecordKind, string> = {
+  venue: "venue",
+  artist: "artist",
+  event: "event",
+  artistLink: "artist link",
+  venueSignal: "venue signal",
+  sourceOwner: "source owner",
+  sourceTarget: "source target",
+  reviewItem: "review item",
+};
+
+const adminChangeVerbs: Record<AdminChangeAction, { doing: string; done: string }> = {
+  save: { doing: "Saving", done: "saved" },
+  delete: { doing: "Deleting", done: "deleted" },
+  enable: { doing: "Enabling", done: "enabled" },
+  disable: { doing: "Disabling", done: "disabled" },
+  approve: { doing: "Approving", done: "approved" },
+  reject: { doing: "Rejecting", done: "rejected" },
+};
+
+/** Status copy for an admin change: while it runs, when it lands, and when it fails. */
+export function formatAdminChange(kind: AdminRecordKind, action: AdminChangeAction) {
+  const label = adminRecordLabels[kind];
+  const record = `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+  const verb = adminChangeVerbs[action];
+  return {
+    pending: `${verb.doing} ${label}`,
+    done: `${record} ${verb.done}`,
+    failed: `${record} could not be ${verb.done}`,
+  };
+}
+
+export type RefreshResultStatus =
+  | "pending"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "partial"
+  | "skipped";
+
+const refreshResults: Record<RefreshResultStatus, { message: string; failed: boolean }> = {
+  pending: { message: "Refresh started", failed: false },
+  running: { message: "Refresh started", failed: false },
+  succeeded: { message: "Refresh succeeded", failed: false },
+  partial: {
+    message: "Refresh partly succeeded. Some source targets failed.",
+    failed: false,
+  },
+  skipped: { message: "Refresh skipped because another run is active", failed: false },
+  failed: { message: "Refresh failed", failed: true },
+};
+
+export function formatRefreshResult(status: RefreshResultStatus) {
+  return refreshResults[status];
+}
