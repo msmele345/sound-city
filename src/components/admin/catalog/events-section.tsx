@@ -4,13 +4,12 @@ import { useRef, useState } from "react";
 
 import {
   confirmDelete,
-  DeleteButton,
   Field,
   FormGrid,
   formValue,
   handleFormSubmit,
-  SubmitButton,
 } from "../form-primitives";
+import { Button } from "@/components/ui/button";
 import { formatChicagoDateTime } from "@/components/ui/format";
 import {
   chicagoInputValue,
@@ -30,14 +29,14 @@ export function CreateEventForm({
 }: {
   onCreate: (input: CreateEventInput) => Promise<boolean>;
 }) {
-  const start = useChicagoStart();
+  const startField = useChicagoStart();
 
   return (
     <form
       aria-label="Create event"
       className="border-b border-rule pb-6"
       onSubmit={handleFormSubmit((form) => {
-        const startsAt = start.read(form);
+        const startsAt = startField.readUtc(form);
         if (startsAt === null) return;
         return onCreate({
           citySlug: "chicago",
@@ -57,14 +56,14 @@ export function CreateEventForm({
       <FormGrid>
         <Field label="Event title" name="title" />
         <Field label="Event slug" name="slug" />
-        <Field {...start.fieldProps} />
+        <Field {...startField.fieldProps} />
         <Field label="Venue slug" name="venueSlug" />
         <Field label="Artist slugs" name="artistSlugs" />
         <Field label="Styles" name="styles" />
         <ProvenanceFields />
       </FormGrid>
       <div className="mt-4">
-        <SubmitButton>Create</SubmitButton>
+        <Button type="submit">Create</Button>
       </div>
     </form>
   );
@@ -110,7 +109,7 @@ function EventRecordRow({
   onUpdate: (id: string, input: UpdateEventInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 }) {
-  const start = useChicagoStart(event.startsAt);
+  const startField = useChicagoStart(event.startsAt);
   const startsAt = parseStartsAt(event.startsAt);
 
   return (
@@ -123,37 +122,40 @@ function EventRecordRow({
           <h3 className="font-display text-xl uppercase text-ink">
             {event.title}
           </h3>
-          <p className="mt-1 font-mono text-label uppercase tracking-[0.14em] text-ink-dim">
-            {startsAt ? (
+          {startsAt ? (
+            <p className="mt-1 font-mono text-label uppercase tracking-[0.14em] text-ink-dim">
               <time dateTime={startsAt.toISOString()}>
                 {formatChicagoDateTime(event.startsAt)}
               </time>
-            ) : (
-              "Start time unknown"
-            )}
-          </p>
+            </p>
+          ) : (
+            <p className="mt-1 text-meta text-ink-dim">Start time unknown</p>
+          )}
           <p className="font-mono text-label uppercase tracking-[0.14em] text-ink-faint">
             {event.venue.name} /{" "}
             {event.artists.map((artist) => artist.name).join(", ")}
           </p>
         </div>
-        <DeleteButton
+        <Button
           onClick={() => {
             if (confirmDelete(event.title)) {
               void onDelete(event.id);
             }
           }}
-        />
+        >
+          Delete
+        </Button>
       </div>
       <details className="mt-3">
-        <summary className="cursor-pointer font-mono text-[0.68rem] uppercase tracking-[0.14em] text-signal">
+        <summary className="pressable min-h-9 w-fit cursor-pointer py-2.5 font-mono text-label uppercase tracking-[0.14em] text-signal pointer-coarse:min-h-11 pointer-coarse:py-3.5">
           Edit
         </summary>
         <form
+          key={event.startsAt}
           aria-label={`Edit ${event.title}`}
           className="mt-3"
           onSubmit={handleFormSubmit((form) => {
-            const startsAt = start.read(form);
+            const startsAt = startField.readUtc(form);
             if (startsAt === null) return;
             return onUpdate(event.id, {
               title: formValue(form, "title"),
@@ -171,7 +173,7 @@ function EventRecordRow({
               name="title"
               defaultValue={event.title}
             />
-            <Field {...start.fieldProps} />
+            <Field {...startField.fieldProps} />
             <Field
               label="Venue slug"
               name="venueSlug"
@@ -192,7 +194,7 @@ function EventRecordRow({
             <ProvenanceFields provenance={event.source} />
           </FormGrid>
           <div className="mt-4">
-            <SubmitButton>Save changes</SubmitButton>
+            <Button type="submit">Save changes</Button>
           </div>
         </form>
       </details>
@@ -201,14 +203,14 @@ function EventRecordRow({
 }
 
 /**
- * The start-time field, in Chicago time. `read` gives the UTC timestamp to
+ * The start-time field, in Chicago time. `readUtc` gives the UTC timestamp to
  * send, or null after showing why the entered time cannot be used.
  */
 function useChicagoStart(original?: string) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
 
-  function read(form: FormData) {
+  function readUtc(form: FormData) {
     const result = chicagoStartToUtc(formValue(form, "startsAt"), original);
     if (!result.ok) {
       setError(result.error);
@@ -220,7 +222,7 @@ function useChicagoStart(original?: string) {
   }
 
   return {
-    read,
+    readUtc,
     fieldProps: {
       label: "Starts at (Chicago time)",
       name: "startsAt",

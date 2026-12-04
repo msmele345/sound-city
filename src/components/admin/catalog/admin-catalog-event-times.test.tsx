@@ -6,7 +6,7 @@ import { AdminCatalog } from "./admin-catalog";
 
 const fetchMock = vi.fn();
 
-const eventSource = {
+const eventProvenance = {
   id: "source_event",
   title: "Family Matters listing",
   url: "https://example.com/event",
@@ -25,7 +25,7 @@ function makeSnapshot(startsAt: string) {
         neighborhood: "Wrigleyville",
         address: "3730 N Clark St",
         capacity: 400,
-        source: eventSource,
+        source: eventProvenance,
         signals: [],
       },
     ],
@@ -40,10 +40,10 @@ function makeSnapshot(startsAt: string) {
         venue: { name: "smartbar", slug: "smartbar", neighborhood: "Wrigleyville" },
         artists: [{ name: "Posthuman", slug: "posthuman" }],
         styles: ["techno", "acid"],
-        source: eventSource,
+        source: eventProvenance,
       },
     ],
-    sources: [eventSource],
+    sources: [eventProvenance],
   };
 }
 
@@ -87,8 +87,7 @@ describe("AdminCatalog event start times", () => {
     });
 
     expect(within(eventRow).getByText("Thu, May 21, 2026 / 9:00 PM")).toBeInTheDocument();
-    expect(within(eventRow).getByText(/smartbar/i)).toBeInTheDocument();
-    expect(within(eventRow).getByText(/posthuman/i, { selector: "p" })).toBeInTheDocument();
+    expect(within(eventRow).getByText("smartbar / Posthuman")).toBeInTheDocument();
   });
 
   it("prefills the edit form with the Chicago date and time shown in the list", async () => {
@@ -189,4 +188,3 @@ async function fillCreateEvent(
   await user.type(field.getByLabelText(/source url/i), "https://example.com/late");
   await user.type(field.getByLabelText(/last verified/i), "2026-05-19");
 }
-

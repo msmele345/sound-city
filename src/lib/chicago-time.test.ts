@@ -53,6 +53,24 @@ describe("chicagoStartToUtc", () => {
     });
   });
 
+  it("keeps the first occurrence of a repeated hour, with its seconds, when unchanged", () => {
+    expect(chicagoStartToUtc("2026-11-01T01:30", "2026-11-01 01:30:15-05")).toEqual({
+      ok: true,
+      startsAt: "2026-11-01T06:30:15.000Z",
+    });
+  });
+
+  it("keeps a stored Postgres start at the same moment when unchanged", () => {
+    expect(chicagoStartToUtc("2026-11-01T01:30", "2026-11-01 01:30:15-06")).toEqual({
+      ok: true,
+      startsAt: "2026-11-01T07:30:15.000Z",
+    });
+    expect(chicagoStartToUtc("2026-05-21T21:00", "2026-05-22 02:00:45+00")).toEqual({
+      ok: true,
+      startsAt: "2026-05-22T02:00:45.000Z",
+    });
+  });
+
   it("uses the first occurrence when a changed time lands in the repeated hour", () => {
     expect(chicagoStartToUtc("2026-11-01T01:30", "2026-11-01T05:00:00.000Z")).toEqual({
       ok: true,
@@ -103,10 +121,18 @@ describe("in any browser time zone", () => {
     process.env.TZ = originalTimeZone;
   });
 
-  it.each(["Asia/Tokyo", "America/Los_Angeles", "UTC"])(
+  it.each([
+    ["Asia/Tokyo", -540],
+    ["America/Los_Angeles", 480],
+    ["UTC", 0],
+  ])(
     "gives the same Chicago times in %s",
-    (timeZone) => {
+    (timeZone, januaryOffsetMinutes) => {
       process.env.TZ = timeZone;
+      // The browser time zone really changed.
+      expect(new Date(Date.UTC(2026, 0, 15)).getTimezoneOffset()).toBe(
+        januaryOffsetMinutes,
+      );
 
       expect(chicagoInputValue("2026-05-22 02:00:00+00")).toBe("2026-05-21T21:00");
       expect(chicagoStartToUtc("2026-05-21T21:00")).toEqual({
