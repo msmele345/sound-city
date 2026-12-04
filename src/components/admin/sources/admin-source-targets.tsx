@@ -2,25 +2,19 @@
 
 import { useMemo } from "react";
 
+import { useAdminSourcesData } from "../admin-data";
 import { SectionHeading } from "../form-primitives";
-import { RefreshControls } from "../review/refresh-controls";
-import { RefreshRunHistory } from "../review/refresh-run-history";
-import { ReviewLanes } from "../review/review-lanes";
-import { SourceHealth } from "../review/source-health";
-import { useAdminSession } from "../use-admin-session";
 import { CreateSourceOwnerForm } from "./create-source-owner-form";
 import { CreateSourceTargetForm } from "./create-source-target-form";
 import { TargetsByOwner } from "./targets-by-owner";
 import { realParserStrategies, type ParserStrategy } from "./types";
-import { useAdminSources } from "./use-admin-sources";
 
 export function AdminSourceTargets({
   allowDevParser = false,
 }: {
   allowDevParser?: boolean;
 }) {
-  const session = useAdminSession();
-  const sources = useAdminSources(session);
+  const sources = useAdminSourcesData();
 
   const parserStrategies = useMemo<ParserStrategy[]>(
     () =>
@@ -38,7 +32,7 @@ export function AdminSourceTargets({
           tabIndex={-1}
           className="scroll-mt-24 font-display text-4xl uppercase leading-[0.9] text-ink sm:text-5xl"
         >
-          Source Targets
+          Sources
         </h1>
         <p className="mt-4 max-w-2xl text-sm leading-relaxed text-ink-dim">
           Configure where Chicago refresh runs look for events. Targets are
@@ -48,12 +42,14 @@ export function AdminSourceTargets({
       </header>
 
       <div className="mt-10 grid gap-12 lg:grid-cols-[0.95fr_1.25fr]">
-        <section aria-labelledby="create-heading" className="space-y-8">
-          <SectionHeading title="Configure" index="Sources / 01" />
-
-          <RefreshControls
-            lastRun={sources.refreshSnapshot.runs[0]}
-            onRunRefresh={sources.runRefresh}
+        <section
+          aria-labelledby="admin-sources-create-heading"
+          className="space-y-8"
+        >
+          <SectionHeading
+            id="admin-sources-create-heading"
+            title="Configure"
+            index="Sources / 01"
           />
 
           <CreateSourceOwnerForm onCreate={sources.createSourceOwner} />
@@ -65,32 +61,15 @@ export function AdminSourceTargets({
           />
         </section>
 
-        <section aria-labelledby="lists-heading" className="space-y-10">
-          <SectionHeading title="Refresh Review" index="Runs / 02" />
-
-          <RefreshRunHistory
-            runs={sources.refreshSnapshot.runs}
-            logsByRun={sources.refreshSnapshot.logsByRun}
-            outcomesByRun={sources.refreshSnapshot.outcomesByRun}
-            targets={sources.snapshot.targets}
+        <section
+          aria-labelledby="admin-sources-targets-heading"
+          className="space-y-10"
+        >
+          <SectionHeading
+            id="admin-sources-targets-heading"
+            title="Targets by Owner"
+            index="Sources / 02"
           />
-
-          <SourceHealth
-            runs={sources.refreshSnapshot.runs}
-            reviewItems={sources.refreshSnapshot.reviewItems}
-            targets={sources.snapshot.targets}
-          />
-
-          <ReviewLanes
-            reviewItems={sources.refreshSnapshot.reviewItems}
-            isRejectingExpired={sources.isRejectingExpired}
-            onRejectExpired={sources.rejectExpiredReviewItems}
-            onApprove={sources.approveReviewItem}
-            onReject={sources.rejectReviewItem}
-            onUpdateDraft={sources.updateReviewDraft}
-          />
-
-          <SectionHeading title="Targets by Owner" index="Review / 02" />
 
           <TargetsByOwner
             owners={sources.snapshot.owners}

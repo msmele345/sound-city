@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { formatAdminChange } from "@/components/ui/format";
 
@@ -27,6 +27,18 @@ const emptySnapshot: AdminCatalogSnapshot = {
   sources: [],
 };
 
+// A missing list is an empty list, so a terse reply can never crash a view.
+function normalizeSnapshot(
+  body: Partial<AdminCatalogSnapshot> | null | undefined,
+): AdminCatalogSnapshot {
+  return {
+    venues: body?.venues ?? [],
+    artists: body?.artists ?? [],
+    events: body?.events ?? [],
+    sources: body?.sources ?? [],
+  };
+}
+
 export function useAdminCatalog(session: AdminSession) {
   const {
     ready,
@@ -35,9 +47,24 @@ export function useAdminCatalog(session: AdminSession) {
     reportLoadFailure,
     reportActionFailure,
     registerLoader,
+    sessionKey,
   } = session;
 
   const [snapshot, setSnapshot] = useState<AdminCatalogSnapshot>(emptySnapshot);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const sessionKeyRef = useRef(sessionKey);
+  useEffect(() => {
+    sessionKeyRef.current = sessionKey;
+  }, [sessionKey]);
+
+  // Lock starts over: drop the old records and counts during render so they
+  // never flash for the next session.
+  const [loadedKey, setLoadedKey] = useState(sessionKey);
+  if (loadedKey !== sessionKey) {
+    setLoadedKey(sessionKey);
+    setSnapshot(emptySnapshot);
+    setCatalogLoaded(false);
+  }
 
   const artistLinks = useMemo(
     () => snapshot.artists.flatMap((artist) => artist.links),
@@ -53,7 +80,7 @@ export function useAdminCatalog(session: AdminSession) {
       const response = await fetch("/api/admin/catalog?city=chicago", {
         headers: adminHeaders(secret),
       });
-      const body = (await response.json()) as AdminCatalogSnapshot & {
+      const body = (await response.json()) as Partial<AdminCatalogSnapshot> & {
         error?: string;
       };
       if (!response.ok) {
@@ -62,14 +89,20 @@ export function useAdminCatalog(session: AdminSession) {
           body.error ?? "Admin catalog unavailable",
         );
       }
-      return body;
+      return normalizeSnapshot(body);
     },
     [adminHeaders],
   );
 
+  // A reply from a session that has since been locked is dropped instead of
+  // repopulating the counts.
   const loadCatalog = useCallback(
     async (secret?: string) => {
-      setSnapshot(await readCatalog(secret));
+      const key = sessionKeyRef.current;
+      const body = await readCatalog(secret);
+      if (sessionKeyRef.current !== key) return;
+      setSnapshot(body);
+      setCatalogLoaded(true);
     },
     [readCatalog],
   );
@@ -85,6 +118,7 @@ export function useAdminCatalog(session: AdminSession) {
       .then((body) => {
         if (!active) return;
         setSnapshot(body);
+        setCatalogLoaded(true);
         announce("Admin catalog ready");
       })
       .catch((error: unknown) => {
@@ -94,7 +128,7 @@ export function useAdminCatalog(session: AdminSession) {
     return () => {
       active = false;
     };
-  }, [announce, readCatalog, ready, reportLoadFailure]);
+  }, [announce, readCatalog, ready, reportLoadFailure, sessionKey]);
 
   const mutate = useCallback(
     async (
@@ -107,6 +141,7 @@ export function useAdminCatalog(session: AdminSession) {
         entity,
         method === "DELETE" ? "delete" : "save",
       );
+      const key = sessionKeyRef.current;
       announce(change.pending);
       const { response, body } = await fetch("/api/admin/catalog", {
         method,
@@ -124,18 +159,22 @@ export function useAdminCatalog(session: AdminSession) {
         throw new AdminRequestError(response.status, body.error ?? change.failed);
       }
       await loadCatalog();
-      announce(change.done);
+      if (sessionKeyRef.current === key) announce(change.done);
     },
     [adminHeaders, announce, loadCatalog],
   );
 
   const runMutation = useCallback(
     async (action: () => Promise<void>): Promise<boolean> => {
+      const key = sessionKeyRef.current;
       try {
         await action();
         return true;
       } catch (error) {
-        reportActionFailure(error, "Admin change failed");
+        // A view that has gone (Lock) no longer speaks for the session.
+        if (sessionKeyRef.current === key) {
+          reportActionFailure(error, "Admin change failed");
+        }
         return false;
       }
     },
@@ -260,6 +299,7 @@ export function useAdminCatalog(session: AdminSession) {
 
   return {
     snapshot,
+    catalogLoaded,
     artistLinks,
     venueSignals,
     loadCatalog,

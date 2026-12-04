@@ -72,15 +72,23 @@ describe("admin shell hydration", () => {
       expect(
         await within(container).findByRole("button", { name: /^lock$/i }),
       ).toBeInTheDocument();
-      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-      expect(fetchMock).toHaveBeenCalledWith(
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+      // The first load waits for the stored secret instead of firing without
+      // it, and every dataset is read exactly once with that secret.
+      const calls = fetchMock.mock.calls as unknown as [
+        string,
+        RequestInit,
+      ][];
+      expect(calls.map(([url]) => String(url)).sort()).toEqual([
         "/api/admin/catalog?city=chicago",
-        expect.objectContaining({
-          headers: { [adminSecretHeader]: "door-code" },
-        }),
-      );
-      // The first load waits for the stored secret instead of firing without it.
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+        "/api/admin/refresh-runs?city=chicago",
+        "/api/admin/source-targets?city=chicago",
+      ]);
+      for (const [, init] of calls) {
+        expect(new Headers(init.headers).get(adminSecretHeader)).toBe(
+          "door-code",
+        );
+      }
     } finally {
       await act(async () => {
         root?.unmount();

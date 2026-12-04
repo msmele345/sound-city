@@ -1,12 +1,11 @@
 "use client";
 
-import { useAdminSession } from "../use-admin-session";
+import { useAdminCatalogData } from "../admin-data";
 import { ArtistLinksList, CreateArtistLinkForm } from "./artist-links-section";
 import { ArtistsList, CreateArtistForm } from "./artists-section";
 import { CreateEventForm, EventsList } from "./events-section";
 import { SectionHeading } from "../form-primitives";
 import { SourceProvenanceList } from "./provenance-section";
-import { useAdminCatalog } from "./use-admin-catalog";
 import {
   CreateVenueSignalForm,
   VenueSignalsList,
@@ -14,8 +13,7 @@ import {
 import { CreateVenueForm, VenuesList } from "./venues-section";
 
 export function AdminCatalog() {
-  const session = useAdminSession();
-  const catalog = useAdminCatalog(session);
+  const catalog = useAdminCatalogData();
 
   return (
     <>
