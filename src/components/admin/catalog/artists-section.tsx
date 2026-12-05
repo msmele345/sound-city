@@ -1,5 +1,7 @@
 "use client";
 
+import { SourceTrustLine } from "@/components/ui/source-trust-line";
+
 import {
   confirmDelete,
   DeleteButton,
@@ -46,7 +48,7 @@ export function CreateArtistForm({
         <Field label="Artist slug" name="slug" />
         <Field label="Styles" name="styles" />
         <TextAreaField label="Bio" name="bio" />
-        <label className="flex items-center gap-2 font-mono text-[0.68rem] uppercase tracking-[0.16em] text-ink-faint">
+        <label className="flex items-center gap-2 font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
           <input name="showcase" type="checkbox" className="accent-signal" />
           Showcase artist
         </label>
@@ -61,10 +63,12 @@ export function CreateArtistForm({
 
 export function ArtistsList({
   artists,
+  loaded,
   onUpdate,
   onDelete,
 }: {
   artists: ArtistRecord[];
+  loaded: boolean;
   onUpdate: (id: string, input: UpdateArtistInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 }) {
@@ -76,6 +80,9 @@ export function ArtistsList({
       >
         Artists
       </h2>
+      {loaded && artists.length === 0 ? (
+        <p className="mt-2 text-body text-ink-dim">No artists yet.</p>
+      ) : null}
       <ol className="mt-2">
         {artists.map((artist) => (
           <li
@@ -88,7 +95,7 @@ export function ArtistsList({
                 <h3 className="font-display text-xl uppercase text-ink">
                   {artist.name}
                 </h3>
-                <p className="font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-faint">
+                <p className="font-mono text-label uppercase tracking-[0.14em] text-ink-faint">
                   {artist.styles.join(" / ")}
                   {artist.showcase ? " / showcase" : ""}
                 </p>
@@ -101,8 +108,9 @@ export function ArtistsList({
                 }}
               />
             </div>
+            <SourceTrustLine source={artist.source} />
             <details className="mt-3">
-              <summary className="cursor-pointer font-mono text-[0.68rem] uppercase tracking-[0.14em] text-signal">
+              <summary className="pressable flex min-h-9 w-fit cursor-pointer items-center py-2.5 font-mono text-label uppercase tracking-[0.14em] text-signal pointer-coarse:min-h-11 pointer-coarse:py-3.5">
                 Edit
               </summary>
               <form
@@ -134,7 +142,7 @@ export function ArtistsList({
                     name="bio"
                     defaultValue={artist.bio}
                   />
-                  <label className="flex items-center gap-2 font-mono text-[0.68rem] uppercase tracking-[0.16em] text-ink-faint">
+                  <label className="flex items-center gap-2 font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
                     <input
                       name="showcase"
                       type="checkbox"

@@ -2,6 +2,8 @@
 
 import { useId, type FormEvent, type ReactNode, type Ref } from "react";
 
+import { Button } from "@/components/ui/button";
+
 export function formValue(form: FormData, name: string) {
   return String(form.get(name) ?? "");
 }
@@ -129,7 +131,7 @@ export function SubmitButton({ children }: { children: ReactNode }) {
   return (
     <button
       type="submit"
-      className="border border-rule px-3 py-2 font-mono text-[0.68rem] uppercase tracking-[0.14em] text-signal transition-colors duration-150 hover:bg-panel hover:text-ink"
+      className="border border-rule px-3 py-2 font-mono text-label uppercase tracking-[0.14em] text-signal transition-colors duration-150 hover:bg-panel hover:text-ink"
     >
       {children}
     </button>
@@ -155,15 +157,7 @@ export function RowButton({
 }
 
 export function DeleteButton({ onClick }: { onClick(): void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="border border-rule px-3 py-2 font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-dim transition-colors duration-150 hover:bg-panel hover:text-signal"
-    >
-      Delete
-    </button>
-  );
+  return <Button onClick={onClick}>Delete</Button>;
 }
 
 export function SectionHeading({

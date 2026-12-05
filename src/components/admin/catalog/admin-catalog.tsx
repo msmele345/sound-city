@@ -1,11 +1,21 @@
 "use client";
 
+import { Fragment, type ReactNode } from "react";
+
+import { SegmentedControl } from "@/components/ui/segmented-control";
+
 import { useAdminCatalogData } from "../admin-data";
+import { SectionHeading } from "../form-primitives";
 import { ArtistLinksList, CreateArtistLinkForm } from "./artist-links-section";
 import { ArtistsList, CreateArtistForm } from "./artists-section";
+import {
+  catalogListSections,
+  catalogSections,
+  type CatalogListSection,
+} from "./catalog-sections";
 import { CreateEventForm, EventsList } from "./events-section";
-import { SectionHeading } from "../form-primitives";
 import { SourceProvenanceList } from "./provenance-section";
+import { useCatalogSection } from "./use-catalog-section";
 import {
   CreateVenueSignalForm,
   VenueSignalsList,
@@ -14,6 +24,57 @@ import { CreateVenueForm, VenuesList } from "./venues-section";
 
 export function AdminCatalog() {
   const catalog = useAdminCatalogData();
+  const { section, setSection } = useCatalogSection();
+  const loaded = catalog.catalogLoaded;
+
+  const lists: Record<CatalogListSection, ReactNode> = {
+    venues: (
+      <VenuesList
+        venues={catalog.snapshot.venues}
+        loaded={loaded}
+        onUpdate={catalog.updateVenue}
+        onDelete={catalog.deleteVenue}
+      />
+    ),
+    artists: (
+      <ArtistsList
+        artists={catalog.snapshot.artists}
+        loaded={loaded}
+        onUpdate={catalog.updateArtist}
+        onDelete={catalog.deleteArtist}
+      />
+    ),
+    events: (
+      <EventsList
+        events={catalog.snapshot.events}
+        loaded={loaded}
+        onUpdate={catalog.updateEvent}
+        onDelete={catalog.deleteEvent}
+      />
+    ),
+    links: (
+      <ArtistLinksList
+        artistLinks={catalog.artistLinks}
+        loaded={loaded}
+        onUpdate={catalog.updateArtistLink}
+        onDelete={catalog.deleteArtistLink}
+      />
+    ),
+    signals: (
+      <VenueSignalsList
+        venueSignals={catalog.venueSignals}
+        loaded={loaded}
+        onUpdate={catalog.updateVenueSignal}
+        onDelete={catalog.deleteVenueSignal}
+      />
+    ),
+    sources: (
+      <SourceProvenanceList
+        records={catalog.snapshot.sources}
+        loaded={loaded}
+      />
+    ),
+  };
 
   return (
     <>
@@ -31,7 +92,32 @@ export function AdminCatalog() {
         </p>
       </header>
 
-      <div className="mt-10 grid gap-12 lg:grid-cols-[0.95fr_1.25fr]">
+      <div className="mt-10 space-y-14">
+        <section
+          aria-labelledby="admin-catalog-lists-heading"
+          className="space-y-10"
+        >
+          <SectionHeading
+            id="admin-catalog-lists-heading"
+            title="Catalog Lists"
+            index="Catalog / 01"
+          />
+
+          <SegmentedControl
+            label="Catalog section"
+            name="catalog-section"
+            options={catalogSections}
+            value={section}
+            onChange={setSection}
+          />
+
+          {section === "all"
+            ? catalogListSections.map((value) => (
+                <Fragment key={value}>{lists[value]}</Fragment>
+              ))
+            : lists[section]}
+        </section>
+
         <section
           aria-labelledby="admin-catalog-create-heading"
           className="space-y-8"
@@ -39,7 +125,7 @@ export function AdminCatalog() {
           <SectionHeading
             id="admin-catalog-create-heading"
             title="Create Records"
-            index="Catalog / 01"
+            index="Catalog / 02"
           />
 
           <CreateVenueForm onCreate={catalog.createVenue} />
@@ -53,44 +139,6 @@ export function AdminCatalog() {
             defaultVenueSlug={catalog.snapshot.venues[0]?.slug}
             onCreate={catalog.createVenueSignal}
           />
-        </section>
-
-        <section
-          aria-labelledby="admin-catalog-lists-heading"
-          className="space-y-10"
-        >
-          <SectionHeading
-            id="admin-catalog-lists-heading"
-            title="Catalog Lists"
-            index="Catalog / 02"
-          />
-
-          <VenuesList
-            venues={catalog.snapshot.venues}
-            onUpdate={catalog.updateVenue}
-            onDelete={catalog.deleteVenue}
-          />
-          <ArtistsList
-            artists={catalog.snapshot.artists}
-            onUpdate={catalog.updateArtist}
-            onDelete={catalog.deleteArtist}
-          />
-          <EventsList
-            events={catalog.snapshot.events}
-            onUpdate={catalog.updateEvent}
-            onDelete={catalog.deleteEvent}
-          />
-          <ArtistLinksList
-            artistLinks={catalog.artistLinks}
-            onUpdate={catalog.updateArtistLink}
-            onDelete={catalog.deleteArtistLink}
-          />
-          <VenueSignalsList
-            venueSignals={catalog.venueSignals}
-            onUpdate={catalog.updateVenueSignal}
-            onDelete={catalog.deleteVenueSignal}
-          />
-          <SourceProvenanceList records={catalog.snapshot.sources} />
         </section>
       </div>
     </>
