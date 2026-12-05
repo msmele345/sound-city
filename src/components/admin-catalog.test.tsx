@@ -240,6 +240,7 @@ describe("AdminCatalog", () => {
       screen.getByRole("heading", { name: /source provenance/i }),
     ).toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: "New venue" }));
     const createVenue = screen.getByRole("form", { name: /^create venue$/i });
     await user.type(within(createVenue).getByLabelText(/venue name/i), "Admin Loft");
     await user.type(within(createVenue).getByLabelText(/venue slug/i), "admin-loft");
@@ -268,6 +269,7 @@ describe("AdminCatalog", () => {
       }),
     );
 
+    await user.click(screen.getByRole("button", { name: "New artist link" }));
     const createLink = screen.getByRole("form", {
       name: /^create artist link$/i,
     });

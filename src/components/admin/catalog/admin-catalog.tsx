@@ -118,27 +118,26 @@ export function AdminCatalog() {
             : lists[section]}
         </section>
 
-        <section
-          aria-labelledby="admin-catalog-create-heading"
-          className="space-y-8"
-        >
+        <section aria-labelledby="admin-catalog-create-heading">
           <SectionHeading
             id="admin-catalog-create-heading"
             title="Create Records"
             index="Catalog / 02"
           />
 
-          <CreateVenueForm onCreate={catalog.createVenue} />
-          <CreateArtistForm onCreate={catalog.createArtist} />
-          <CreateEventForm onCreate={catalog.createEvent} />
-          <CreateArtistLinkForm
-            defaultArtistSlug={catalog.snapshot.artists[0]?.slug}
-            onCreate={catalog.createArtistLink}
-          />
-          <CreateVenueSignalForm
-            defaultVenueSlug={catalog.snapshot.venues[0]?.slug}
-            onCreate={catalog.createVenueSignal}
-          />
+          <div className="divide-y divide-rule border-b border-rule">
+            <CreateVenueForm onCreate={catalog.createVenue} />
+            <CreateArtistForm onCreate={catalog.createArtist} />
+            <CreateEventForm onCreate={catalog.createEvent} />
+            <CreateArtistLinkForm
+              defaultArtistSlug={catalog.snapshot.artists[0]?.slug}
+              onCreate={catalog.createArtistLink}
+            />
+            <CreateVenueSignalForm
+              defaultVenueSlug={catalog.snapshot.venues[0]?.slug}
+              onCreate={catalog.createVenueSignal}
+            />
+          </div>
         </section>
       </div>
     </>

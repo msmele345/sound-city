@@ -4,7 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { formatAdminChange } from "@/components/ui/format";
 
-import { AdminRequestError, type AdminSession } from "../use-admin-session";
+import {
+  AdminRequestError,
+  isUnauthorizedAdminError,
+  type AdminSession,
+} from "../use-admin-session";
 import type {
   AdminCatalogEntity,
   AdminCatalogSnapshot,
@@ -156,10 +160,27 @@ export function useAdminCatalog(session: AdminSession) {
       if (!response.ok) {
         throw new AdminRequestError(response.status, body.error ?? change.failed);
       }
-      await loadCatalog();
-      if (sessionKeyRef.current === key) announce(change.done);
+      // The change has landed. A failed reload must not read as a failed
+      // change, or the maintainer would send it again.
+      const reloadError = await loadCatalog().then(
+        () => null,
+        (error: unknown) => error,
+      );
+      if (sessionKeyRef.current !== key) return;
+      if (reloadError === null) {
+        announce(change.done);
+        return;
+      }
+      // Still locks on a refused reload, but says the change was saved.
+      const message = `${change.done}, but the list could not be reloaded. Reload the page to see the change.`;
+      reportActionFailure(
+        isUnauthorizedAdminError(reloadError)
+          ? new AdminRequestError(401, message)
+          : new Error(message),
+        message,
+      );
     },
-    [adminHeaders, announce, loadCatalog],
+    [adminHeaders, announce, loadCatalog, reportActionFailure],
   );
 
   const runMutation = useCallback(

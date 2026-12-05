@@ -2,6 +2,7 @@
 
 import { SourceTrustLine } from "@/components/ui/source-trust-line";
 
+import { CreateRecordForm } from "../create-record-form";
 import {
   confirmDelete,
   DeleteButton,
@@ -21,10 +22,10 @@ export function CreateVenueForm({
   onCreate: (input: CreateVenueInput) => Promise<boolean>;
 }) {
   return (
-    <form
-      aria-label="Create venue"
-      className="border-b border-rule pb-6"
-      onSubmit={handleFormSubmit((form) =>
+    <CreateRecordForm
+      openLabel="New venue"
+      formLabel="Create venue"
+      onSubmit={(form) =>
         onCreate({
           citySlug: "chicago",
           name: formValue(form, "name"),
@@ -33,12 +34,9 @@ export function CreateVenueForm({
           address: formValue(form, "address"),
           capacity: formNumber(form, "capacity"),
           source: provenanceFromForm(form),
-        }),
-      )}
+        })
+      }
     >
-      <h3 className="font-display text-2xl uppercase leading-none text-ink">
-        Venue
-      </h3>
       <FormGrid>
         <Field label="Venue name" name="name" />
         <Field label="Venue slug" name="slug" />
@@ -47,10 +45,7 @@ export function CreateVenueForm({
         <Field label="Capacity" name="capacity" type="number" />
         <ProvenanceFields />
       </FormGrid>
-      <div className="mt-4">
-        <SubmitButton>Create</SubmitButton>
-      </div>
-    </form>
+    </CreateRecordForm>
   );
 }
 

@@ -3,6 +3,7 @@
 import { SourceTrustLine } from "@/components/ui/source-trust-line";
 import type { VenueSignalCategory } from "@/components/ui/types";
 
+import { CreateRecordForm } from "../create-record-form";
 import {
   confirmDelete,
   DeleteButton,
@@ -10,6 +11,7 @@ import {
   FormGrid,
   formValue,
   handleFormSubmit,
+  SelectField,
   SubmitButton,
   TextAreaField,
 } from "../form-primitives";
@@ -29,47 +31,29 @@ export function CreateVenueSignalForm({
   onCreate: (input: CreateVenueSignalInput) => Promise<boolean>;
 }) {
   return (
-    <form
-      aria-label="Create venue signal"
-      className="border-b border-rule pb-6"
-      onSubmit={handleFormSubmit((form) =>
+    <CreateRecordForm
+      openLabel="New venue signal"
+      formLabel="Create venue signal"
+      onSubmit={(form) =>
         onCreate({
           venueSlug: formValue(form, "venueSlug"),
           category: formValue(form, "category") as VenueSignalCategory,
           value: formValue(form, "value"),
           source: provenanceFromForm(form),
-        }),
-      )}
+        })
+      }
     >
-      <h3 className="font-display text-2xl uppercase leading-none text-ink">
-        Venue Signal
-      </h3>
       <FormGrid>
         <Field
           label="Venue slug"
           name="venueSlug"
           defaultValue={defaultVenueSlug}
         />
-        <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
-          Category
-          <select
-            name="category"
-            className="mt-2 w-full border border-rule bg-bg px-3 py-2 text-sm text-ink"
-          >
-            {venueSignalCategories.map((category) => (
-              <option key={category} value={category}>
-                {category}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SelectField label="Category" name="category" options={venueSignalCategories} />
         <TextAreaField label="Value" name="value" />
         <ProvenanceFields />
       </FormGrid>
-      <div className="mt-4">
-        <SubmitButton>Create</SubmitButton>
-      </div>
-    </form>
+    </CreateRecordForm>
   );
 }
 
