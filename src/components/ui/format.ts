@@ -1,3 +1,4 @@
+import { parseStartsAt } from "@/lib/chicago-time";
 import { parseHttpUrl } from "@/lib/http-url";
 
 import type { VenueSignalCategory } from "./types";
@@ -17,6 +18,24 @@ export function formatEventTime(startsAt: string) {
     minute: "2-digit",
     timeZone: "America/Chicago",
   }).format(new Date(startsAt));
+}
+
+const chicagoDateTimeDate = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "America/Chicago",
+});
+
+/**
+ * An admin start time in Chicago, with the year: "Thu, May 21, 2026 / 9:00 PM".
+ * Null when the value is not a time.
+ */
+export function formatChicagoDateTime(startsAt: string) {
+  const instant = parseStartsAt(startsAt);
+  if (!instant) return null;
+  return `${chicagoDateTimeDate.format(instant)} / ${formatEventTime(instant.toISOString())}`;
 }
 
 export function formatVerifiedDate(lastVerifiedAt: string) {
