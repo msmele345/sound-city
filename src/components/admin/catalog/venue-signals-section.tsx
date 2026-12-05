@@ -1,5 +1,6 @@
 "use client";
 
+import { SourceTrustLine } from "@/components/ui/source-trust-line";
 import type { VenueSignalCategory } from "@/components/ui/types";
 
 import {
@@ -49,7 +50,7 @@ export function CreateVenueSignalForm({
           name="venueSlug"
           defaultValue={defaultVenueSlug}
         />
-        <label className="block font-mono text-[0.68rem] uppercase tracking-[0.16em] text-ink-faint">
+        <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
           Category
           <select
             name="category"
@@ -74,10 +75,12 @@ export function CreateVenueSignalForm({
 
 export function VenueSignalsList({
   venueSignals,
+  loaded,
   onUpdate,
   onDelete,
 }: {
   venueSignals: VenueSignalRecord[];
+  loaded: boolean;
   onUpdate: (id: string, input: UpdateVenueSignalInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 }) {
@@ -89,6 +92,9 @@ export function VenueSignalsList({
       >
         Venue Signals
       </h2>
+      {loaded && venueSignals.length === 0 ? (
+        <p className="mt-2 text-body text-ink-dim">No venue signals yet.</p>
+      ) : null}
       <ol className="mt-2">
         {venueSignals.map((signal) => (
           <li
@@ -111,8 +117,9 @@ export function VenueSignalsList({
                 }}
               />
             </div>
+            <SourceTrustLine source={signal.source} />
             <details className="mt-3">
-              <summary className="cursor-pointer font-mono text-[0.68rem] uppercase tracking-[0.14em] text-signal">
+              <summary className="pressable flex min-h-9 w-fit cursor-pointer items-center py-2.5 font-mono text-label uppercase tracking-[0.14em] text-signal pointer-coarse:min-h-11 pointer-coarse:py-3.5">
                 Edit
               </summary>
               <form
@@ -127,7 +134,7 @@ export function VenueSignalsList({
                 )}
               >
                 <FormGrid>
-                  <label className="block font-mono text-[0.68rem] uppercase tracking-[0.16em] text-ink-faint">
+                  <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
                     Category
                     <select
                       name="category"

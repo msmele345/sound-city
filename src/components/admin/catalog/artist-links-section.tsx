@@ -1,5 +1,7 @@
 "use client";
 
+import { SourceTrustLine } from "@/components/ui/source-trust-line";
+
 import {
   confirmDelete,
   DeleteButton,
@@ -48,7 +50,7 @@ export function CreateArtistLinkForm({
           name="artistSlug"
           defaultValue={defaultArtistSlug}
         />
-        <label className="block font-mono text-[0.68rem] uppercase tracking-[0.16em] text-ink-faint">
+        <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
           Kind
           <select
             name="kind"
@@ -74,10 +76,12 @@ export function CreateArtistLinkForm({
 
 export function ArtistLinksList({
   artistLinks,
+  loaded,
   onUpdate,
   onDelete,
 }: {
   artistLinks: ArtistLinkRecord[];
+  loaded: boolean;
   onUpdate: (id: string, input: UpdateArtistLinkInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 }) {
@@ -89,6 +93,9 @@ export function ArtistLinksList({
       >
         Artist Links
       </h2>
+      {loaded && artistLinks.length === 0 ? (
+        <p className="mt-2 text-body text-ink-dim">No artist links yet.</p>
+      ) : null}
       <ol className="mt-2">
         {artistLinks.map((link) => (
           <li
@@ -101,7 +108,7 @@ export function ArtistLinksList({
                 <h3 className="font-display text-xl uppercase text-ink">
                   {link.label}
                 </h3>
-                <p className="font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-faint">
+                <p className="font-mono text-label uppercase tracking-[0.14em] text-ink-faint">
                   {link.artistSlug} / {link.kind}
                 </p>
               </div>
@@ -113,8 +120,9 @@ export function ArtistLinksList({
                 }}
               />
             </div>
+            <SourceTrustLine source={link.source} />
             <details className="mt-3">
-              <summary className="cursor-pointer font-mono text-[0.68rem] uppercase tracking-[0.14em] text-signal">
+              <summary className="pressable flex min-h-9 w-fit cursor-pointer items-center py-2.5 font-mono text-label uppercase tracking-[0.14em] text-signal pointer-coarse:min-h-11 pointer-coarse:py-3.5">
                 Edit
               </summary>
               <form
@@ -130,7 +138,7 @@ export function ArtistLinksList({
                 )}
               >
                 <FormGrid>
-                  <label className="block font-mono text-[0.68rem] uppercase tracking-[0.16em] text-ink-faint">
+                  <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
                     Kind
                     <select
                       name="kind"

@@ -1,5 +1,7 @@
 "use client";
 
+import { SourceTrustLine } from "@/components/ui/source-trust-line";
+
 import {
   confirmDelete,
   DeleteButton,
@@ -54,10 +56,12 @@ export function CreateVenueForm({
 
 export function VenuesList({
   venues,
+  loaded,
   onUpdate,
   onDelete,
 }: {
   venues: VenueRecord[];
+  loaded: boolean;
   onUpdate: (id: string, input: UpdateVenueInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 }) {
@@ -69,6 +73,9 @@ export function VenuesList({
       >
         Venues
       </h2>
+      {loaded && venues.length === 0 ? (
+        <p className="mt-2 text-body text-ink-dim">No venues yet.</p>
+      ) : null}
       <ol className="mt-2">
         {venues.map((venue) => (
           <li
@@ -81,7 +88,7 @@ export function VenuesList({
                 <h3 className="font-display text-xl uppercase text-ink">
                   {venue.name}
                 </h3>
-                <p className="font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-faint">
+                <p className="font-mono text-label uppercase tracking-[0.14em] text-ink-faint">
                   {venue.neighborhood} / {venue.capacity ?? "unknown"} cap
                 </p>
               </div>
@@ -93,8 +100,9 @@ export function VenuesList({
                 }}
               />
             </div>
+            <SourceTrustLine source={venue.source} />
             <details className="mt-3">
-              <summary className="cursor-pointer font-mono text-[0.68rem] uppercase tracking-[0.14em] text-signal">
+              <summary className="pressable flex min-h-9 w-fit cursor-pointer items-center py-2.5 font-mono text-label uppercase tracking-[0.14em] text-signal pointer-coarse:min-h-11 pointer-coarse:py-3.5">
                 Edit
               </summary>
               <form

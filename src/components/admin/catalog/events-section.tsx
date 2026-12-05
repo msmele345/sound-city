@@ -11,6 +11,7 @@ import {
 } from "../form-primitives";
 import { Button } from "@/components/ui/button";
 import { formatChicagoDateTime } from "@/components/ui/format";
+import { SourceTrustLine } from "@/components/ui/source-trust-line";
 import {
   chicagoInputValue,
   chicagoStartToUtc,
@@ -71,10 +72,12 @@ export function CreateEventForm({
 
 export function EventsList({
   events,
+  loaded,
   onUpdate,
   onDelete,
 }: {
   events: EventRecord[];
+  loaded: boolean;
   onUpdate: (id: string, input: UpdateEventInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 }) {
@@ -86,6 +89,9 @@ export function EventsList({
       >
         Events
       </h2>
+      {loaded && events.length === 0 ? (
+        <p className="mt-2 text-body text-ink-dim">No events yet.</p>
+      ) : null}
       <ol className="mt-2">
         {events.map((event) => (
           <EventRecordRow
@@ -146,8 +152,9 @@ function EventRecordRow({
           Delete
         </Button>
       </div>
+      <SourceTrustLine source={event.source} />
       <details className="mt-3">
-        <summary className="pressable min-h-9 w-fit cursor-pointer py-2.5 font-mono text-label uppercase tracking-[0.14em] text-signal pointer-coarse:min-h-11 pointer-coarse:py-3.5">
+        <summary className="pressable flex min-h-9 w-fit cursor-pointer items-center py-2.5 font-mono text-label uppercase tracking-[0.14em] text-signal pointer-coarse:min-h-11 pointer-coarse:py-3.5">
           Edit
         </summary>
         <form
