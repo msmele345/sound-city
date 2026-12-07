@@ -373,6 +373,25 @@ describe("AdminCatalog relationship pickers", () => {
     await user.click(form.getByRole("button", { name: "Create" }));
 
     expect(form.getByLabelText("Venue")).toBeInvalid();
+    expect(form.getByLabelText("Venue")).toHaveAccessibleDescription("Choose a venue.");
+    expect(sentBodies("POST")).toHaveLength(0);
+
+    await user.selectOptions(form.getByLabelText("Venue"), "smartbar");
+    expect(form.queryByText("Choose a venue.")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { button: "New artist link", name: "Create artist link", label: "Artist", message: "Choose an artist." },
+    { button: "New venue signal", name: "Create venue signal", label: "Venue", message: "Choose a venue." },
+  ])("says $message and sends nothing when $name has no $label chosen", async ({ button, name, label, message }) => {
+    const user = userEvent.setup();
+    serve(fullCatalog());
+    await renderCatalog();
+
+    const form = await openCreate(user, button, name);
+    await user.click(form.getByRole("button", { name: "Create" }));
+
+    expect(form.getByLabelText(label)).toHaveAccessibleDescription(message);
     expect(sentBodies("POST")).toHaveLength(0);
   });
 

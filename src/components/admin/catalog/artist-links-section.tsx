@@ -12,7 +12,12 @@ import {
   ReadOnlyField,
   SelectField,
 } from "../form-primitives";
-import { ProvenanceFields, provenanceFromForm } from "./form-primitives";
+import {
+  choiceName,
+  choiceOptions,
+  ProvenanceFields,
+  provenanceFromForm,
+} from "./form-primitives";
 import {
   artistLinkKinds,
   type ArtistLinkKind,
@@ -22,13 +27,11 @@ import {
   type UpdateArtistLinkInput,
 } from "./types";
 
-type Artists = readonly CatalogChoice[];
-
 export function CreateArtistLinkForm({
   artists,
   onCreate,
 }: {
-  artists: Artists;
+  artists: readonly CatalogChoice[];
   onCreate: (input: CreateArtistLinkInput) => Promise<boolean>;
 }) {
   return (
@@ -54,10 +57,7 @@ export function CreateArtistLinkForm({
         <SelectField
           label="Artist"
           name="artistSlug"
-          options={artists.map((artist) => ({
-            value: artist.slug,
-            label: artist.name,
-          }))}
+          options={choiceOptions(artists)}
           placeholder="Choose an artist"
         />
         <SelectField label="Kind" name="kind" options={artistLinkKinds} />
@@ -77,7 +77,7 @@ export function ArtistLinksList({
   onDelete,
 }: {
   artistLinks: ArtistLinkRecord[];
-  artists: Artists;
+  artists: readonly CatalogChoice[];
   loaded: boolean;
   onUpdate: (id: string, input: UpdateArtistLinkInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
@@ -132,10 +132,7 @@ export function ArtistLinksList({
               <FormGrid>
                 <ReadOnlyField
                   label="Artist"
-                  value={
-                    artists.find((artist) => artist.slug === link.artistSlug)
-                      ?.name ?? link.artistSlug
-                  }
+                  value={choiceName(artists, link.artistSlug)}
                 />
                 <SelectField
                   label="Kind"

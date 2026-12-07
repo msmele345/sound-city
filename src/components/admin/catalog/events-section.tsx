@@ -20,7 +20,12 @@ import {
 } from "@/lib/chicago-time";
 
 import { ArtistPicker, useArtistSlugs } from "./artist-picker";
-import { csv, ProvenanceFields, provenanceFromForm } from "./form-primitives";
+import {
+  choiceOptions,
+  csv,
+  ProvenanceFields,
+  provenanceFromForm,
+} from "./form-primitives";
 import type {
   CatalogChoice,
   CreateEventInput,
@@ -28,14 +33,7 @@ import type {
   UpdateEventInput,
 } from "./types";
 
-type Venues = readonly CatalogChoice[];
-type Artists = readonly CatalogChoice[];
-
-function venueOptions(venues: Venues) {
-  return venues.map((venue) => ({ value: venue.slug, label: venue.name }));
-}
-
-function missingRecords(venues: Venues, artists: Artists) {
+function missingRecords(venues: readonly CatalogChoice[], artists: readonly CatalogChoice[]) {
   if (venues.length === 0 && artists.length === 0) {
     return "Create a venue and an artist before adding an event.";
   }
@@ -49,8 +47,8 @@ export function CreateEventForm({
   artists,
   onCreate,
 }: {
-  venues: Venues;
-  artists: Artists;
+  venues: readonly CatalogChoice[];
+  artists: readonly CatalogChoice[];
   onCreate: (input: CreateEventInput) => Promise<boolean>;
 }) {
   const startField = useChicagoStart();
@@ -84,7 +82,7 @@ export function CreateEventForm({
         <SelectField
           label="Venue"
           name="venueSlug"
-          options={venueOptions(venues)}
+          options={choiceOptions(venues)}
           placeholder="Choose a venue"
         />
         <ArtistPicker artists={artists} {...artistField.pickerProps} />
@@ -104,8 +102,8 @@ export function EventsList({
   onDelete,
 }: {
   events: EventRecord[];
-  venues: Venues;
-  artists: Artists;
+  venues: readonly CatalogChoice[];
+  artists: readonly CatalogChoice[];
   loaded: boolean;
   onUpdate: (id: string, input: UpdateEventInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
@@ -145,8 +143,8 @@ function EventRecordRow({
   onDelete,
 }: {
   event: EventRecord;
-  venues: Venues;
-  artists: Artists;
+  venues: readonly CatalogChoice[];
+  artists: readonly CatalogChoice[];
   onUpdate: (id: string, input: UpdateEventInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 }) {
@@ -211,7 +209,7 @@ function EventRecordRow({
           <SelectField
             label="Venue"
             name="venueSlug"
-            options={venueOptions(venues)}
+            options={choiceOptions(venues)}
             defaultValue={event.venue.slug}
           />
           <ArtistPicker

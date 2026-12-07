@@ -13,7 +13,12 @@ import {
   SelectField,
   TextAreaField,
 } from "../form-primitives";
-import { ProvenanceFields, provenanceFromForm } from "./form-primitives";
+import {
+  choiceName,
+  choiceOptions,
+  ProvenanceFields,
+  provenanceFromForm,
+} from "./form-primitives";
 import {
   venueSignalCategories,
   type CreateVenueSignalInput,
@@ -22,13 +27,11 @@ import {
   type VenueSignalRecord,
 } from "./types";
 
-type Venues = readonly CatalogChoice[];
-
 export function CreateVenueSignalForm({
   venues,
   onCreate,
 }: {
-  venues: Venues;
+  venues: readonly CatalogChoice[];
   onCreate: (input: CreateVenueSignalInput) => Promise<boolean>;
 }) {
   return (
@@ -53,10 +56,7 @@ export function CreateVenueSignalForm({
         <SelectField
           label="Venue"
           name="venueSlug"
-          options={venues.map((venue) => ({
-            value: venue.slug,
-            label: venue.name,
-          }))}
+          options={choiceOptions(venues)}
           placeholder="Choose a venue"
         />
         <SelectField label="Category" name="category" options={venueSignalCategories} />
@@ -75,7 +75,7 @@ export function VenueSignalsList({
   onDelete,
 }: {
   venueSignals: VenueSignalRecord[];
-  venues: Venues;
+  venues: readonly CatalogChoice[];
   loaded: boolean;
   onUpdate: (id: string, input: UpdateVenueSignalInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
@@ -127,10 +127,7 @@ export function VenueSignalsList({
               <FormGrid>
                 <ReadOnlyField
                   label="Venue"
-                  value={
-                    venues.find((venue) => venue.slug === signal.venueSlug)
-                      ?.name ?? signal.venueSlug
-                  }
+                  value={choiceName(venues, signal.venueSlug)}
                 />
                 <SelectField
                   label="Category"

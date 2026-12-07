@@ -47,17 +47,20 @@ export function ArtistPicker({
           Artists
         </legend>
         <div className="clear-left flex max-h-56 flex-wrap gap-2 overflow-y-auto">
-          {artists.map((artist, index) => (
-            <Chip
-              key={artist.slug}
-              ref={index === 0 ? firstChipRef : undefined}
-              pressed={selected.includes(artist.slug)}
-              checked={selected.includes(artist.slug)}
-              onChange={(event) => toggle(artist.slug, event.target.checked)}
-            >
-              {artist.name}
-            </Chip>
-          ))}
+          {artists.map((artist, index) => {
+            const chosen = selected.includes(artist.slug);
+            return (
+              <Chip
+                key={artist.slug}
+                ref={index === 0 ? firstChipRef : undefined}
+                pressed={chosen}
+                checked={chosen}
+                onChange={(event) => toggle(artist.slug, event.target.checked)}
+              >
+                {artist.name}
+              </Chip>
+            );
+          })}
         </div>
         <input type="hidden" name={artistSlugsField} value={selected.join(",")} />
       </fieldset>

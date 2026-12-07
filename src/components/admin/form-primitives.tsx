@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type FormEvent, type ReactNode, type Ref } from "react";
+import { useId, useState, type FormEvent, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
 
@@ -126,17 +126,23 @@ export function SelectField({
   name: string;
   options: readonly SelectOption[];
   defaultValue?: string;
-  /** Adds an empty first choice with this text and requires a real choice. */
+  /**
+   * Adds an empty first choice with this text and requires a real choice.
+   * Submitting without one shows the text as the error: "Choose a venue."
+   */
   placeholder?: string;
   error?: string | null;
 }) {
+  const [unchosen, setUnchosen] = useState(false);
   return (
-    <FieldFrame label={label} error={error}>
+    <FieldFrame label={label} error={error ?? (unchosen ? `${placeholder}.` : null)}>
       {(control) => (
         <select
           {...control}
           name={name}
           required={placeholder !== undefined}
+          onInvalid={() => setUnchosen(true)}
+          onChange={() => setUnchosen(false)}
           defaultValue={defaultValue ?? (placeholder !== undefined ? "" : undefined)}
           className={controlClass}
         >
