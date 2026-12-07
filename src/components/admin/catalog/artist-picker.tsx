@@ -47,7 +47,7 @@ export function ArtistPicker({
         <legend className="float-left mb-1 w-full font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
           Artists
         </legend>
-        <div className="flex max-h-56 flex-wrap gap-2 overflow-y-auto">
+        <div className="clear-left flex max-h-56 flex-wrap gap-2 overflow-y-auto">
           {artists.map((artist, index) => (
             <Chip
               key={artist.slug}
