@@ -21,6 +21,7 @@ function RecordFormDisclosure({
   formLabel,
   submitLabel,
   pendingLabel,
+  unavailable,
   onSubmit,
   children,
 }: {
@@ -28,9 +29,12 @@ function RecordFormDisclosure({
   formLabel: string;
   submitLabel: string;
   pendingLabel: string;
+  /** Shown in place of the form when it cannot be filled in yet. */
+  unavailable?: string;
   onSubmit: SubmitRecord;
   children: ReactNode;
 }) {
+  const [resetKey, setResetKey] = useState(0);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   // State lags a fast second click or Enter; the ref does not.
@@ -58,8 +62,9 @@ function RecordFormDisclosure({
 
     if (saved) {
       // Back to the defaults: empty for a create, the saved record for an
-      // edit (its defaults follow the reloaded record).
-      form.reset();
+      // edit (its defaults follow the reloaded record). Remounting also
+      // resets pickers that keep their choice in React state.
+      setResetKey((key) => key + 1);
       setOpen(false);
       toggleRef.current?.focus();
     } else if (!document.activeElement || document.activeElement === document.body) {
@@ -76,18 +81,27 @@ function RecordFormDisclosure({
       onToggle={() => setOpen((current) => !current)}
       buttonRef={toggleRef}
     >
-      <form aria-label={formLabel} className="mt-4 pb-3" onSubmit={submit}>
-        {children}
-        <div className="mt-6">
-          <SubmitButton
-            pending={pending}
-            pendingLabel={pendingLabel}
-            buttonRef={submitRef}
-          >
-            {submitLabel}
-          </SubmitButton>
-        </div>
-      </form>
+      {unavailable ? (
+        <p className="mt-4 pb-3 text-body text-ink-dim">{unavailable}</p>
+      ) : (
+        <form
+          key={resetKey}
+          aria-label={formLabel}
+          className="mt-4 pb-3"
+          onSubmit={submit}
+        >
+          {children}
+          <div className="mt-6">
+            <SubmitButton
+              pending={pending}
+              pendingLabel={pendingLabel}
+              buttonRef={submitRef}
+            >
+              {submitLabel}
+            </SubmitButton>
+          </div>
+        </form>
+      )}
     </Disclosure>
   );
 }
@@ -96,6 +110,7 @@ function RecordFormDisclosure({
 export function CreateRecordForm({
   openLabel,
   formLabel,
+  unavailable,
   onSubmit,
   children,
 }: {
@@ -103,6 +118,8 @@ export function CreateRecordForm({
   openLabel: string;
   /** The form's accessible name, e.g. "Create venue". */
   formLabel: string;
+  /** Shown in place of the form when it cannot be filled in yet. */
+  unavailable?: string;
   onSubmit: SubmitRecord;
   children: ReactNode;
 }) {
@@ -113,6 +130,7 @@ export function CreateRecordForm({
         formLabel={formLabel}
         submitLabel="Create"
         pendingLabel="Creating…"
+        unavailable={unavailable}
         onSubmit={onSubmit}
       >
         {children}

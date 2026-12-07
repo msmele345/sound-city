@@ -112,17 +112,22 @@ export function Field({
   );
 }
 
+type SelectOption = string | { value: string; label: string };
+
 export function SelectField({
   label,
   name,
   options,
   defaultValue,
+  placeholder,
   error,
 }: {
   label: string;
   name: string;
-  options: readonly string[];
+  options: readonly SelectOption[];
   defaultValue?: string;
+  /** Adds an empty first choice with this text and requires a real choice. */
+  placeholder?: string;
   error?: string | null;
 }) {
   return (
@@ -131,17 +136,35 @@ export function SelectField({
         <select
           {...control}
           name={name}
-          defaultValue={defaultValue}
+          required={placeholder !== undefined}
+          defaultValue={defaultValue ?? (placeholder !== undefined ? "" : undefined)}
           className={controlClass}
         >
-          {options.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
+          {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
+          {options.map((option) => {
+            const { value, label: text } =
+              typeof option === "string" ? { value: option, label: option } : option;
+            return (
+              <option key={value} value={value}>
+                {text}
+              </option>
+            );
+          })}
         </select>
       )}
     </FieldFrame>
+  );
+}
+
+/** A labelled value the maintainer cannot change. */
+export function ReadOnlyField({ label, value }: { label: string; value: string }) {
+  return (
+    <dl>
+      <dt className={labelClass}>{label}</dt>
+      <dd className="mt-2 font-sans text-body normal-case tracking-normal text-ink">
+        {value}
+      </dd>
+    </dl>
   );
 }
 
