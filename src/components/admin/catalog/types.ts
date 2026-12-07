@@ -54,6 +54,9 @@ export type ArtistRecord = {
   links: ArtistLinkRecord[];
 };
 
+/** A venue or artist as a picker offers it. */
+export type CatalogChoice = { name: string; slug: string };
+
 export type EventRecord = {
   id: string;
   citySlug: string;

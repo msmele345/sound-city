@@ -1,13 +1,27 @@
 "use client";
 
 import { Field } from "../form-primitives";
-import type { ProvenanceInput, ProvenanceRecord } from "./types";
+import type {
+  CatalogChoice,
+  ProvenanceInput,
+  ProvenanceRecord,
+} from "./types";
 
 export function csv(value: string) {
   return value
     .split(",")
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+/** Venues or artists as select options: the slug is sent, the name shown. */
+export function choiceOptions(choices: readonly CatalogChoice[]) {
+  return choices.map((choice) => ({ value: choice.slug, label: choice.name }));
+}
+
+/** The name of the venue or artist with this slug, or the slug if none. */
+export function choiceName(choices: readonly CatalogChoice[], slug: string) {
+  return choices.find((choice) => choice.slug === slug)?.name ?? slug;
 }
 
 export function provenanceFromForm(form: FormData): ProvenanceInput {

@@ -217,8 +217,7 @@ describe("AdminCatalog edit forms", () => {
       values: {
         "Event title": "Family Matters",
         "Starts at (Chicago time)": "2026-05-21T21:00",
-        "Venue slug": "smartbar",
-        "Artist slugs": "posthuman",
+        Venue: "smartbar",
         Styles: "techno, acid",
         "Source title": "Family Matters event page",
       },
@@ -352,7 +351,7 @@ describe("AdminCatalog edit forms", () => {
     });
     await renderCatalog();
 
-    const form = within(await openEditor(user, editors[2]));
+    let form = within(await openEditor(user, editors[2]));
     const start = form.getByLabelText("Starts at (Chicago time)");
     await user.clear(start);
     await user.type(start, "2026-05-23T22:00");
@@ -363,6 +362,8 @@ describe("AdminCatalog edit forms", () => {
       await within(record).findByText("Sat, May 23, 2026 / 10:00 PM"),
     ).toBeInTheDocument();
     await user.click(within(record).getByRole("button", { name: editors[2].button }));
+    // A saved form is remounted, so look it up again.
+    form = within(within(record).getByRole("form", { name: editors[2].form }));
     expect(form.getByLabelText("Starts at (Chicago time)")).toHaveValue("2026-05-23T22:00");
 
     // Saved again unchanged, it keeps the new moment.

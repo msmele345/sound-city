@@ -29,7 +29,19 @@ function makeSnapshot(startsAt: string) {
         signals: [],
       },
     ],
-    artists: [],
+    artists: [
+      {
+        id: "artist_posthuman",
+        citySlug: "chicago",
+        name: "Posthuman",
+        slug: "posthuman",
+        bio: "Acid and techno artist.",
+        styles: ["techno"],
+        showcase: true,
+        source: eventProvenance,
+        links: [],
+      },
+    ],
     events: [
       {
         id: "event_family_matters",
@@ -192,8 +204,8 @@ async function fillCreateEvent(
   await user.type(field.getByLabelText(/event title/i), "Late Shift");
   await user.type(field.getByLabelText(/event slug/i), "late-shift");
   await user.type(field.getByLabelText(/starts at \(chicago time\)/i), chicagoStart);
-  await user.type(field.getByLabelText(/venue slug/i), "smartbar");
-  await user.type(field.getByLabelText(/artist slugs/i), "posthuman");
+  await user.selectOptions(field.getByLabelText("Venue"), "smartbar");
+  await user.click(field.getByRole("checkbox", { name: "Posthuman" }));
   await user.type(field.getByLabelText(/styles/i), "techno");
   await user.type(field.getByLabelText(/source title/i), "Late Shift listing");
   await user.type(field.getByLabelText(/source url/i), "https://example.com/late");

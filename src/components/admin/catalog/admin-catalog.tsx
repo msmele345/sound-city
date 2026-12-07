@@ -47,6 +47,8 @@ export function AdminCatalog() {
     events: (
       <EventsList
         events={catalog.snapshot.events}
+        venues={catalog.snapshot.venues}
+        artists={catalog.snapshot.artists}
         loaded={loaded}
         onUpdate={catalog.updateEvent}
         onDelete={catalog.deleteEvent}
@@ -55,6 +57,7 @@ export function AdminCatalog() {
     links: (
       <ArtistLinksList
         artistLinks={catalog.artistLinks}
+        artists={catalog.snapshot.artists}
         loaded={loaded}
         onUpdate={catalog.updateArtistLink}
         onDelete={catalog.deleteArtistLink}
@@ -63,6 +66,7 @@ export function AdminCatalog() {
     signals: (
       <VenueSignalsList
         venueSignals={catalog.venueSignals}
+        venues={catalog.snapshot.venues}
         loaded={loaded}
         onUpdate={catalog.updateVenueSignal}
         onDelete={catalog.deleteVenueSignal}
@@ -128,13 +132,17 @@ export function AdminCatalog() {
           <div className="divide-y divide-rule border-b border-rule">
             <CreateVenueForm onCreate={catalog.createVenue} />
             <CreateArtistForm onCreate={catalog.createArtist} />
-            <CreateEventForm onCreate={catalog.createEvent} />
+            <CreateEventForm
+              venues={catalog.snapshot.venues}
+              artists={catalog.snapshot.artists}
+              onCreate={catalog.createEvent}
+            />
             <CreateArtistLinkForm
-              defaultArtistSlug={catalog.snapshot.artists[0]?.slug}
+              artists={catalog.snapshot.artists}
               onCreate={catalog.createArtistLink}
             />
             <CreateVenueSignalForm
-              defaultVenueSlug={catalog.snapshot.venues[0]?.slug}
+              venues={catalog.snapshot.venues}
               onCreate={catalog.createVenueSignal}
             />
           </div>
