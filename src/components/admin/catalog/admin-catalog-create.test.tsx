@@ -25,6 +25,18 @@ const smartbar = {
   signals: [],
 };
 
+const arielZetina = {
+  id: "artist_ariel_zetina",
+  citySlug: "chicago",
+  name: "Ariel Zetina",
+  slug: "ariel-zetina",
+  bio: "Chicago DJ.",
+  styles: ["techno"],
+  showcase: false,
+  source: provenance,
+  links: [],
+};
+
 const posthuman = {
   id: "artist_posthuman",
   citySlug: "chicago",
@@ -41,7 +53,7 @@ function makeSnapshot(venues: unknown[] = [smartbar]) {
   return {
     cities: [{ id: "city_chicago", name: "Chicago", slug: "chicago" }],
     venues,
-    artists: [posthuman],
+    artists: [posthuman, arielZetina],
     events: [],
     sources: [provenance],
   };
@@ -151,8 +163,10 @@ describe("AdminCatalog create forms", () => {
     expect(toggle).toHaveFocus();
 
     await user.click(toggle);
-    expect(within(form).getByLabelText(/venue name/i)).toHaveValue("");
-    expect(within(form).getByLabelText(/source url/i)).toHaveValue("");
+    // A saved form is remounted, so look it up again.
+    const reopened = screen.getByRole("form", { name: "Create venue" });
+    expect(within(reopened).getByLabelText(/venue name/i)).toHaveValue("");
+    expect(within(reopened).getByLabelText(/source url/i)).toHaveValue("");
     expect(sentBodies("POST")).toEqual([
       {
         entity: "venue",
@@ -249,7 +263,11 @@ describe("AdminCatalog create forms", () => {
     );
     expect(sentBodies("POST")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "New venue" }));
-    expect(within(form).getByRole("button", { name: "Create" })).toBeEnabled();
+    expect(
+      within(screen.getByRole("form", { name: "Create venue" })).getByRole("button", {
+        name: "Create",
+      }),
+    ).toBeEnabled();
   });
 
   it("closes the form and says the venue was saved when only the list reload fails", async () => {
@@ -391,8 +409,9 @@ describe("AdminCatalog create forms", () => {
           field.getByLabelText(/starts at \(chicago time\)/i),
           "2026-05-21T21:00",
         );
-        await user.type(field.getByLabelText(/venue slug/i), "smartbar");
-        await user.type(field.getByLabelText(/artist slugs/i), "posthuman, ariel-zetina");
+        await user.selectOptions(field.getByLabelText("Venue"), "smartbar");
+        await user.click(field.getByRole("checkbox", { name: "Posthuman" }));
+        await user.click(field.getByRole("checkbox", { name: "Ariel Zetina" }));
         await user.type(field.getByLabelText(/^styles$/i), "acid");
       },
       sent: {
@@ -414,6 +433,7 @@ describe("AdminCatalog create forms", () => {
       form: "Create artist link",
       fill: async (user: User, form: HTMLElement) => {
         const field = within(form);
+        await user.selectOptions(field.getByLabelText("Artist"), "Posthuman");
         await user.selectOptions(field.getByLabelText(/^kind$/i), "bandcamp");
         await user.type(field.getByLabelText(/^label$/i), "Bandcamp");
         await user.type(field.getByLabelText(/^link url$/i), "https://example.com/bc");
@@ -434,6 +454,7 @@ describe("AdminCatalog create forms", () => {
       form: "Create venue signal",
       fill: async (user: User, form: HTMLElement) => {
         const field = within(form);
+        await user.selectOptions(field.getByLabelText("Venue"), "smartbar");
         await user.selectOptions(field.getByLabelText(/^category$/i), "crowd");
         await user.type(field.getByLabelText(/^value$/i), "Dancers up front.");
       },

@@ -273,6 +273,7 @@ describe("AdminCatalog", () => {
     const createLink = screen.getByRole("form", {
       name: /^create artist link$/i,
     });
+    await user.selectOptions(within(createLink).getByLabelText("Artist"), "Posthuman");
     await user.type(within(createLink).getByLabelText(/^label$/i), "Broken link");
     await user.type(
       within(createLink).getByLabelText(/^link url$/i),

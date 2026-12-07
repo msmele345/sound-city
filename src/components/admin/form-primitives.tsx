@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type FormEvent, type ReactNode, type Ref } from "react";
+import { useId, useState, type FormEvent, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
 
@@ -112,36 +112,65 @@ export function Field({
   );
 }
 
+type SelectOption = string | { value: string; label: string };
+
 export function SelectField({
   label,
   name,
   options,
   defaultValue,
+  placeholder,
   error,
 }: {
   label: string;
   name: string;
-  options: readonly string[];
+  options: readonly SelectOption[];
   defaultValue?: string;
+  /**
+   * Adds an empty first choice with this text and requires a real choice.
+   * Submitting without one shows the text as the error: "Choose a venue."
+   */
+  placeholder?: string;
   error?: string | null;
 }) {
+  const [unchosen, setUnchosen] = useState(false);
   return (
-    <FieldFrame label={label} error={error}>
+    <FieldFrame label={label} error={error ?? (unchosen ? `${placeholder}.` : null)}>
       {(control) => (
         <select
           {...control}
           name={name}
-          defaultValue={defaultValue}
+          required={placeholder !== undefined}
+          onInvalid={() => setUnchosen(true)}
+          onChange={() => setUnchosen(false)}
+          defaultValue={defaultValue ?? (placeholder !== undefined ? "" : undefined)}
           className={controlClass}
         >
-          {options.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
+          {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
+          {options.map((option) => {
+            const { value, label: text } =
+              typeof option === "string" ? { value: option, label: option } : option;
+            return (
+              <option key={value} value={value}>
+                {text}
+              </option>
+            );
+          })}
         </select>
       )}
     </FieldFrame>
+  );
+}
+
+/** A labelled value the maintainer cannot change. */
+export function ReadOnlyField({ label, value }: { label: string; value: string }) {
+  return (
+    <dl>
+      <dt className={labelClass}>{label}</dt>
+      <dd className="mt-2 font-sans text-body normal-case tracking-normal text-ink">
+        {value}
+      </dd>
+    </dl>
   );
 }
 

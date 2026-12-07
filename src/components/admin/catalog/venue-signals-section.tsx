@@ -7,31 +7,42 @@ import { CreateRecordForm, EditRecordForm } from "../record-form";
 import {
   confirmDelete,
   DeleteButton,
-  Field,
   FormGrid,
   formValue,
+  ReadOnlyField,
   SelectField,
   TextAreaField,
 } from "../form-primitives";
-import { ProvenanceFields, provenanceFromForm } from "./form-primitives";
+import {
+  choiceName,
+  choiceOptions,
+  ProvenanceFields,
+  provenanceFromForm,
+} from "./form-primitives";
 import {
   venueSignalCategories,
   type CreateVenueSignalInput,
   type UpdateVenueSignalInput,
+  type CatalogChoice,
   type VenueSignalRecord,
 } from "./types";
 
 export function CreateVenueSignalForm({
-  defaultVenueSlug,
+  venues,
   onCreate,
 }: {
-  defaultVenueSlug?: string;
+  venues: readonly CatalogChoice[];
   onCreate: (input: CreateVenueSignalInput) => Promise<boolean>;
 }) {
   return (
     <CreateRecordForm
       openLabel="New venue signal"
       formLabel="Create venue signal"
+      unavailable={
+        venues.length === 0
+          ? "Create a venue before adding a venue signal."
+          : undefined
+      }
       onSubmit={(form) =>
         onCreate({
           venueSlug: formValue(form, "venueSlug"),
@@ -42,10 +53,11 @@ export function CreateVenueSignalForm({
       }
     >
       <FormGrid>
-        <Field
-          label="Venue slug"
+        <SelectField
+          label="Venue"
           name="venueSlug"
-          defaultValue={defaultVenueSlug}
+          options={choiceOptions(venues)}
+          placeholder="Choose a venue"
         />
         <SelectField label="Category" name="category" options={venueSignalCategories} />
         <TextAreaField label="Value" name="value" />
@@ -57,11 +69,13 @@ export function CreateVenueSignalForm({
 
 export function VenueSignalsList({
   venueSignals,
+  venues,
   loaded,
   onUpdate,
   onDelete,
 }: {
   venueSignals: VenueSignalRecord[];
+  venues: readonly CatalogChoice[];
   loaded: boolean;
   onUpdate: (id: string, input: UpdateVenueSignalInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
@@ -111,6 +125,10 @@ export function VenueSignalsList({
               }
             >
               <FormGrid>
+                <ReadOnlyField
+                  label="Venue"
+                  value={choiceName(venues, signal.venueSlug)}
+                />
                 <SelectField
                   label="Category"
                   name="category"
