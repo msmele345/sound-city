@@ -16,13 +16,13 @@ import { ProvenanceFields, provenanceFromForm } from "./form-primitives";
 import {
   artistLinkKinds,
   type ArtistLinkKind,
-  type ArtistRecord,
+  type CatalogChoice,
   type ArtistLinkRecord,
   type CreateArtistLinkInput,
   type UpdateArtistLinkInput,
 } from "./types";
 
-type Artists = readonly Pick<ArtistRecord, "name" | "slug">[];
+type Artists = readonly CatalogChoice[];
 
 export function CreateArtistLinkForm({
   artists,

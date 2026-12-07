@@ -18,11 +18,11 @@ import {
   venueSignalCategories,
   type CreateVenueSignalInput,
   type UpdateVenueSignalInput,
-  type VenueRecord,
+  type CatalogChoice,
   type VenueSignalRecord,
 } from "./types";
 
-type Venues = readonly Pick<VenueRecord, "name" | "slug">[];
+type Venues = readonly CatalogChoice[];
 
 export function CreateVenueSignalForm({
   venues,

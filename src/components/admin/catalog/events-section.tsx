@@ -22,15 +22,14 @@ import {
 import { ArtistPicker, useArtistSlugs } from "./artist-picker";
 import { csv, ProvenanceFields, provenanceFromForm } from "./form-primitives";
 import type {
-  ArtistRecord,
+  CatalogChoice,
   CreateEventInput,
   EventRecord,
   UpdateEventInput,
-  VenueRecord,
 } from "./types";
 
-type Venues = readonly Pick<VenueRecord, "name" | "slug">[];
-type Artists = readonly Pick<ArtistRecord, "name" | "slug">[];
+type Venues = readonly CatalogChoice[];
+type Artists = readonly CatalogChoice[];
 
 function venueOptions(venues: Venues) {
   return venues.map((venue) => ({ value: venue.slug, label: venue.name }));

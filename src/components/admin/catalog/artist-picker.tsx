@@ -6,10 +6,9 @@ import { Chip } from "@/components/ui/chip";
 
 import { csv } from "./form-primitives";
 import { formValue } from "../form-primitives";
-import type { ArtistRecord } from "./types";
+import type { CatalogChoice } from "./types";
 
 const artistSlugsField = "artistSlugs";
-const noArtistsError = "Choose at least one artist.";
 
 /**
  * The catalog's artists as checkboxes. The chosen slugs travel in a hidden
@@ -22,7 +21,7 @@ export function ArtistPicker({
   firstChipRef,
   onChange,
 }: {
-  artists: readonly Pick<ArtistRecord, "name" | "slug">[];
+  artists: readonly CatalogChoice[];
   defaultSlugs?: readonly string[];
   error?: string | null;
   firstChipRef?: Ref<HTMLInputElement>;
@@ -82,7 +81,7 @@ export function useArtistSlugs() {
   function readSlugs(form: FormData) {
     const slugs = csv(formValue(form, artistSlugsField));
     if (slugs.length === 0) {
-      setError(noArtistsError);
+      setError("Choose at least one artist.");
       firstChipRef.current?.focus();
       return null;
     }
