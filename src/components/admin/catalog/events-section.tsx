@@ -8,6 +8,7 @@ import {
   Field,
   FormGrid,
   formValue,
+  SelectField,
 } from "../form-primitives";
 import { Button } from "@/components/ui/button";
 import { formatChicagoDateTime } from "@/components/ui/format";
@@ -18,34 +19,60 @@ import {
   parseStartsAt,
 } from "@/lib/chicago-time";
 
-import {
-  csv,
-  ProvenanceFields,
-  provenanceFromForm,
-} from "./form-primitives";
-import type { CreateEventInput, EventRecord, UpdateEventInput } from "./types";
+import { ArtistPicker, useArtistSlugs } from "./artist-picker";
+import { csv, ProvenanceFields, provenanceFromForm } from "./form-primitives";
+import type {
+  ArtistRecord,
+  CreateEventInput,
+  EventRecord,
+  UpdateEventInput,
+  VenueRecord,
+} from "./types";
+
+type Venues = readonly Pick<VenueRecord, "name" | "slug">[];
+type Artists = readonly Pick<ArtistRecord, "name" | "slug">[];
+
+function venueOptions(venues: Venues) {
+  return venues.map((venue) => ({ value: venue.slug, label: venue.name }));
+}
+
+function missingRecords(venues: Venues, artists: Artists) {
+  if (venues.length === 0 && artists.length === 0) {
+    return "Create a venue and an artist before adding an event.";
+  }
+  if (venues.length === 0) return "Create a venue before adding an event.";
+  if (artists.length === 0) return "Create an artist before adding an event.";
+  return undefined;
+}
 
 export function CreateEventForm({
+  venues,
+  artists,
   onCreate,
 }: {
+  venues: Venues;
+  artists: Artists;
   onCreate: (input: CreateEventInput) => Promise<boolean>;
 }) {
   const startField = useChicagoStart();
+  const artistField = useArtistSlugs();
 
   return (
     <CreateRecordForm
       openLabel="New event"
       formLabel="Create event"
+      unavailable={missingRecords(venues, artists)}
       onSubmit={(form) => {
         const startsAt = startField.readUtc(form);
-        if (startsAt === null) return;
+        const artistSlugs = artistField.readSlugs(form);
+        if (startsAt === null || artistSlugs === null) return;
         return onCreate({
           citySlug: "chicago",
           title: formValue(form, "title"),
           slug: formValue(form, "slug"),
           startsAt,
           venueSlug: formValue(form, "venueSlug"),
-          artistSlugs: csv(formValue(form, "artistSlugs")),
+          artistSlugs,
           styles: csv(formValue(form, "styles")),
           source: provenanceFromForm(form),
         });
@@ -55,8 +82,13 @@ export function CreateEventForm({
         <Field label="Event title" name="title" />
         <Field label="Event slug" name="slug" />
         <Field {...startField.fieldProps} />
-        <Field label="Venue slug" name="venueSlug" />
-        <Field label="Artist slugs" name="artistSlugs" />
+        <SelectField
+          label="Venue"
+          name="venueSlug"
+          options={venueOptions(venues)}
+          placeholder="Choose a venue"
+        />
+        <ArtistPicker artists={artists} {...artistField.pickerProps} />
         <Field label="Styles" name="styles" />
         <ProvenanceFields />
       </FormGrid>
@@ -66,11 +98,15 @@ export function CreateEventForm({
 
 export function EventsList({
   events,
+  venues,
+  artists,
   loaded,
   onUpdate,
   onDelete,
 }: {
   events: EventRecord[];
+  venues: Venues;
+  artists: Artists;
   loaded: boolean;
   onUpdate: (id: string, input: UpdateEventInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
@@ -91,6 +127,8 @@ export function EventsList({
           <EventRecordRow
             key={event.id}
             event={event}
+            venues={venues}
+            artists={artists}
             onUpdate={onUpdate}
             onDelete={onDelete}
           />
@@ -102,14 +140,19 @@ export function EventsList({
 
 function EventRecordRow({
   event,
+  venues,
+  artists,
   onUpdate,
   onDelete,
 }: {
   event: EventRecord;
+  venues: Venues;
+  artists: Artists;
   onUpdate: (id: string, input: UpdateEventInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 }) {
   const startField = useChicagoStart(event.startsAt);
+  const artistField = useArtistSlugs();
   const startsAt = parseStartsAt(event.startsAt);
 
   return (
@@ -151,12 +194,13 @@ function EventRecordRow({
         recordLabel={event.title}
         onSubmit={(form) => {
           const startsAt = startField.readUtc(form);
-          if (startsAt === null) return;
+          const artistSlugs = artistField.readSlugs(form);
+          if (startsAt === null || artistSlugs === null) return;
           return onUpdate(event.id, {
             title: formValue(form, "title"),
             startsAt,
             venueSlug: formValue(form, "venueSlug"),
-            artistSlugs: csv(formValue(form, "artistSlugs")),
+            artistSlugs,
             styles: csv(formValue(form, "styles")),
             source: provenanceFromForm(form),
           });
@@ -165,15 +209,16 @@ function EventRecordRow({
         <FormGrid>
           <Field label="Event title" name="title" defaultValue={event.title} />
           <Field {...startField.fieldProps} />
-          <Field
-            label="Venue slug"
+          <SelectField
+            label="Venue"
             name="venueSlug"
+            options={venueOptions(venues)}
             defaultValue={event.venue.slug}
           />
-          <Field
-            label="Artist slugs"
-            name="artistSlugs"
-            defaultValue={event.artists.map((artist) => artist.slug).join(", ")}
+          <ArtistPicker
+            artists={artists}
+            defaultSlugs={event.artists.map((artist) => artist.slug)}
+            {...artistField.pickerProps}
           />
           <Field
             label="Styles"

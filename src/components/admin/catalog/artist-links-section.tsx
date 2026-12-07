@@ -9,28 +9,37 @@ import {
   Field,
   FormGrid,
   formValue,
+  ReadOnlyField,
   SelectField,
 } from "../form-primitives";
 import { ProvenanceFields, provenanceFromForm } from "./form-primitives";
 import {
   artistLinkKinds,
   type ArtistLinkKind,
+  type ArtistRecord,
   type ArtistLinkRecord,
   type CreateArtistLinkInput,
   type UpdateArtistLinkInput,
 } from "./types";
 
+type Artists = readonly Pick<ArtistRecord, "name" | "slug">[];
+
 export function CreateArtistLinkForm({
-  defaultArtistSlug,
+  artists,
   onCreate,
 }: {
-  defaultArtistSlug?: string;
+  artists: Artists;
   onCreate: (input: CreateArtistLinkInput) => Promise<boolean>;
 }) {
   return (
     <CreateRecordForm
       openLabel="New artist link"
       formLabel="Create artist link"
+      unavailable={
+        artists.length === 0
+          ? "Create an artist before adding an artist link."
+          : undefined
+      }
       onSubmit={(form) =>
         onCreate({
           artistSlug: formValue(form, "artistSlug"),
@@ -42,10 +51,14 @@ export function CreateArtistLinkForm({
       }
     >
       <FormGrid>
-        <Field
-          label="Artist slug"
+        <SelectField
+          label="Artist"
           name="artistSlug"
-          defaultValue={defaultArtistSlug}
+          options={artists.map((artist) => ({
+            value: artist.slug,
+            label: artist.name,
+          }))}
+          placeholder="Choose an artist"
         />
         <SelectField label="Kind" name="kind" options={artistLinkKinds} />
         <Field label="Label" name="label" />
@@ -58,11 +71,13 @@ export function CreateArtistLinkForm({
 
 export function ArtistLinksList({
   artistLinks,
+  artists,
   loaded,
   onUpdate,
   onDelete,
 }: {
   artistLinks: ArtistLinkRecord[];
+  artists: Artists;
   loaded: boolean;
   onUpdate: (id: string, input: UpdateArtistLinkInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
@@ -115,6 +130,13 @@ export function ArtistLinksList({
               }
             >
               <FormGrid>
+                <ReadOnlyField
+                  label="Artist"
+                  value={
+                    artists.find((artist) => artist.slug === link.artistSlug)
+                      ?.name ?? link.artistSlug
+                  }
+                />
                 <SelectField
                   label="Kind"
                   name="kind"
