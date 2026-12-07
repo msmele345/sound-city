@@ -2,13 +2,12 @@
 
 import { useRef, useState } from "react";
 
-import { CreateRecordForm } from "../create-record-form";
+import { CreateRecordForm, EditRecordForm } from "../record-form";
 import {
   confirmDelete,
   Field,
   FormGrid,
   formValue,
-  handleFormSubmit,
 } from "../form-primitives";
 import { Button } from "@/components/ui/button";
 import { formatChicagoDateTime } from "@/components/ui/format";
@@ -148,58 +147,42 @@ function EventRecordRow({
         </Button>
       </div>
       <SourceTrustLine source={event.source} />
-      <details className="mt-3">
-        <summary className="pressable flex min-h-9 w-fit cursor-pointer items-center py-2.5 font-mono text-label uppercase tracking-[0.14em] text-signal pointer-coarse:min-h-11 pointer-coarse:py-3.5">
-          Edit
-        </summary>
-        <form
-          key={event.startsAt}
-          aria-label={`Edit ${event.title}`}
-          className="mt-3"
-          onSubmit={handleFormSubmit((form) => {
-            const startsAt = startField.readUtc(form);
-            if (startsAt === null) return;
-            return onUpdate(event.id, {
-              title: formValue(form, "title"),
-              startsAt,
-              venueSlug: formValue(form, "venueSlug"),
-              artistSlugs: csv(formValue(form, "artistSlugs")),
-              styles: csv(formValue(form, "styles")),
-              source: provenanceFromForm(form),
-            });
-          })}
-        >
-          <FormGrid>
-            <Field
-              label="Event title"
-              name="title"
-              defaultValue={event.title}
-            />
-            <Field {...startField.fieldProps} />
-            <Field
-              label="Venue slug"
-              name="venueSlug"
-              defaultValue={event.venue.slug}
-            />
-            <Field
-              label="Artist slugs"
-              name="artistSlugs"
-              defaultValue={event.artists
-                .map((artist) => artist.slug)
-                .join(", ")}
-            />
-            <Field
-              label="Styles"
-              name="styles"
-              defaultValue={event.styles.join(", ")}
-            />
-            <ProvenanceFields provenance={event.source} />
-          </FormGrid>
-          <div className="mt-4">
-            <Button type="submit">Save changes</Button>
-          </div>
-        </form>
-      </details>
+      <EditRecordForm
+        recordLabel={event.title}
+        onSubmit={(form) => {
+          const startsAt = startField.readUtc(form);
+          if (startsAt === null) return;
+          return onUpdate(event.id, {
+            title: formValue(form, "title"),
+            startsAt,
+            venueSlug: formValue(form, "venueSlug"),
+            artistSlugs: csv(formValue(form, "artistSlugs")),
+            styles: csv(formValue(form, "styles")),
+            source: provenanceFromForm(form),
+          });
+        }}
+      >
+        <FormGrid>
+          <Field label="Event title" name="title" defaultValue={event.title} />
+          <Field {...startField.fieldProps} />
+          <Field
+            label="Venue slug"
+            name="venueSlug"
+            defaultValue={event.venue.slug}
+          />
+          <Field
+            label="Artist slugs"
+            name="artistSlugs"
+            defaultValue={event.artists.map((artist) => artist.slug).join(", ")}
+          />
+          <Field
+            label="Styles"
+            name="styles"
+            defaultValue={event.styles.join(", ")}
+          />
+          <ProvenanceFields provenance={event.source} />
+        </FormGrid>
+      </EditRecordForm>
     </li>
   );
 }

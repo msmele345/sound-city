@@ -18,6 +18,16 @@ export function provenanceFromForm(form: FormData): ProvenanceInput {
   };
 }
 
+/**
+ * The saved date of a stored Last verified value, as a date input value.
+ * Postgres sends a timestamp ("2026-05-15 00:00:00"), fixtures a date, and
+ * either may be ISO ("2026-05-15T00:00:00.000Z"). The date is read as written,
+ * never converted through a time zone, so the day cannot shift.
+ */
+function verifiedDateInputValue(lastVerifiedAt: string) {
+  return lastVerifiedAt.trim().match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? "";
+}
+
 export function ProvenanceFields({
   provenance,
 }: {
@@ -41,7 +51,9 @@ export function ProvenanceFields({
       <Field
         label="Last verified"
         name="sourceLastVerifiedAt"
-        defaultValue={provenance?.lastVerifiedAt}
+        defaultValue={
+          provenance ? verifiedDateInputValue(provenance.lastVerifiedAt) : undefined
+        }
         type="date"
       />
     </fieldset>

@@ -2,15 +2,13 @@
 
 import { SourceTrustLine } from "@/components/ui/source-trust-line";
 
-import { CreateRecordForm } from "../create-record-form";
+import { CreateRecordForm, EditRecordForm } from "../record-form";
 import {
   confirmDelete,
   DeleteButton,
   Field,
   FormGrid,
   formValue,
-  handleFormSubmit,
-  SubmitButton,
   TextAreaField,
 } from "../form-primitives";
 import { csv, ProvenanceFields, provenanceFromForm } from "./form-primitives";
@@ -104,55 +102,38 @@ export function ArtistsList({
               />
             </div>
             <SourceTrustLine source={artist.source} />
-            <details className="mt-3">
-              <summary className="pressable flex min-h-9 w-fit cursor-pointer items-center py-2.5 font-mono text-label uppercase tracking-[0.14em] text-signal pointer-coarse:min-h-11 pointer-coarse:py-3.5">
-                Edit
-              </summary>
-              <form
-                aria-label={`Edit ${artist.name}`}
-                className="mt-3"
-                onSubmit={handleFormSubmit((form) =>
-                  onUpdate(artist.id, {
-                    name: formValue(form, "name"),
-                    styles: csv(formValue(form, "styles")),
-                    bio: formValue(form, "bio"),
-                    showcase: form.get("showcase") === "on",
-                    source: provenanceFromForm(form),
-                  }),
-                )}
-              >
-                <FormGrid>
-                  <Field
-                    label="Artist name"
-                    name="name"
-                    defaultValue={artist.name}
+            <EditRecordForm
+              recordLabel={artist.name}
+              onSubmit={(form) =>
+                onUpdate(artist.id, {
+                  name: formValue(form, "name"),
+                  styles: csv(formValue(form, "styles")),
+                  bio: formValue(form, "bio"),
+                  showcase: form.get("showcase") === "on",
+                  source: provenanceFromForm(form),
+                })
+              }
+            >
+              <FormGrid>
+                <Field label="Artist name" name="name" defaultValue={artist.name} />
+                <Field
+                  label="Styles"
+                  name="styles"
+                  defaultValue={artist.styles.join(", ")}
+                />
+                <TextAreaField label="Bio" name="bio" defaultValue={artist.bio} />
+                <label className="flex items-center gap-2 font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
+                  <input
+                    name="showcase"
+                    type="checkbox"
+                    defaultChecked={artist.showcase}
+                    className="accent-signal"
                   />
-                  <Field
-                    label="Styles"
-                    name="styles"
-                    defaultValue={artist.styles.join(", ")}
-                  />
-                  <TextAreaField
-                    label="Bio"
-                    name="bio"
-                    defaultValue={artist.bio}
-                  />
-                  <label className="flex items-center gap-2 font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
-                    <input
-                      name="showcase"
-                      type="checkbox"
-                      defaultChecked={artist.showcase}
-                      className="accent-signal"
-                    />
-                    Showcase artist
-                  </label>
-                  <ProvenanceFields provenance={artist.source} />
-                </FormGrid>
-                <div className="mt-4">
-                  <SubmitButton>Save changes</SubmitButton>
-                </div>
-              </form>
-            </details>
+                  Showcase artist
+                </label>
+                <ProvenanceFields provenance={artist.source} />
+              </FormGrid>
+            </EditRecordForm>
           </li>
         ))}
       </ol>
