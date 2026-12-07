@@ -64,3 +64,83 @@ Capture visual changes at:
 
 Scroll to the view under test. On the current single-page dashboard, the event
 feed is the Latest Events section.
+
+## Before and after screenshots for a PR
+
+`npm run screenshots:pr` captures every state a PR changes, at both widths, on
+the base branch and on your change, and prints the table for the PR body.
+
+```bash
+npm run screenshots:pr -- admin-ux/11-catalog-relationship-pickers
+```
+
+The argument is a key. It names the shot list at
+`scripts/screenshots/shots/<key>.ts` and the output folder
+`docs/screenshots/<key>/`. Each file is saved as
+`before/<state>-1024.png` or `after/<state>-375.png`.
+
+The script:
+
+1. Checks out the base (`origin/develop` unless you pass `--before <ref>`) in a
+   temporary git worktree that borrows this checkout's `node_modules`. Run
+   `git fetch` first so `origin/develop` is current.
+2. Starts `next dev` on the screenshot fixture for each side: the base on port
+   3100 and your working tree on port 3200, with `DATABASE_URL` and
+   `ADMIN_SECRET` empty. The base runs on webpack, because Turbopack refuses a
+   symlinked `node_modules`.
+3. Opens each state at 1024×768 and at 375×812. The phone width emulates a
+   touch device, so `pointer-coarse:` rules apply.
+4. Prints which touch targets in each phone capture are under 44px, then the
+   markdown table with GitHub links for the current branch.
+5. Stops both servers and removes the temporary checkout.
+
+Options:
+
+| Option | Default | Use |
+|---|---|---|
+| `--before <ref>` | `origin/develop` | The ref to show as "before" |
+| `--after <ref>` | the working tree | Capture a ref instead of your uncommitted work |
+| `--out <dir>` | `docs/screenshots/<key>` | Save somewhere else, such as a scratch folder |
+
+Stop any `next dev` you already have running in this checkout first. Next.js
+allows one dev server per project folder.
+
+### Write a shot list
+
+A shot list exports `shots`, one entry per state. `capture` brings the page
+into the state and returns the region to capture. Return nothing to capture the
+whole viewport. Set `sides: ["after"]` for a state the base does not have.
+
+```ts
+import type { Shot } from "../../plan";
+
+export const shots: readonly Shot[] = [
+  {
+    name: "event-create",
+    title: "event create",
+    path: "/admin?section=events",
+    capture: async (page) => {
+      await page.getByRole("button", { name: "New event" }).click();
+      return page.getByRole("form", { name: "Create event" });
+    },
+  },
+];
+```
+
+Regions are cut from a full-page render, so a sticky header does not cover
+them. To show a validation message without the browser's own bubble, call
+`form.checkValidity()` instead of clicking submit.
+
+### The Next.js dev badge
+
+With `SOUND_CITY_SCREENSHOT_FIXTURE=1`, `next.config.ts` turns off the dev
+badge, so manual sessions on `npm run dev:screenshots` are not covered by it
+either. The script also hides the badge with CSS, for base refs older than that
+setting.
+
+### Not built yet
+
+An image diff (`pixelmatch` or `odiff`) that marks which parts of a pair changed
+would let a reviewer look at those parts first. This is local tooling. Visual
+regression in CI stays out of scope, as
+[the admin UX refresh spec](admin-ux-refresh-spec.md) says.
