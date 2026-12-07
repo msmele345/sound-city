@@ -2,16 +2,14 @@
 
 import { SourceTrustLine } from "@/components/ui/source-trust-line";
 
-import { CreateRecordForm } from "../create-record-form";
+import { CreateRecordForm, EditRecordForm } from "../record-form";
 import {
   confirmDelete,
   DeleteButton,
   Field,
   FormGrid,
   formValue,
-  handleFormSubmit,
   SelectField,
-  SubmitButton,
 } from "../form-primitives";
 import { ProvenanceFields, provenanceFromForm } from "./form-primitives";
 import {
@@ -105,50 +103,29 @@ export function ArtistLinksList({
               />
             </div>
             <SourceTrustLine source={link.source} />
-            <details className="mt-3">
-              <summary className="pressable flex min-h-9 w-fit cursor-pointer items-center py-2.5 font-mono text-label uppercase tracking-[0.14em] text-signal pointer-coarse:min-h-11 pointer-coarse:py-3.5">
-                Edit
-              </summary>
-              <form
-                aria-label={`Edit ${link.label}`}
-                className="mt-3"
-                onSubmit={handleFormSubmit((form) =>
-                  onUpdate(link.id, {
-                    kind: formValue(form, "kind") as ArtistLinkKind,
-                    label: formValue(form, "label"),
-                    url: formValue(form, "url"),
-                    source: provenanceFromForm(form),
-                  }),
-                )}
-              >
-                <FormGrid>
-                  <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
-                    Kind
-                    <select
-                      name="kind"
-                      defaultValue={link.kind}
-                      className="mt-2 w-full border border-rule bg-bg px-3 py-2 text-sm text-ink"
-                    >
-                      {artistLinkKinds.map((kind) => (
-                        <option key={kind} value={kind}>
-                          {kind}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <Field
-                    label="Label"
-                    name="label"
-                    defaultValue={link.label}
-                  />
-                  <Field label="Link URL" name="url" defaultValue={link.url} />
-                  <ProvenanceFields provenance={link.source} />
-                </FormGrid>
-                <div className="mt-4">
-                  <SubmitButton>Save changes</SubmitButton>
-                </div>
-              </form>
-            </details>
+            <EditRecordForm
+              recordLabel={link.label}
+              onSubmit={(form) =>
+                onUpdate(link.id, {
+                  kind: formValue(form, "kind") as ArtistLinkKind,
+                  label: formValue(form, "label"),
+                  url: formValue(form, "url"),
+                  source: provenanceFromForm(form),
+                })
+              }
+            >
+              <FormGrid>
+                <SelectField
+                  label="Kind"
+                  name="kind"
+                  options={artistLinkKinds}
+                  defaultValue={link.kind}
+                />
+                <Field label="Label" name="label" defaultValue={link.label} />
+                <Field label="Link URL" name="url" defaultValue={link.url} />
+                <ProvenanceFields provenance={link.source} />
+              </FormGrid>
+            </EditRecordForm>
           </li>
         ))}
       </ol>

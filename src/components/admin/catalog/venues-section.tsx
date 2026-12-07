@@ -2,7 +2,7 @@
 
 import { SourceTrustLine } from "@/components/ui/source-trust-line";
 
-import { CreateRecordForm } from "../create-record-form";
+import { CreateRecordForm, EditRecordForm } from "../record-form";
 import {
   confirmDelete,
   DeleteButton,
@@ -10,8 +10,6 @@ import {
   FormGrid,
   formNumber,
   formValue,
-  handleFormSubmit,
-  SubmitButton,
 } from "../form-primitives";
 import { ProvenanceFields, provenanceFromForm } from "./form-primitives";
 import type { CreateVenueInput, UpdateVenueInput, VenueRecord } from "./types";
@@ -96,52 +94,35 @@ export function VenuesList({
               />
             </div>
             <SourceTrustLine source={venue.source} />
-            <details className="mt-3">
-              <summary className="pressable flex min-h-9 w-fit cursor-pointer items-center py-2.5 font-mono text-label uppercase tracking-[0.14em] text-signal pointer-coarse:min-h-11 pointer-coarse:py-3.5">
-                Edit
-              </summary>
-              <form
-                aria-label={`Edit ${venue.name}`}
-                className="mt-3"
-                onSubmit={handleFormSubmit((form) =>
-                  onUpdate(venue.id, {
-                    name: formValue(form, "name"),
-                    neighborhood: formValue(form, "neighborhood"),
-                    address: formValue(form, "address"),
-                    capacity: formNumber(form, "capacity"),
-                    source: provenanceFromForm(form),
-                  }),
-                )}
-              >
-                <FormGrid>
-                  <Field
-                    label="Venue name"
-                    name="name"
-                    defaultValue={venue.name}
-                  />
-                  <Field
-                    label="Neighborhood"
-                    name="neighborhood"
-                    defaultValue={venue.neighborhood}
-                  />
-                  <Field
-                    label="Address"
-                    name="address"
-                    defaultValue={venue.address}
-                  />
-                  <Field
-                    label="Capacity"
-                    name="capacity"
-                    type="number"
-                    defaultValue={venue.capacity ?? undefined}
-                  />
-                  <ProvenanceFields provenance={venue.source} />
-                </FormGrid>
-                <div className="mt-4">
-                  <SubmitButton>Save changes</SubmitButton>
-                </div>
-              </form>
-            </details>
+            <EditRecordForm
+              recordLabel={venue.name}
+              onSubmit={(form) =>
+                onUpdate(venue.id, {
+                  name: formValue(form, "name"),
+                  neighborhood: formValue(form, "neighborhood"),
+                  address: formValue(form, "address"),
+                  capacity: formNumber(form, "capacity"),
+                  source: provenanceFromForm(form),
+                })
+              }
+            >
+              <FormGrid>
+                <Field label="Venue name" name="name" defaultValue={venue.name} />
+                <Field
+                  label="Neighborhood"
+                  name="neighborhood"
+                  defaultValue={venue.neighborhood}
+                />
+                <Field label="Address" name="address" defaultValue={venue.address} />
+                <Field
+                  label="Capacity"
+                  name="capacity"
+                  type="number"
+                  defaultValue={venue.capacity ?? undefined}
+                />
+                <ProvenanceFields provenance={venue.source} />
+              </FormGrid>
+            </EditRecordForm>
           </li>
         ))}
       </ol>

@@ -172,6 +172,9 @@ describe("AdminCatalog workflows", () => {
     const venueRow = await screen.findByRole("listitem", {
       name: /smartbar venue record/i,
     });
+    await user.click(
+      within(venueRow).getByRole("button", { name: "Edit smartbar" }),
+    );
     const editForm = within(venueRow).getByRole("form", {
       name: /edit smartbar/i,
     });

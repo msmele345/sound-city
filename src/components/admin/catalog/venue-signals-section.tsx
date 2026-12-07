@@ -3,16 +3,14 @@
 import { SourceTrustLine } from "@/components/ui/source-trust-line";
 import type { VenueSignalCategory } from "@/components/ui/types";
 
-import { CreateRecordForm } from "../create-record-form";
+import { CreateRecordForm, EditRecordForm } from "../record-form";
 import {
   confirmDelete,
   DeleteButton,
   Field,
   FormGrid,
   formValue,
-  handleFormSubmit,
   SelectField,
-  SubmitButton,
   TextAreaField,
 } from "../form-primitives";
 import { ProvenanceFields, provenanceFromForm } from "./form-primitives";
@@ -102,48 +100,27 @@ export function VenueSignalsList({
               />
             </div>
             <SourceTrustLine source={signal.source} />
-            <details className="mt-3">
-              <summary className="pressable flex min-h-9 w-fit cursor-pointer items-center py-2.5 font-mono text-label uppercase tracking-[0.14em] text-signal pointer-coarse:min-h-11 pointer-coarse:py-3.5">
-                Edit
-              </summary>
-              <form
-                aria-label={`Edit ${signal.category} signal`}
-                className="mt-3"
-                onSubmit={handleFormSubmit((form) =>
-                  onUpdate(signal.id, {
-                    category: formValue(form, "category") as VenueSignalCategory,
-                    value: formValue(form, "value"),
-                    source: provenanceFromForm(form),
-                  }),
-                )}
-              >
-                <FormGrid>
-                  <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
-                    Category
-                    <select
-                      name="category"
-                      defaultValue={signal.category}
-                      className="mt-2 w-full border border-rule bg-bg px-3 py-2 text-sm text-ink"
-                    >
-                      {venueSignalCategories.map((category) => (
-                        <option key={category} value={category}>
-                          {category}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <TextAreaField
-                    label="Value"
-                    name="value"
-                    defaultValue={signal.value}
-                  />
-                  <ProvenanceFields provenance={signal.source} />
-                </FormGrid>
-                <div className="mt-4">
-                  <SubmitButton>Save changes</SubmitButton>
-                </div>
-              </form>
-            </details>
+            <EditRecordForm
+              recordLabel={`${signal.category} signal`}
+              onSubmit={(form) =>
+                onUpdate(signal.id, {
+                  category: formValue(form, "category") as VenueSignalCategory,
+                  value: formValue(form, "value"),
+                  source: provenanceFromForm(form),
+                })
+              }
+            >
+              <FormGrid>
+                <SelectField
+                  label="Category"
+                  name="category"
+                  options={venueSignalCategories}
+                  defaultValue={signal.category}
+                />
+                <TextAreaField label="Value" name="value" defaultValue={signal.value} />
+                <ProvenanceFields provenance={signal.source} />
+              </FormGrid>
+            </EditRecordForm>
           </li>
         ))}
       </ol>

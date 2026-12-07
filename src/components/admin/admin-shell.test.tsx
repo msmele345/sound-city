@@ -1090,6 +1090,9 @@ describe("AdminShell", () => {
       const row = await screen.findByRole("listitem", {
         name: /smartbar venue record/i,
       });
+      const edit = within(row).getByRole("button", { name: /^edit smartbar$/i });
+      // A failed save leaves the editor open.
+      if (edit.getAttribute("aria-expanded") === "false") await user.click(edit);
       const form = within(row).getByRole("form", { name: /edit smartbar/i });
       await user.click(within(form).getByRole("button", { name: /save changes/i }));
     }
@@ -1355,6 +1358,7 @@ describe("AdminShell", () => {
       const row = await screen.findByRole("listitem", {
         name: /smartbar venue record/i,
       });
+      await user.click(within(row).getByRole("button", { name: /^edit smartbar$/i }));
       const form = within(row).getByRole("form", { name: /edit smartbar/i });
       await user.click(within(form).getByRole("button", { name: /save changes/i }));
       await user.click(screen.getByRole("button", { name: /^lock$/i }));

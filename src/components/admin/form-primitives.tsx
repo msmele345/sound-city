@@ -181,7 +181,7 @@ export function Disclosure({
   buttonRef,
   children,
 }: {
-  label: string;
+  label: ReactNode;
   open: boolean;
   onToggle(): void;
   buttonRef?: Ref<HTMLButtonElement>;

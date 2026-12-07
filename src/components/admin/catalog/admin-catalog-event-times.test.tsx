@@ -91,12 +91,11 @@ describe("AdminCatalog event start times", () => {
   });
 
   it("prefills the edit form with the Chicago date and time shown in the list", async () => {
+    const user = userEvent.setup();
     serveCatalog("2026-05-22T02:00:00.000Z");
     renderCatalog();
 
-    const editForm = await screen.findByRole("form", {
-      name: /edit family matters feat\. posthuman/i,
-    });
+    const editForm = await openEventEditor(user);
 
     expect(
       within(editForm).getByLabelText(/starts at \(chicago time\)/i),
@@ -128,9 +127,7 @@ describe("AdminCatalog event start times", () => {
     });
     expect(within(eventRow).getByText("Thu, May 21, 2026 / 9:00 PM")).toBeInTheDocument();
 
-    const editForm = within(eventRow).getByRole("form", {
-      name: /edit family matters feat\. posthuman/i,
-    });
+    const editForm = await openEventEditor(user);
     await user.click(within(editForm).getByRole("button", { name: /save changes/i }));
 
     await vi.waitFor(() =>
@@ -143,9 +140,7 @@ describe("AdminCatalog event start times", () => {
     serveCatalog("2026-05-22T02:00:00.000Z");
     renderCatalog();
 
-    const editForm = await screen.findByRole("form", {
-      name: /edit family matters feat\. posthuman/i,
-    });
+    const editForm = await openEventEditor(user);
     const startsAt = within(editForm).getByLabelText(/starts at \(chicago time\)/i);
     await user.clear(startsAt);
     await user.type(startsAt, "2026-01-14T23:00");
@@ -173,6 +168,20 @@ describe("AdminCatalog event start times", () => {
     expect(sentInput("POST")).toBeUndefined();
   });
 });
+
+async function openEventEditor(user: ReturnType<typeof userEvent.setup>) {
+  const eventRow = await screen.findByRole("listitem", {
+    name: /family matters feat\. posthuman event record/i,
+  });
+  await user.click(
+    within(eventRow).getByRole("button", {
+      name: "Edit Family Matters feat. Posthuman",
+    }),
+  );
+  return within(eventRow).getByRole("form", {
+    name: /edit family matters feat\. posthuman/i,
+  });
+}
 
 async function fillCreateEvent(
   user: ReturnType<typeof userEvent.setup>,
