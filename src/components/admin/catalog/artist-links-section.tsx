@@ -2,6 +2,7 @@
 
 import { SourceTrustLine } from "@/components/ui/source-trust-line";
 
+import { CreateRecordForm } from "../create-record-form";
 import {
   confirmDelete,
   DeleteButton,
@@ -9,6 +10,7 @@ import {
   FormGrid,
   formValue,
   handleFormSubmit,
+  SelectField,
   SubmitButton,
 } from "../form-primitives";
 import { ProvenanceFields, provenanceFromForm } from "./form-primitives";
@@ -28,49 +30,31 @@ export function CreateArtistLinkForm({
   onCreate: (input: CreateArtistLinkInput) => Promise<boolean>;
 }) {
   return (
-    <form
-      aria-label="Create artist link"
-      className="border-b border-rule pb-6"
-      onSubmit={handleFormSubmit((form) =>
+    <CreateRecordForm
+      openLabel="New artist link"
+      formLabel="Create artist link"
+      onSubmit={(form) =>
         onCreate({
           artistSlug: formValue(form, "artistSlug"),
           kind: formValue(form, "kind") as ArtistLinkKind,
           label: formValue(form, "label"),
           url: formValue(form, "url"),
           source: provenanceFromForm(form),
-        }),
-      )}
+        })
+      }
     >
-      <h3 className="font-display text-2xl uppercase leading-none text-ink">
-        Artist Link
-      </h3>
       <FormGrid>
         <Field
           label="Artist slug"
           name="artistSlug"
           defaultValue={defaultArtistSlug}
         />
-        <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
-          Kind
-          <select
-            name="kind"
-            className="mt-2 w-full border border-rule bg-bg px-3 py-2 text-sm text-ink"
-          >
-            {artistLinkKinds.map((kind) => (
-              <option key={kind} value={kind}>
-                {kind}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SelectField label="Kind" name="kind" options={artistLinkKinds} />
         <Field label="Label" name="label" />
         <Field label="Link URL" name="url" />
         <ProvenanceFields />
       </FormGrid>
-      <div className="mt-4">
-        <SubmitButton>Create</SubmitButton>
-      </div>
-    </form>
+    </CreateRecordForm>
   );
 }
 

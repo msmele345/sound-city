@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { CreateRecordForm } from "../create-record-form";
 import {
   confirmDelete,
   Field,
@@ -33,10 +34,10 @@ export function CreateEventForm({
   const startField = useChicagoStart();
 
   return (
-    <form
-      aria-label="Create event"
-      className="border-b border-rule pb-6"
-      onSubmit={handleFormSubmit((form) => {
+    <CreateRecordForm
+      openLabel="New event"
+      formLabel="Create event"
+      onSubmit={(form) => {
         const startsAt = startField.readUtc(form);
         if (startsAt === null) return;
         return onCreate({
@@ -49,11 +50,8 @@ export function CreateEventForm({
           styles: csv(formValue(form, "styles")),
           source: provenanceFromForm(form),
         });
-      })}
+      }}
     >
-      <h3 className="font-display text-2xl uppercase leading-none text-ink">
-        Event
-      </h3>
       <FormGrid>
         <Field label="Event title" name="title" />
         <Field label="Event slug" name="slug" />
@@ -63,10 +61,7 @@ export function CreateEventForm({
         <Field label="Styles" name="styles" />
         <ProvenanceFields />
       </FormGrid>
-      <div className="mt-4">
-        <Button type="submit">Create</Button>
-      </div>
-    </form>
+    </CreateRecordForm>
   );
 }
 
@@ -233,7 +228,7 @@ function useChicagoStart(original?: string) {
     fieldProps: {
       label: "Starts at (Chicago time)",
       name: "startsAt",
-      type: "datetime-local",
+      type: "datetime-local" as const,
       defaultValue: original ? chicagoInputValue(original) : undefined,
       error,
       inputRef,

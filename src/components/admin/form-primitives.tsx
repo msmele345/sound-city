@@ -27,6 +27,54 @@ export function handleFormSubmit(
   };
 }
 
+// Unlayered `font: inherit` on form controls beats layered utilities, so the
+// value's family and size are marked important: values read as sentence-case
+// sans at 16px (no zoom on phones), never the label's uppercase mono.
+const controlClass =
+  "mt-2 block min-h-9 w-full border border-rule bg-bg px-3 py-2 font-sans! text-body! normal-case tracking-normal text-ink pointer-coarse:min-h-11 aria-invalid:border-rule-strong";
+
+const labelClass =
+  "block font-mono text-label uppercase tracking-[0.16em] text-ink-faint";
+
+type FieldControlProps = {
+  "aria-invalid"?: true;
+  "aria-describedby"?: string;
+};
+
+/**
+ * A label wrapping its control, with an optional error under it that the
+ * control is described by. Every admin field renders through this.
+ */
+function FieldFrame({
+  label,
+  error,
+  children,
+}: {
+  label: string;
+  /** A problem with this field, shown under it and read with it. */
+  error?: string | null;
+  children(control: FieldControlProps): ReactNode;
+}) {
+  const errorId = useId();
+  return (
+    <div>
+      <label className={labelClass}>
+        {label}
+        {children({
+          "aria-invalid": error ? true : undefined,
+          "aria-describedby": error ? errorId : undefined,
+        })}
+      </label>
+      {error ? (
+        <p id={errorId} className="mt-2 text-meta text-ink">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** A text, number, date, or date-time input. */
 export function Field({
   label,
   name,
@@ -41,35 +89,26 @@ export function Field({
   name: string;
   defaultValue?: string | number;
   required?: boolean;
-  type?: string;
-  /** A problem with this field, shown under it and read with it. */
+  type?: "text" | "number" | "date" | "datetime-local";
   error?: string | null;
   inputRef?: Ref<HTMLInputElement>;
   onInput?(): void;
 }) {
-  const errorId = useId();
   return (
-    <div>
-      <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
-        {label}
+    <FieldFrame label={label} error={error}>
+      {(control) => (
         <input
+          {...control}
           ref={inputRef}
           name={name}
           required={required}
           type={type}
           defaultValue={defaultValue}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
           onInput={onInput}
-          className="mt-2 w-full border border-rule bg-bg px-3 py-2 font-sans text-sm normal-case tracking-normal text-ink aria-invalid:border-rule-strong"
+          className={controlClass}
         />
-      </label>
-      {error ? (
-        <p id={errorId} className="mt-2 text-meta text-ink">
-          {error}
-        </p>
-      ) : null}
-    </div>
+      )}
+    </FieldFrame>
   );
 }
 
@@ -78,27 +117,31 @@ export function SelectField({
   name,
   options,
   defaultValue,
+  error,
 }: {
   label: string;
   name: string;
   options: readonly string[];
   defaultValue?: string;
+  error?: string | null;
 }) {
   return (
-    <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
-      {label}
-      <select
-        name={name}
-        defaultValue={defaultValue}
-        className="mt-2 w-full border border-rule bg-bg px-3 py-2 text-sm text-ink"
-      >
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-    </label>
+    <FieldFrame label={label} error={error}>
+      {(control) => (
+        <select
+          {...control}
+          name={name}
+          defaultValue={defaultValue}
+          className={controlClass}
+        >
+          {options.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      )}
+    </FieldFrame>
   );
 }
 
@@ -106,20 +149,63 @@ export function TextAreaField({
   label,
   name,
   defaultValue,
+  error,
 }: {
   label: string;
   name: string;
   defaultValue?: string;
+  error?: string | null;
 }) {
   return (
-    <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
-      {label}
-      <textarea
-        name={name}
-        defaultValue={defaultValue}
-        className="mt-2 min-h-24 w-full border border-rule bg-bg px-3 py-2 font-sans text-sm normal-case tracking-normal text-ink"
-      />
-    </label>
+    <FieldFrame label={label} error={error}>
+      {(control) => (
+        <textarea
+          {...control}
+          name={name}
+          defaultValue={defaultValue}
+          className={`${controlClass} min-h-24`}
+        />
+      )}
+    </FieldFrame>
+  );
+}
+
+/**
+ * A button that shows and hides the panel after it. A closed panel stays in
+ * the page (hidden), so anything typed into it survives closing.
+ */
+export function Disclosure({
+  label,
+  open,
+  onToggle,
+  buttonRef,
+  children,
+}: {
+  label: string;
+  open: boolean;
+  onToggle(): void;
+  buttonRef?: Ref<HTMLButtonElement>;
+  children: ReactNode;
+}) {
+  const panelId = useId();
+  return (
+    <div>
+      {/* Amber is reserved for the signal, so the open state is a glyph. */}
+      <Button
+        ref={buttonRef}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={onToggle}
+      >
+        {label}
+        <span aria-hidden="true" className="ml-3 inline-block w-2 text-ink">
+          {open ? "−" : "+"}
+        </span>
+      </Button>
+      <div id={panelId} hidden={!open}>
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -127,14 +213,23 @@ export function FormGrid({ children }: { children: ReactNode }) {
   return <div className="grid gap-4 sm:grid-cols-2">{children}</div>;
 }
 
-export function SubmitButton({ children }: { children: ReactNode }) {
+/** A submit button that is disabled and says so while its request runs. */
+export function SubmitButton({
+  children,
+  pending = false,
+  pendingLabel,
+  buttonRef,
+}: {
+  children: ReactNode;
+  pending?: boolean;
+  /** Shown while pending, e.g. "Creating…". */
+  pendingLabel?: string;
+  buttonRef?: Ref<HTMLButtonElement>;
+}) {
   return (
-    <button
-      type="submit"
-      className="border border-rule px-3 py-2 font-mono text-label uppercase tracking-[0.14em] text-signal transition-colors duration-150 hover:bg-panel hover:text-ink"
-    >
-      {children}
-    </button>
+    <Button ref={buttonRef} type="submit" disabled={pending}>
+      {pending && pendingLabel ? pendingLabel : children}
+    </Button>
   );
 }
 

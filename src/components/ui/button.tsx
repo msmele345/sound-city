@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ComponentProps } from "react";
 
 // Unlayered `font: inherit` on button beats layered utilities, so size and
 // family are marked important to keep the 12px mono label.
@@ -20,7 +20,7 @@ export function Button({
   type = "button",
   confirming = false,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
+}: ComponentProps<"button"> & {
   variant?: keyof typeof variantClass;
   confirming?: boolean;
 }) {

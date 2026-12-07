@@ -24,7 +24,10 @@ export function ProvenanceFields({
   provenance?: ProvenanceRecord;
 }) {
   return (
-    <>
+    <fieldset className="grid min-w-0 gap-4 border-t border-rule pt-4 sm:col-span-2 sm:grid-cols-2">
+      <legend className="float-left mb-1 w-full font-mono text-label uppercase tracking-[0.16em] text-ink-dim">
+        Provenance
+      </legend>
       <Field
         label="Source title"
         name="sourceTitle"
@@ -41,6 +44,6 @@ export function ProvenanceFields({
         defaultValue={provenance?.lastVerifiedAt}
         type="date"
       />
-    </>
+    </fieldset>
   );
 }

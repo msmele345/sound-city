@@ -112,10 +112,10 @@ describe("AdminCatalog browsing", () => {
     const venuesHeading = await screen.findByRole("heading", {
       name: /^venues$/i,
     });
-    const createVenue = screen.getByRole("form", { name: /^create venue$/i });
+    const newVenue = screen.getByRole("button", { name: "New venue" });
 
     expect(
-      venuesHeading.compareDocumentPosition(createVenue) &
+      venuesHeading.compareDocumentPosition(newVenue) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });

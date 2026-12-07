@@ -108,7 +108,8 @@ describe("AdminCatalog event start times", () => {
     serveCatalog("2026-05-22T02:00:00.000Z");
     renderCatalog();
 
-    const createForm = await screen.findByRole("form", { name: /^create event$/i });
+    await user.click(await screen.findByRole("button", { name: "New event" }));
+    const createForm = screen.getByRole("form", { name: /^create event$/i });
     await fillCreateEvent(user, createForm, "2026-05-21T21:00");
     await user.click(within(createForm).getByRole("button", { name: /create/i }));
 
@@ -160,7 +161,8 @@ describe("AdminCatalog event start times", () => {
     serveCatalog("2026-05-22T02:00:00.000Z");
     renderCatalog();
 
-    const createForm = await screen.findByRole("form", { name: /^create event$/i });
+    await user.click(await screen.findByRole("button", { name: "New event" }));
+    const createForm = screen.getByRole("form", { name: /^create event$/i });
     await fillCreateEvent(user, createForm, "2026-03-08T02:30");
     await user.click(within(createForm).getByRole("button", { name: /create/i }));
 
