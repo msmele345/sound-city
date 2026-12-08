@@ -91,7 +91,6 @@ function reply(body: unknown, ok = true) {
   return Promise.resolve({ ok, json: async () => body });
 }
 
-/** Serves `catalog` (read live, so tests can change it) and answers writes. */
 function serve(catalog: Catalog, write: () => Promise<unknown> = () => reply({ ok: true })) {
   fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
     init?.method

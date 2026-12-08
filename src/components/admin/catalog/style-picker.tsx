@@ -9,13 +9,12 @@ import { chicagoStyleOptions } from "@/lib/chicago-styles";
 import { Field, formValue } from "../form-primitives";
 
 const stylesField = "styles";
-const customStyleField = "customStyle";
+const draftStyleField = "draftStyle";
 
 function styleKey(style: string) {
   return style.trim().toLowerCase();
 }
 
-/** The styles without blanks or repeats, each kept as first spelled. */
 function uniqueStyles(styles: readonly string[]) {
   const seen = new Set<string>();
   return styles.map((style) => style.trim()).filter((style) => {
@@ -28,11 +27,6 @@ function uniqueStyles(styles: readonly string[]) {
 
 const knownKeys = new Set(chicagoStyleOptions.map(styleKey));
 
-/**
- * The Chicago styles as chips, plus any custom styles the maintainer adds.
- * Each chosen style travels in its own hidden `styles` field, in the order it
- * was chosen. A custom style stays on screen when unchecked so it can come back.
- */
 export function StylePicker({
   defaultStyles = [],
 }: {
@@ -96,7 +90,7 @@ export function StylePicker({
         <div className="min-w-48 flex-1">
           <Field
             label="Custom style"
-            name={customStyleField}
+            name={draftStyleField}
             required={false}
             inputRef={draftRef}
             onKeyDown={(event) => {
@@ -112,13 +106,9 @@ export function StylePicker({
   );
 }
 
-/**
- * The styles to send: the chosen chips, then any custom text typed but not
- * yet added, without repeats.
- */
 export function stylesFromForm(form: FormData) {
   return uniqueStyles([
     ...form.getAll(stylesField).map(String),
-    formValue(form, customStyleField),
+    formValue(form, draftStyleField),
   ]);
 }
