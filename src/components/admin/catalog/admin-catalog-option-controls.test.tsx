@@ -172,6 +172,7 @@ describe("catalog segmented controls", () => {
 
     await user.click(screen.getByRole("button", { name: "New artist link" }));
     const again = within(screen.getByRole("form", { name: "Create artist link" }));
+    expect(again.getByRole("radio", { name: "Official" })).toBeChecked();
     await user.selectOptions(again.getByLabelText("Artist"), "Posthuman");
     await user.type(again.getByLabelText("Label"), "Bandcamp page");
     await user.type(again.getByLabelText("Link URL"), "https://example.com/bc");
