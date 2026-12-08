@@ -3,6 +3,8 @@
 import { useId, useState, type FormEvent, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 export function formValue(form: FormData, name: string) {
   return String(form.get(name) ?? "");
@@ -159,6 +161,55 @@ export function SelectField({
         </select>
       )}
     </FieldFrame>
+  );
+}
+
+/** A set of choices shown side by side. The chosen value is sent under `name`. */
+export function SegmentedField<Value extends string>({
+  label,
+  name,
+  options,
+  defaultValue,
+}: {
+  label: string;
+  name: string;
+  options: readonly { value: Value; label: string }[];
+  defaultValue: Value;
+}) {
+  const [value, setValue] = useState(defaultValue);
+  return (
+    <SegmentedControl<Value>
+      label={label}
+      name={name}
+      value={value}
+      options={options}
+      onChange={setValue}
+    />
+  );
+}
+
+/** A checkbox shown as a chip. Checked, it sends "on" under `name`. */
+export function ToggleChipField({
+  label,
+  name,
+  defaultChecked = false,
+}: {
+  label: string;
+  name: string;
+  defaultChecked?: boolean;
+}) {
+  const [checked, setChecked] = useState(defaultChecked);
+  return (
+    <div className="flex items-end">
+      <Chip
+        name={name}
+        pressed={checked}
+        checked={checked}
+        onChange={(event) => setChecked(event.target.checked)}
+      >
+        {label}
+      </Chip>
+    </div>
   );
 }
 

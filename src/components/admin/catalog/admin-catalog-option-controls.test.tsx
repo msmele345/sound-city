@@ -1,0 +1,265 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { AdminShell } from "../admin-shell";
+import { AdminCatalog } from "./admin-catalog";
+
+const fetchMock = vi.fn();
+
+type User = ReturnType<typeof userEvent.setup>;
+
+function provenance(id: string) {
+  return {
+    id,
+    title: `${id} page`,
+    url: `https://example.com/${id}`,
+    lastVerifiedAt: "2026-05-15",
+  };
+}
+
+function venue(name: string, slug: string, signals: unknown[] = []) {
+  return {
+    id: `venue_${slug}`,
+    citySlug: "chicago",
+    name,
+    slug,
+    neighborhood: "Wrigleyville",
+    address: "3730 N Clark St",
+    capacity: 400,
+    source: provenance(`source_${slug}`),
+    signals,
+  };
+}
+
+function artist(name: string, slug: string, links: unknown[] = []) {
+  return {
+    id: `artist_${slug}`,
+    citySlug: "chicago",
+    name,
+    slug,
+    bio: "Bio.",
+    styles: ["techno"],
+    showcase: false,
+    source: provenance(`source_${slug}`),
+    links,
+  };
+}
+
+const signal = {
+  id: "signal_smartbar_sound",
+  venueSlug: "smartbar",
+  category: "sound",
+  value: "Heavy system.",
+  source: provenance("source_signal"),
+};
+
+const link = {
+  id: "link_posthuman_ra",
+  artistSlug: "posthuman",
+  kind: "resident-advisor",
+  label: "RA profile",
+  url: "https://example.com/ra",
+  source: provenance("source_link"),
+};
+
+const storedEvent = {
+  id: "event_family_matters",
+  citySlug: "chicago",
+  title: "Family Matters",
+  slug: "family-matters",
+  startsAt: "2026-05-22T02:00:00.000Z",
+  venue: { name: "Podlasie Club", slug: "podlasie-club", neighborhood: "Avondale" },
+  artists: [
+    { name: "Ariel Zetina", slug: "ariel-zetina" },
+    { name: "Posthuman", slug: "posthuman" },
+  ],
+  styles: ["techno"],
+  source: provenance("source_event"),
+};
+
+type Catalog = { venues: unknown[]; artists: unknown[]; events: unknown[] };
+
+function fullCatalog(): Catalog {
+  return {
+    venues: [venue("smartbar", "smartbar", [signal]), venue("Podlasie Club", "podlasie-club")],
+    artists: [artist("Posthuman", "posthuman", [link]), artist("Ariel Zetina", "ariel-zetina")],
+    events: [storedEvent],
+  };
+}
+
+function reply(body: unknown, ok = true) {
+  return Promise.resolve({ ok, json: async () => body });
+}
+
+/** Serves `catalog` (read live, so tests can change it) and answers writes. */
+function serve(catalog: Catalog, write: () => Promise<unknown> = () => reply({ ok: true })) {
+  fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
+    init?.method
+      ? write()
+      : reply({
+          cities: [{ id: "city_chicago", name: "Chicago", slug: "chicago" }],
+          ...catalog,
+          sources: [],
+        }),
+  );
+}
+
+function sentBodies(method: string) {
+  return fetchMock.mock.calls
+    .filter(([, init]) => (init as RequestInit | undefined)?.method === method)
+    .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+}
+
+async function renderCatalog() {
+  render(
+    <AdminShell>
+      <AdminCatalog />
+    </AdminShell>,
+  );
+  await screen.findByRole("heading", { name: /^venues$/i });
+}
+
+async function openCreate(user: User, button: string, form: string) {
+  await user.click(screen.getByRole("button", { name: button }));
+  return within(screen.getByRole("form", { name: form }));
+}
+
+async function fillProvenance(user: User, form: ReturnType<typeof within>) {
+  await user.type(form.getByLabelText(/source title/i), "Listing");
+  await user.type(form.getByLabelText(/source url/i), "https://example.com/listing");
+  await user.type(form.getByLabelText(/last verified/i), "2026-05-19");
+}
+
+async function openEdit(user: User, rowName: string, button: string) {
+  const record = screen.getByRole("listitem", { name: rowName });
+  await user.click(within(record).getByRole("button", { name: button }));
+  return within(within(record).getByRole("form", { name: button }));
+}
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  global.fetch = fetchMock;
+  window.sessionStorage.clear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const kinds = ["Official", "SoundCloud", "Bandcamp", "YouTube", "Resident Advisor"];
+const categories = ["Sound", "Crowd", "Room", "Door", "Layout"];
+
+function radioNames(group: HTMLElement) {
+  return within(group).getAllByRole("radio").map((radio) => (radio as HTMLInputElement).labels?.[0]?.textContent);
+}
+
+describe("catalog segmented controls", () => {
+  it("creates an artist link with the chosen kind, defaulting to official", async () => {
+    const user = userEvent.setup();
+    serve(fullCatalog());
+    await renderCatalog();
+
+    const form = await openCreate(user, "New artist link", "Create artist link");
+    expect(radioNames(form.getByRole("radiogroup", { name: "Kind" }))).toEqual(kinds);
+    expect(form.getByRole("radio", { name: "Official" })).toBeChecked();
+    await user.selectOptions(form.getByLabelText("Artist"), "Posthuman");
+    await user.type(form.getByLabelText("Label"), "Bandcamp page");
+    await user.type(form.getByLabelText("Link URL"), "https://example.com/bc");
+    await fillProvenance(user, form);
+    await user.click(form.getByRole("button", { name: "Create" }));
+    await vi.waitFor(() => expect(sentBodies("POST")).toHaveLength(1));
+    expect(sentBodies("POST")[0].input.kind).toBe("official");
+
+    await user.click(screen.getByRole("button", { name: "New artist link" }));
+    const again = within(screen.getByRole("form", { name: "Create artist link" }));
+    await user.selectOptions(again.getByLabelText("Artist"), "Posthuman");
+    await user.type(again.getByLabelText("Label"), "Bandcamp page");
+    await user.type(again.getByLabelText("Link URL"), "https://example.com/bc");
+    await fillProvenance(user, again);
+    await user.click(again.getByRole("radio", { name: "Bandcamp" }));
+    await user.click(again.getByRole("button", { name: "Create" }));
+    await vi.waitFor(() => expect(sentBodies("POST")).toHaveLength(2));
+    expect(sentBodies("POST")[1].input.kind).toBe("bandcamp");
+  });
+
+  it("starts the link editor on its kind and saves it unchanged", async () => {
+    const user = userEvent.setup();
+    serve(fullCatalog());
+    await renderCatalog();
+
+    const form = await openEdit(user, "RA profile artist link record", "Edit RA profile");
+    expect(form.getByRole("radio", { name: "Resident Advisor" })).toBeChecked();
+    await user.click(form.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(sentBodies("PATCH")).toHaveLength(1));
+    expect(sentBodies("PATCH")[0].input.kind).toBe("resident-advisor");
+  });
+
+  it("creates a venue signal with the chosen category, defaulting to sound", async () => {
+    const user = userEvent.setup();
+    serve(fullCatalog());
+    await renderCatalog();
+
+    const form = await openCreate(user, "New venue signal", "Create venue signal");
+    expect(radioNames(form.getByRole("radiogroup", { name: "Category" }))).toEqual(categories);
+    expect(form.getByRole("radio", { name: "Sound" })).toBeChecked();
+    await user.selectOptions(form.getByLabelText("Venue"), "smartbar");
+    await user.type(form.getByLabelText("Value"), "Tight queue.");
+    await fillProvenance(user, form);
+    await user.click(form.getByRole("radio", { name: "Door" }));
+    await user.click(form.getByRole("button", { name: "Create" }));
+    await vi.waitFor(() => expect(sentBodies("POST")).toHaveLength(1));
+    expect(sentBodies("POST")[0].input.category).toBe("door");
+  });
+
+  it("starts the signal editor on its category and saves it unchanged", async () => {
+    const user = userEvent.setup();
+    serve(fullCatalog());
+    await renderCatalog();
+
+    const form = await openEdit(user, "sound venue signal record", "Edit sound signal");
+    expect(form.getByRole("radio", { name: "Sound" })).toBeChecked();
+    await user.click(form.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(sentBodies("PATCH")).toHaveLength(1));
+    expect(sentBodies("PATCH")[0].input.category).toBe("sound");
+  });
+
+  it("keeps each open Kind group independent, with unique ids in the document", async () => {
+    const user = userEvent.setup();
+    const catalog = fullCatalog();
+    catalog.artists = [
+      artist("Posthuman", "posthuman", [link, { ...link, id: "link_two", label: "Other link", kind: "official" }]),
+    ];
+    serve(catalog);
+    await renderCatalog();
+
+    const first = await openEdit(user, "RA profile artist link record", "Edit RA profile");
+    const second = await openEdit(user, "Other link artist link record", "Edit Other link");
+    await user.click(screen.getByRole("button", { name: "New artist link" }));
+    const create = within(screen.getByRole("form", { name: "Create artist link" }));
+
+    await user.click(second.getByRole("radio", { name: "YouTube" }));
+    expect(second.getByRole("radio", { name: "YouTube" })).toBeChecked();
+    expect(first.getByRole("radio", { name: "Resident Advisor" })).toBeChecked();
+    expect(create.getByRole("radio", { name: "Official" })).toBeChecked();
+
+    const ids = [...document.querySelectorAll("[id]")].map((node) => node.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("keeps the chosen kind after a failed create", async () => {
+    const user = userEvent.setup();
+    serve(fullCatalog(), () => reply({ error: "Server refused it" }, false));
+    await renderCatalog();
+
+    const form = await openCreate(user, "New artist link", "Create artist link");
+    await user.selectOptions(form.getByLabelText("Artist"), "Posthuman");
+    await user.type(form.getByLabelText("Label"), "Page");
+    await user.type(form.getByLabelText("Link URL"), "https://example.com/bc");
+    await fillProvenance(user, form);
+    await user.click(form.getByRole("radio", { name: "YouTube" }));
+    await user.click(form.getByRole("button", { name: "Create" }));
+    await vi.waitFor(() => expect(sentBodies("POST")).toHaveLength(1));
+    await vi.waitFor(() => expect(form.getByRole("button", { name: "Create" })).toBeEnabled());
+    expect(form.getByRole("radio", { name: "YouTube" })).toBeChecked();
+  });
+});

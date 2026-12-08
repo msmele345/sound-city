@@ -226,20 +226,20 @@ describe("AdminCatalog edit forms", () => {
       editor: editors[3],
       ownSlug: "Artist slug",
       values: {
-        Kind: "resident-advisor",
         Label: "Resident Advisor profile",
         "Link URL": "https://example.com/posthuman-ra",
         "Source title": "Resident Advisor profile",
       },
+      checked: { "Resident Advisor": true },
     },
     {
       editor: editors[4],
       ownSlug: "Venue slug",
       values: {
-        Category: "sound",
         Value: "Basement room with a heavy system.",
         "Source title": "smartbar sound notes",
       },
+      checked: { Sound: true },
     },
   ])("prefills $editor.form with the record's current values and no $ownSlug field", async ({ editor, ownSlug, values, checked }) => {
     const user = userEvent.setup();

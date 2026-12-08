@@ -167,18 +167,24 @@ export type UpdateVenueSignalInput = {
   source: ProvenanceInput;
 };
 
-export const artistLinkKinds: ArtistLinkKind[] = [
-  "official",
-  "soundcloud",
-  "bandcamp",
-  "youtube",
-  "resident-advisor",
+export const artistLinkKindOptions: readonly {
+  value: ArtistLinkKind;
+  label: string;
+}[] = [
+  { value: "official", label: "Official" },
+  { value: "soundcloud", label: "SoundCloud" },
+  { value: "bandcamp", label: "Bandcamp" },
+  { value: "youtube", label: "YouTube" },
+  { value: "resident-advisor", label: "Resident Advisor" },
 ];
 
-export const venueSignalCategories: VenueSignalCategory[] = [
-  "sound",
-  "crowd",
-  "room",
-  "door",
-  "layout",
+export const venueSignalCategoryOptions: readonly {
+  value: VenueSignalCategory;
+  label: string;
+}[] = [
+  { value: "sound", label: "Sound" },
+  { value: "crowd", label: "Crowd" },
+  { value: "room", label: "Room" },
+  { value: "door", label: "Door" },
+  { value: "layout", label: "Layout" },
 ];

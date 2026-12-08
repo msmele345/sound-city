@@ -434,7 +434,7 @@ describe("AdminCatalog create forms", () => {
       fill: async (user: User, form: HTMLElement) => {
         const field = within(form);
         await user.selectOptions(field.getByLabelText("Artist"), "Posthuman");
-        await user.selectOptions(field.getByLabelText(/^kind$/i), "bandcamp");
+        await user.click(field.getByRole("radio", { name: "Bandcamp" }));
         await user.type(field.getByLabelText(/^label$/i), "Bandcamp");
         await user.type(field.getByLabelText(/^link url$/i), "https://example.com/bc");
       },
@@ -455,7 +455,7 @@ describe("AdminCatalog create forms", () => {
       fill: async (user: User, form: HTMLElement) => {
         const field = within(form);
         await user.selectOptions(field.getByLabelText("Venue"), "smartbar");
-        await user.selectOptions(field.getByLabelText(/^category$/i), "crowd");
+        await user.click(field.getByRole("radio", { name: "Crowd" }));
         await user.type(field.getByLabelText(/^value$/i), "Dancers up front.");
       },
       sent: {
