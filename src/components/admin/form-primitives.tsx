@@ -174,7 +174,6 @@ export function SelectField({
   );
 }
 
-/** A set of choices shown side by side. The chosen value is sent under `name`. */
 export function SegmentedField<Value extends string>({
   label,
   name,
@@ -188,13 +187,15 @@ export function SegmentedField<Value extends string>({
 }) {
   const [value, setValue] = useState(defaultValue);
   return (
-    <SegmentedControl<Value>
-      label={label}
-      name={name}
-      value={value}
-      options={options}
-      onChange={setValue}
-    />
+    <div className="sm:col-span-2">
+      <SegmentedControl<Value>
+        label={label}
+        name={name}
+        value={value}
+        options={options}
+        onChange={setValue}
+      />
+    </div>
   );
 }
 
