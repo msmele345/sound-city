@@ -126,7 +126,6 @@ beforeEach(() => {
 });
 
 beforeEach(() => {
-  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
 afterEach(() => {
@@ -952,7 +951,14 @@ describe("AdminShell", () => {
     const linkRow = screen.getByRole("listitem", {
       name: /resident advisor profile artist link record/i,
     });
-    await user.click(within(linkRow).getByRole("button", { name: /delete/i }));
+    await user.click(
+      within(linkRow).getByRole("button", { name: /^delete resident advisor/i }),
+    );
+    await user.click(
+      within(linkRow).getByRole("button", {
+        name: /^confirm delete resident advisor/i,
+      }),
+    );
 
     expect(
       await screen.findByRole("listitem", { name: "Catalog records: 2" }),
@@ -1122,7 +1128,14 @@ describe("AdminShell", () => {
       const linkRow = screen.getByRole("listitem", {
         name: /resident advisor profile artist link record/i,
       });
-      await user.click(within(linkRow).getByRole("button", { name: /delete/i }));
+      await user.click(
+        within(linkRow).getByRole("button", { name: /^delete resident advisor/i }),
+      );
+      await user.click(
+        within(linkRow).getByRole("button", {
+          name: /^confirm delete resident advisor/i,
+        }),
+      );
 
       await waitFor(() =>
         expect(statusRegion()).toHaveTextContent(/^artist link deleted$/i),

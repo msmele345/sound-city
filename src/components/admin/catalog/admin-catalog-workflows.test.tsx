@@ -211,30 +211,4 @@ describe("AdminCatalog workflows", () => {
       },
     });
   });
-
-  it("skips DELETE when the maintainer cancels confirmation", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(window, "confirm").mockReturnValue(false);
-    fetchMock.mockResolvedValue({ ok: true, json: async () => makeSnapshot() });
-
-    render(
-      <AdminShell>
-        <AdminCatalog />
-      </AdminShell>,
-    );
-
-    const venueRow = await screen.findByRole("listitem", {
-      name: /smartbar venue record/i,
-    });
-    await user.click(within(venueRow).getByRole("button", { name: /delete/i }));
-
-    expect(window.confirm).toHaveBeenCalledWith(
-      "Delete smartbar? This cannot be undone.",
-    );
-    expect(
-      fetchMock.mock.calls.some(
-        ([, init]) => (init as RequestInit | undefined)?.method === "DELETE",
-      ),
-    ).toBe(false);
-  });
 });

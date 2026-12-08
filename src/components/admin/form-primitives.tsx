@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  useEffect,
   useId,
+  useRef,
   useState,
   type FormEvent,
   type KeyboardEvent,
@@ -20,10 +22,6 @@ export function formValue(form: FormData, name: string) {
 export function formNumber(form: FormData, name: string) {
   const value = formValue(form, name);
   return value ? Number(value) : null;
-}
-
-export function confirmDelete(label: string) {
-  return window.confirm(`Delete ${label}? This cannot be undone.`);
 }
 
 export function handleFormSubmit(
@@ -342,8 +340,139 @@ export function RowButton({
   );
 }
 
-export function DeleteButton({ onClick }: { onClick(): void }) {
-  return <Button onClick={onClick}>Delete</Button>;
+/**
+ * After a delete, focus goes to the heading that names the nearest section
+ * still on the page: the record's list, or the one around it if the whole
+ * section went with the record. Headings take focus with tabIndex -1.
+ */
+function sectionHeadingAfter(from: HTMLElement) {
+  const headings: HTMLElement[] = [];
+  for (
+    let section = from.closest("section");
+    section;
+    section = section.parentElement?.closest("section") ?? null
+  ) {
+    const id = section.getAttribute("aria-labelledby");
+    const heading = id ? document.getElementById(id) : null;
+    if (heading) headings.push(heading);
+  }
+  // The reload that drops the record may not be on screen yet when the
+  // delete resolves, so the heading is chosen on the next frame.
+  return () =>
+    requestAnimationFrame(() =>
+      headings.find((heading) => heading.isConnected)?.focus(),
+    );
+}
+
+/**
+ * Delete in two steps, in place: Delete opens Confirm delete and Cancel,
+ * with focus on Cancel. Nothing is sent until Confirm delete is pressed.
+ */
+export function DeleteConfirm({
+  recordLabel,
+  onDelete,
+}: {
+  /** The record's name, e.g. "smartbar". Named in each button and the warning. */
+  recordLabel: string;
+  /** Sends the delete. Resolves true once the record is gone. */
+  onDelete(): Promise<boolean>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState(false);
+  // State lags a fast second press; the ref does not.
+  const pendingRef = useRef(false);
+  const warningId = useId();
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  // Focus moves only when the maintainer opened or closed the confirmation,
+  // never on first render.
+  const moveFocusRef = useRef(false);
+
+  useEffect(() => {
+    if (!moveFocusRef.current) return;
+    moveFocusRef.current = false;
+    (confirming ? cancelRef : deleteRef).current?.focus();
+  }, [confirming]);
+
+  function toggle(next: boolean) {
+    if (pendingRef.current) return;
+    moveFocusRef.current = true;
+    setConfirming(next);
+  }
+
+  async function confirm(button: HTMLElement) {
+    if (pendingRef.current) return;
+    // Found now: once the delete lands, this row is gone.
+    const focusAfterDelete = sectionHeadingAfter(button);
+    pendingRef.current = true;
+    setPending(true);
+    let deleted = false;
+    try {
+      deleted = await onDelete();
+    } finally {
+      pendingRef.current = false;
+      setPending(false);
+    }
+    if (deleted) {
+      focusAfterDelete();
+    } else if (!document.activeElement || document.activeElement === document.body) {
+      // Disabling the pressed button dropped focus to the page. Once it is
+      // enabled again, put focus back on it so the delete can be retried.
+      requestAnimationFrame(() => confirmRef.current?.focus());
+    }
+  }
+
+  if (!confirming) {
+    return (
+      <Button
+        ref={deleteRef}
+        aria-label={`Delete ${recordLabel}`}
+        onClick={() => toggle(true)}
+      >
+        Delete
+      </Button>
+    );
+  }
+
+  return (
+    <div
+      role="group"
+      aria-labelledby={warningId}
+      className="flex flex-wrap items-center gap-2"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          toggle(false);
+        }
+      }}
+    >
+      <p
+        id={warningId}
+        className="basis-full font-sans text-meta normal-case tracking-normal text-ink"
+      >
+        Delete {recordLabel}? This cannot be undone.
+      </p>
+      <Button
+        ref={confirmRef}
+        aria-label={`${pending ? "Deleting…" : "Confirm delete"} ${recordLabel}`}
+        aria-describedby={warningId}
+        disabled={pending}
+        onClick={(event) => void confirm(event.currentTarget)}
+      >
+        {pending ? "Deleting…" : "Confirm delete"}
+      </Button>
+      <Button
+        ref={cancelRef}
+        aria-label={`Cancel deleting ${recordLabel}`}
+        aria-describedby={warningId}
+        disabled={pending}
+        onClick={() => toggle(false)}
+      >
+        Cancel
+      </Button>
+    </div>
+  );
 }
 
 export function SectionHeading({
@@ -359,7 +488,8 @@ export function SectionHeading({
     <div className="flex items-end justify-between gap-4 border-b-2 border-rule-strong pb-2">
       <h2
         id={id}
-        className="font-display text-2xl uppercase leading-none text-ink sm:text-3xl"
+        tabIndex={-1}
+        className="scroll-mt-24 font-display text-2xl uppercase leading-none text-ink sm:text-3xl"
       >
         {title}
       </h2>

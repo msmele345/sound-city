@@ -1,13 +1,14 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+
 import {
-  confirmDelete,
+  DeleteConfirm,
   Field,
   FormGrid,
   formNumber,
   formValue,
   handleFormSubmit,
-  RowButton,
   SelectField,
   SubmitButton,
 } from "../form-primitives";
@@ -38,8 +39,8 @@ export function TargetsByOwner({
   parserStrategies: readonly ParserStrategy[];
   onToggleEnabled: (target: SourceTargetRecord) => void;
   onUpdateTarget: (id: string, input: UpdateSourceTargetInput) => void;
-  onDeleteOwner: (id: string) => void;
-  onDeleteTarget: (id: string) => void;
+  onDeleteOwner: (id: string) => Promise<boolean>;
+  onDeleteTarget: (id: string) => Promise<boolean>;
 }) {
   if (owners.length === 0) {
     return (
@@ -55,32 +56,33 @@ export function TargetsByOwner({
         const ownerTargets = targets.filter(
           (target) => target.ownerId === owner.id,
         );
+        const headingId = `source-owner-${owner.id}-heading`;
 
         return (
           <section
             key={owner.id}
-            aria-label={`${owner.name} source owner`}
+            aria-labelledby={headingId}
             className="border-b border-rule pb-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-display text-xl uppercase text-ink">
-                  {owner.name}
+                <h3
+                  id={headingId}
+                  tabIndex={-1}
+                  className="scroll-mt-24 font-display text-xl uppercase text-ink"
+                >
+                  {owner.name}{" "}
+                  <span className="sr-only">source owner</span>
                 </h3>
                 <p className="font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-faint">
                   {owner.kind} / {ownerTargets.length} target
                   {ownerTargets.length === 1 ? "" : "s"}
                 </p>
               </div>
-              <RowButton
-                onClick={() => {
-                  if (confirmDelete(owner.name)) {
-                    onDeleteOwner(owner.id);
-                  }
-                }}
-              >
-                Delete owner
-              </RowButton>
+              <DeleteConfirm
+                recordLabel={`${owner.name} source owner`}
+                onDelete={() => onDeleteOwner(owner.id)}
+              />
             </div>
 
             <ol className="mt-3">
@@ -115,19 +117,14 @@ export function TargetsByOwner({
                         </p>
                       ) : null}
                     </div>
-                    <div className="flex gap-2">
-                      <RowButton onClick={() => onToggleEnabled(target)}>
+                    <div className="flex flex-wrap items-start gap-2">
+                      <Button onClick={() => onToggleEnabled(target)}>
                         {target.enabled ? "Disable" : "Enable"}
-                      </RowButton>
-                      <RowButton
-                        onClick={() => {
-                          if (confirmDelete(target.url)) {
-                            onDeleteTarget(target.id);
-                          }
-                        }}
-                      >
-                        Delete
-                      </RowButton>
+                      </Button>
+                      <DeleteConfirm
+                        recordLabel={target.url}
+                        onDelete={() => onDeleteTarget(target.id)}
+                      />
                     </div>
                   </div>
                   <details className="mt-3">
