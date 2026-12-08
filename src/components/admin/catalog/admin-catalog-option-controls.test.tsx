@@ -488,6 +488,50 @@ describe("catalog style picker on edit", () => {
     expect(sentBodies("PATCH")[0].input.styles).toEqual(stored);
   });
 
+  describe("with stored styles that differ in case, spacing, or repeat", () => {
+    const messy = ["Techno", "ballroom ", "techno"];
+
+    async function openMessyEditor(user: User) {
+      const catalog = fullCatalog();
+      catalog.artists = [{ ...artist("Posthuman", "posthuman"), styles: messy }];
+      serve(catalog);
+      await renderCatalog();
+      return openEdit(user, "Posthuman artist record", "Edit Posthuman");
+    }
+
+    async function savedStyles(user: User, form: ReturnType<typeof within>) {
+      await user.click(form.getByRole("button", { name: "Save changes" }));
+      await vi.waitFor(() => expect(sentBodies("PATCH")).toHaveLength(1));
+      return sentBodies("PATCH")[0].input.styles;
+    }
+
+    it("sends them exactly as stored on an unchanged save", async () => {
+      const user = userEvent.setup();
+      const form = await openMessyEditor(user);
+
+      expect(styleGroup(form).getByRole("checkbox", { name: "techno" })).toBeChecked();
+      expect(styleGroup(form).getByRole("checkbox", { name: "ballroom" })).toBeChecked();
+      expect(await savedStyles(user, form)).toEqual(messy);
+    });
+
+    it("keeps them as stored when another style is chosen", async () => {
+      const user = userEvent.setup();
+      const form = await openMessyEditor(user);
+
+      await user.click(styleGroup(form).getByRole("checkbox", { name: "house" }));
+      expect(await savedStyles(user, form)).toEqual([...messy, "house"]);
+    });
+
+    it("does not send an added or typed style that is already stored", async () => {
+      const user = userEvent.setup();
+      const form = await openMessyEditor(user);
+
+      await addCustom(user, form, "TECHNO");
+      await user.type(form.getByLabelText("Custom style"), "Ballroom");
+      expect(await savedStyles(user, form)).toEqual(messy);
+    });
+  });
+
   it("drops a custom style the maintainer unchecks and lets them check it again", async () => {
     const user = userEvent.setup();
     const catalog = fullCatalog();

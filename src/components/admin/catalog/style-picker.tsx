@@ -15,14 +15,10 @@ function styleKey(style: string) {
   return style.trim().toLowerCase();
 }
 
-function uniqueStyles(styles: readonly string[]) {
-  const seen = new Set<string>();
-  return styles.map((style) => style.trim()).filter((style) => {
-    const key = styleKey(style);
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+function withStyle(styles: readonly string[], style: string) {
+  const key = styleKey(style);
+  if (!key || styles.some((item) => styleKey(item) === key)) return [...styles];
+  return [...styles, style.trim()];
 }
 
 const knownKeys = new Set(chicagoStyleOptions.map(styleKey));
@@ -33,9 +29,11 @@ export function StylePicker({
   defaultStyles?: readonly string[];
 }) {
   const draftRef = useRef<HTMLInputElement>(null);
-  const [chosen, setChosen] = useState(() => uniqueStyles(defaultStyles));
+  const [chosen, setChosen] = useState(() => [...defaultStyles]);
   const [custom, setCustom] = useState(() =>
-    chosen.filter((style) => !knownKeys.has(styleKey(style))),
+    defaultStyles
+      .filter((style) => !knownKeys.has(styleKey(style)))
+      .reduce<string[]>(withStyle, []),
   );
 
   const isChosen = (style: string) =>
@@ -44,7 +42,7 @@ export function StylePicker({
   function toggle(style: string, checked: boolean) {
     setChosen(
       checked
-        ? uniqueStyles([...chosen, style])
+        ? withStyle(chosen, style)
         : chosen.filter((item) => styleKey(item) !== styleKey(style)),
     );
   }
@@ -60,8 +58,8 @@ export function StylePicker({
     if (existing) {
       toggle(existing, true);
     } else {
-      setCustom([...custom, text]);
-      setChosen(uniqueStyles([...chosen, text]));
+      setCustom(withStyle(custom, text));
+      setChosen(withStyle(chosen, text));
     }
     draft.value = "";
   }
@@ -83,8 +81,8 @@ export function StylePicker({
           </Chip>
         ))}
       </div>
-      {chosen.map((style) => (
-        <input key={style} type="hidden" name={stylesField} value={style} />
+      {chosen.map((style, index) => (
+        <input key={index} type="hidden" name={stylesField} value={style} />
       ))}
       <div className="mt-4 flex flex-wrap items-end gap-2">
         <div className="min-w-48 flex-1">
@@ -107,8 +105,8 @@ export function StylePicker({
 }
 
 export function stylesFromForm(form: FormData) {
-  return uniqueStyles([
-    ...form.getAll(stylesField).map(String),
+  return withStyle(
+    form.getAll(stylesField).map(String),
     formValue(form, draftStyleField),
-  ]);
+  );
 }
