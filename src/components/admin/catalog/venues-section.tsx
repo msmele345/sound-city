@@ -4,8 +4,7 @@ import { SourceTrustLine } from "@/components/ui/source-trust-line";
 
 import { CreateRecordForm, EditRecordForm } from "../record-form";
 import {
-  confirmDelete,
-  DeleteButton,
+  DeleteConfirm,
   Field,
   FormGrid,
   formNumber,
@@ -62,7 +61,8 @@ export function VenuesList({
     <section aria-labelledby="venues-heading">
       <h2
         id="venues-heading"
-        className="font-display text-2xl uppercase leading-none text-ink"
+        tabIndex={-1}
+        className="scroll-mt-24 font-display text-2xl uppercase leading-none text-ink"
       >
         Venues
       </h2>
@@ -85,12 +85,9 @@ export function VenuesList({
                   {venue.neighborhood} / {venue.capacity ?? "unknown"} cap
                 </p>
               </div>
-              <DeleteButton
-                onClick={() => {
-                  if (confirmDelete(venue.name)) {
-                    void onDelete(venue.id);
-                  }
-                }}
+              <DeleteConfirm
+                recordLabel={venue.name}
+                onDelete={() => onDelete(venue.id)}
               />
             </div>
             <SourceTrustLine source={venue.source} />

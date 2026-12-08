@@ -104,7 +104,6 @@ const adminSnapshot = {
 beforeEach(() => {
   fetchMock.mockReset();
   global.fetch = fetchMock;
-  vi.spyOn(window, "confirm").mockReturnValue(true);
   window.sessionStorage.clear();
 });
 
@@ -297,11 +296,15 @@ describe("AdminCatalog", () => {
     const eventRow = screen.getByRole("listitem", {
       name: /family matters feat\. posthuman/i,
     });
-    await user.click(within(eventRow).getByRole("button", { name: /delete/i }));
-
-    expect(window.confirm).toHaveBeenCalledWith(
-      expect.stringMatching(/delete Family Matters/i),
+    await user.click(
+      within(eventRow).getByRole("button", { name: /^delete family matters/i }),
     );
+    await user.click(
+      within(eventRow).getByRole("button", {
+        name: /^confirm delete family matters/i,
+      }),
+    );
+
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/admin/catalog",
       expect.objectContaining({

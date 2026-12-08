@@ -5,8 +5,7 @@ import type { VenueSignalCategory } from "@/components/ui/types";
 
 import { CreateRecordForm, EditRecordForm } from "../record-form";
 import {
-  confirmDelete,
-  DeleteButton,
+  DeleteConfirm,
   FormGrid,
   formValue,
   ReadOnlyField,
@@ -90,7 +89,8 @@ export function VenueSignalsList({
     <section aria-labelledby="signals-heading">
       <h2
         id="signals-heading"
-        className="font-display text-2xl uppercase leading-none text-ink"
+        tabIndex={-1}
+        className="scroll-mt-24 font-display text-2xl uppercase leading-none text-ink"
       >
         Venue Signals
       </h2>
@@ -111,12 +111,9 @@ export function VenueSignalsList({
                 </h3>
                 <p className="text-sm text-ink-dim">{signal.value}</p>
               </div>
-              <DeleteButton
-                onClick={() => {
-                  if (confirmDelete(`${signal.category} signal`)) {
-                    void onDelete(signal.id);
-                  }
-                }}
+              <DeleteConfirm
+                recordLabel={`${signal.category} signal`}
+                onDelete={() => onDelete(signal.id)}
               />
             </div>
             <SourceTrustLine source={signal.source} />

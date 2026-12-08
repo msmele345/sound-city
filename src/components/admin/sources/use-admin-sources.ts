@@ -8,7 +8,11 @@ import {
   type AdminChangeAction,
 } from "@/components/ui/format";
 
-import { AdminRequestError, type AdminSession } from "../use-admin-session";
+import {
+  AdminRequestError,
+  isUnauthorizedAdminError,
+  type AdminSession,
+} from "../use-admin-session";
 import type {
   ApproveReviewItemOptions,
   RefreshRunLogRecord,
@@ -236,10 +240,27 @@ export function useAdminSources(session: AdminSession) {
       if (!response.ok) {
         throw new AdminRequestError(response.status, body.error ?? change.failed);
       }
-      await reload();
-      if (sessionKeyRef.current === key) announce(change.done);
+      // The change has landed. A failed reload must not read as a failed
+      // change, or the maintainer would send it again.
+      const reloadError = await reload().then(
+        () => null,
+        (error: unknown) => error,
+      );
+      if (sessionKeyRef.current !== key) return;
+      if (reloadError === null) {
+        announce(change.done);
+        return;
+      }
+      // Still locks on a refused reload, but says the change was saved.
+      const message = `${change.done}, but the list could not be reloaded. Reload the page to see the change.`;
+      reportActionFailure(
+        isUnauthorizedAdminError(reloadError)
+          ? new AdminRequestError(401, message)
+          : new Error(message),
+        message,
+      );
     },
-    [adminHeaders, announce, reload],
+    [adminHeaders, announce, reload, reportActionFailure],
   );
 
   const runMutation = useCallback(

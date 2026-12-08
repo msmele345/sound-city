@@ -4,13 +4,12 @@ import { useRef, useState } from "react";
 
 import { CreateRecordForm, EditRecordForm } from "../record-form";
 import {
-  confirmDelete,
+  DeleteConfirm,
   Field,
   FormGrid,
   formValue,
   SelectField,
 } from "../form-primitives";
-import { Button } from "@/components/ui/button";
 import { formatChicagoDateTime } from "@/components/ui/format";
 import { SourceTrustLine } from "@/components/ui/source-trust-line";
 import {
@@ -112,7 +111,8 @@ export function EventsList({
     <section aria-labelledby="events-heading">
       <h2
         id="events-heading"
-        className="font-display text-2xl uppercase leading-none text-ink"
+        tabIndex={-1}
+        className="scroll-mt-24 font-display text-2xl uppercase leading-none text-ink"
       >
         Events
       </h2>
@@ -176,15 +176,10 @@ function EventRecordRow({
             {event.artists.map((artist) => artist.name).join(", ")}
           </p>
         </div>
-        <Button
-          onClick={() => {
-            if (confirmDelete(event.title)) {
-              void onDelete(event.id);
-            }
-          }}
-        >
-          Delete
-        </Button>
+        <DeleteConfirm
+          recordLabel={event.title}
+          onDelete={() => onDelete(event.id)}
+        />
       </div>
       <SourceTrustLine source={event.source} />
       <EditRecordForm

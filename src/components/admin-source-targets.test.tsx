@@ -47,7 +47,6 @@ const refreshSnapshot = {
 beforeEach(() => {
   fetchMock.mockReset();
   global.fetch = fetchMock;
-  vi.spyOn(window, "confirm").mockReturnValue(true);
   window.sessionStorage.clear();
 });
 
