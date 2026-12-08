@@ -6,6 +6,8 @@ import {
   formatEventDate,
   formatEventTime,
   formatRefreshResult,
+  formatRefreshRunStatus,
+  formatRefreshRunTime,
   formatSignalCategory,
   formatSourceDisplayName,
   formatVerifiedDate,
@@ -159,5 +161,44 @@ describe("admin feedback copy", () => {
       message: "Refresh failed",
       failed: true,
     });
+  });
+
+  it("names each refresh run status in plain words", () => {
+    expect(formatRefreshRunStatus("pending")).toBe("Not started");
+    expect(formatRefreshRunStatus("running")).toBe("Running");
+    expect(formatRefreshRunStatus("succeeded")).toBe("Succeeded");
+    expect(formatRefreshRunStatus("partial")).toBe("Partly succeeded");
+    expect(formatRefreshRunStatus("failed")).toBe("Failed");
+    expect(formatRefreshRunStatus("skipped")).toBe("Skipped");
+  });
+
+  it("dates a finished refresh run by when it finished, in Chicago", () => {
+    expect(
+      formatRefreshRunTime({
+        startedAt: "2026-06-12T10:00:00.000Z",
+        finishedAt: "2026-06-12T10:00:01.000Z",
+      }),
+    ).toBe("Finished Fri, Jun 12, 2026 / 5:00 AM");
+    expect(
+      formatRefreshRunTime({
+        startedAt: "2026-01-15T04:59:00.000Z",
+        finishedAt: "2026-01-15T05:00:00.000Z",
+      }),
+    ).toBe("Finished Wed, Jan 14, 2026 / 11:00 PM");
+  });
+
+  it("says when a refresh run has not finished or not started", () => {
+    expect(
+      formatRefreshRunTime({
+        startedAt: "2026-06-12T10:00:00.000Z",
+        finishedAt: null,
+      }),
+    ).toBe("Started Fri, Jun 12, 2026 / 5:00 AM, not finished");
+    expect(formatRefreshRunTime({ startedAt: null, finishedAt: null })).toBe(
+      "Not started yet",
+    );
+    expect(formatRefreshRunTime({ startedAt: "not a time", finishedAt: null })).toBe(
+      "Not started yet",
+    );
   });
 });

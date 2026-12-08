@@ -1,3 +1,5 @@
+import { formatSourceDisplayName } from "@/components/ui/format";
+import { isHttpUrl } from "@/lib/http-url";
 import { isPastPublicStart, isUpcomingPublicStart } from "@/lib/public-events";
 
 import type { SourceTargetRecord } from "../sources/types";
@@ -117,14 +119,27 @@ export function sourceResultSummary(
   return `${succeeded} of ${outcomes.length} sources succeeded`;
 }
 
-export function sourceTargetLabel(
+/**
+ * How a run names a source target: its site name, with the full URL to link
+ * to when it is still configured, or its ID when it has been removed.
+ */
+export function sourceTargetName(
   sourceTargetId: string,
   targets: SourceTargetRecord[],
-) {
-  return (
-    targets.find((target) => target.id === sourceTargetId)?.url ??
-    sourceTargetId
-  );
+): { name: string; url: string | null; removed: boolean } {
+  const target = targets.find((candidate) => candidate.id === sourceTargetId);
+  if (!target) {
+    return {
+      name: `Removed source target ${sourceTargetId}`,
+      url: null,
+      removed: true,
+    };
+  }
+  return {
+    name: formatSourceDisplayName("", target.url) || target.url,
+    url: isHttpUrl(target.url) ? target.url : null,
+    removed: false,
+  };
 }
 
 export function healthMetrics(

@@ -39,6 +39,7 @@ export function AdminReviewQueue() {
 
           <RefreshControls
             lastRun={sources.refreshSnapshot.runs[0]}
+            refreshing={sources.isRefreshing}
             onRunRefresh={sources.runRefresh}
           />
 
