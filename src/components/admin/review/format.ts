@@ -119,27 +119,31 @@ export function sourceResultSummary(
   return `${succeeded} of ${outcomes.length} sources succeeded`;
 }
 
+export type FailedTargetName =
+  | { kind: "linked"; label: string; url: string }
+  | { kind: "unlinked"; label: string }
+  | { kind: "removed"; label: string; id: string };
+
 /**
- * How a run names a source target: its site name, with the full URL to link
- * to when it is still configured, or its ID when it has been removed.
+ * How a run names a source target: its site name, linked to the full URL when
+ * that is an http(s) URL, or its ID once the target has been removed.
  */
 export function sourceTargetName(
   sourceTargetId: string,
   targets: SourceTargetRecord[],
-): { name: string; url: string | null; removed: boolean } {
+): FailedTargetName {
   const target = targets.find((candidate) => candidate.id === sourceTargetId);
   if (!target) {
     return {
-      name: `Removed source target ${sourceTargetId}`,
-      url: null,
-      removed: true,
+      kind: "removed",
+      label: `Removed source target ${sourceTargetId}`,
+      id: sourceTargetId,
     };
   }
-  return {
-    name: formatSourceDisplayName("", target.url) || target.url,
-    url: isHttpUrl(target.url) ? target.url : null,
-    removed: false,
-  };
+  const label = formatSourceDisplayName("", target.url) || target.url;
+  return isHttpUrl(target.url)
+    ? { kind: "linked", label, url: target.url }
+    : { kind: "unlinked", label };
 }
 
 export function healthMetrics(

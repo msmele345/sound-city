@@ -343,7 +343,7 @@ export function useAdminSources(session: AdminSession) {
     refreshingRef.current = true;
     setIsRefreshing(true);
     const key = sessionKeyRef.current;
-    let run: RefreshRunRecord;
+    let completedRun: RefreshRunRecord;
     try {
       announce("Running refresh");
       const response = await fetch("/api/admin/refresh-runs?city=chicago", {
@@ -371,24 +371,24 @@ export function useAdminSources(session: AdminSession) {
         );
       }
 
-      const landed = body.run;
-      run = landed;
+      const run = body.run;
+      completedRun = run;
       setRefreshSnapshot((current) => ({
         runs: [
-          landed,
-          ...current.runs.filter((existing) => existing.id !== landed.id),
+          run,
+          ...current.runs.filter((existing) => existing.id !== run.id),
         ],
         logsByRun: {
           ...current.logsByRun,
-          [landed.id]: body.logs ?? [],
+          [run.id]: body.logs ?? [],
         },
         outcomesByRun: {
           ...current.outcomesByRun,
-          [landed.id]: body.outcomes ?? [],
+          [run.id]: body.outcomes ?? [],
         },
         reviewItems: [
           ...(body.reviewItems ?? []),
-          ...current.reviewItems.filter((item) => item.runId !== landed.id),
+          ...current.reviewItems.filter((item) => item.runId !== run.id),
         ],
       }));
     } catch (error) {
@@ -408,7 +408,7 @@ export function useAdminSources(session: AdminSession) {
       (error: unknown) => error,
     );
     if (sessionKeyRef.current !== key) return;
-    const result = formatRefreshResult(run.status);
+    const result = formatRefreshResult(completedRun.status);
     if (reloadError === null) {
       if (result.failed) {
         fail(result.message);

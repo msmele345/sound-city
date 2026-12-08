@@ -9,45 +9,48 @@ import {
 
 import { Disclosure } from "../form-primitives";
 import type { SourceTargetRecord } from "../sources/types";
-import { metricLine, sourceResultSummary, sourceTargetName } from "./format";
+import {
+  metricLine,
+  sourceResultSummary,
+  sourceTargetName,
+  type FailedTargetName,
+} from "./format";
 import type {
   RefreshRunLogRecord,
   RefreshRunRecord,
   RefreshTargetOutcomeRecord,
 } from "./types";
 
-function FailedTargetName({
-  sourceTargetId,
-  targets,
-}: {
-  sourceTargetId: string;
-  targets: SourceTargetRecord[];
-}) {
-  const { name, url, removed } = sourceTargetName(sourceTargetId, targets);
-  if (url) {
-    return (
-      <a
-        href={url}
-        title={url}
-        target="_blank"
-        rel="noreferrer"
-        className="inline-flex items-center break-all font-sans text-meta text-signal underline pointer-coarse:min-h-11 decoration-rule-strong underline-offset-4 transition-colors duration-150 hover:text-ink"
-      >
-        {name}
-      </a>
-    );
-  }
-  if (removed) {
-    return (
-      <span className="font-sans text-meta text-ink">
-        Removed source target{" "}
-        <span className="break-all font-mono text-label tracking-[0.08em]">
-          {sourceTargetId}
+function FailedTarget({ target }: { target: FailedTargetName }) {
+  switch (target.kind) {
+    case "linked":
+      return (
+        <a
+          href={target.url}
+          title={target.url}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center break-all font-sans text-meta text-signal underline pointer-coarse:min-h-11 decoration-rule-strong underline-offset-4 transition-colors duration-150 hover:text-ink"
+        >
+          {target.label}
+        </a>
+      );
+    case "removed":
+      return (
+        <span className="font-sans text-meta text-ink">
+          Removed source target{" "}
+          <span className="break-all font-mono text-label tracking-[0.08em]">
+            {target.id}
+          </span>
         </span>
-      </span>
-    );
+      );
+    case "unlinked":
+      return (
+        <span className="break-all font-sans text-meta text-ink">
+          {target.label}
+        </span>
+      );
   }
-  return <span className="break-all font-sans text-meta text-ink">{name}</span>;
 }
 
 function RefreshTargetOutcomeSummary({
@@ -69,23 +72,20 @@ function RefreshTargetOutcomeSummary({
       ) : null}
       {failures.length > 0 ? (
         <ol
-          aria-label={`Failed sources for run ${runId}`}
+          aria-label={`Failed source targets for run ${runId}`}
           className="mt-2 space-y-2 border-l-2 border-rule-strong pl-3"
         >
-          {failures.map((outcome) => (
-            <li
-              key={outcome.sourceTargetId}
-              aria-label={`${sourceTargetName(outcome.sourceTargetId, targets).name} failed`}
-            >
-              <FailedTargetName
-                sourceTargetId={outcome.sourceTargetId}
-                targets={targets}
-              />
-              <p className="text-meta text-ink-dim">
-                {outcome.errorDetails?.message ?? "Source refresh failed"}
-              </p>
-            </li>
-          ))}
+          {failures.map((outcome) => {
+            const target = sourceTargetName(outcome.sourceTargetId, targets);
+            return (
+              <li key={outcome.sourceTargetId} aria-label={`${target.label} failed`}>
+                <FailedTarget target={target} />
+                <p className="text-meta text-ink-dim">
+                  {outcome.errorDetails?.message ?? "Source target refresh failed"}
+                </p>
+              </li>
+            );
+          })}
         </ol>
       ) : null}
     </>
