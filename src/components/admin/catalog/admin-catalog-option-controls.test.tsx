@@ -263,3 +263,73 @@ describe("catalog segmented controls", () => {
     expect(form.getByRole("radio", { name: "YouTube" })).toBeChecked();
   });
 });
+
+describe("catalog showcase chip", () => {
+  async function fillArtist(user: User, form: ReturnType<typeof within>) {
+    await user.type(form.getByLabelText(/artist name/i), "Ariel Zetina");
+    await user.type(form.getByLabelText(/artist slug/i), "ariel-zetina");
+    await user.type(form.getByLabelText(/^styles$/i), "techno");
+    await user.type(form.getByLabelText(/^bio$/i), "Chicago DJ.");
+    await fillProvenance(user, form);
+  }
+
+  it("sends showcase false until the chip is checked, then true", async () => {
+    const user = userEvent.setup();
+    serve(fullCatalog());
+    await renderCatalog();
+
+    const form = await openCreate(user, "New artist", "Create artist");
+    expect(form.getByRole("checkbox", { name: "Showcase artist" })).not.toBeChecked();
+    await fillArtist(user, form);
+    await user.click(form.getByRole("button", { name: "Create" }));
+    await vi.waitFor(() => expect(sentBodies("POST")).toHaveLength(1));
+    expect(sentBodies("POST")[0].input.showcase).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "New artist" }));
+    const again = within(screen.getByRole("form", { name: "Create artist" }));
+    await fillArtist(user, again);
+    await user.click(again.getByRole("checkbox", { name: "Showcase artist" }));
+    await user.click(again.getByRole("button", { name: "Create" }));
+    await vi.waitFor(() => expect(sentBodies("POST")).toHaveLength(2));
+    expect(sentBodies("POST")[1].input.showcase).toBe(true);
+  });
+
+  it("starts the editor on the record's showcase and sends it unchanged", async () => {
+    const user = userEvent.setup();
+    const catalog = fullCatalog();
+    catalog.artists = [{ ...artist("Posthuman", "posthuman"), showcase: true }];
+    serve(catalog);
+    await renderCatalog();
+
+    const form = await openEdit(user, "Posthuman artist record", "Edit Posthuman");
+    expect(form.getByRole("checkbox", { name: "Showcase artist" })).toBeChecked();
+    await user.click(form.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(sentBodies("PATCH")).toHaveLength(1));
+    expect(sentBodies("PATCH")[0].input.showcase).toBe(true);
+  });
+
+  it("resets to unchecked after a create and keeps the choice after a failed one", async () => {
+    const user = userEvent.setup();
+    let ok = false;
+    serve(fullCatalog(), () => reply(ok ? { ok: true } : { error: "No" }, ok));
+    await renderCatalog();
+
+    const form = await openCreate(user, "New artist", "Create artist");
+    await fillArtist(user, form);
+    await user.click(form.getByRole("checkbox", { name: "Showcase artist" }));
+    await user.click(form.getByRole("button", { name: "Create" }));
+    await vi.waitFor(() => expect(sentBodies("POST")).toHaveLength(1));
+    await vi.waitFor(() => expect(form.getByRole("button", { name: "Create" })).toBeEnabled());
+    expect(form.getByRole("checkbox", { name: "Showcase artist" })).toBeChecked();
+
+    ok = true;
+    await user.click(form.getByRole("button", { name: "Create" }));
+    await vi.waitFor(() => expect(sentBodies("POST")).toHaveLength(2));
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("form", { name: "Create artist" })).not.toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole("button", { name: "New artist" }));
+    const reopened = within(screen.getByRole("form", { name: "Create artist" }));
+    expect(reopened.getByRole("checkbox", { name: "Showcase artist" })).not.toBeChecked();
+  });
+});

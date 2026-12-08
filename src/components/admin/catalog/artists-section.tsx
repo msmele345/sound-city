@@ -10,6 +10,7 @@ import {
   FormGrid,
   formValue,
   TextAreaField,
+  ToggleChipField,
 } from "../form-primitives";
 import { csv, ProvenanceFields, provenanceFromForm } from "./form-primitives";
 import type {
@@ -44,10 +45,7 @@ export function CreateArtistForm({
         <Field label="Artist slug" name="slug" />
         <Field label="Styles" name="styles" />
         <TextAreaField label="Bio" name="bio" />
-        <label className="flex items-center gap-2 font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
-          <input name="showcase" type="checkbox" className="accent-signal" />
-          Showcase artist
-        </label>
+        <ToggleChipField label="Showcase artist" name="showcase" />
         <ProvenanceFields />
       </FormGrid>
     </CreateRecordForm>
@@ -122,15 +120,11 @@ export function ArtistsList({
                   defaultValue={artist.styles.join(", ")}
                 />
                 <TextAreaField label="Bio" name="bio" defaultValue={artist.bio} />
-                <label className="flex items-center gap-2 font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
-                  <input
-                    name="showcase"
-                    type="checkbox"
-                    defaultChecked={artist.showcase}
-                    className="accent-signal"
-                  />
-                  Showcase artist
-                </label>
+                <ToggleChipField
+                  label="Showcase artist"
+                  name="showcase"
+                  defaultChecked={artist.showcase}
+                />
                 <ProvenanceFields provenance={artist.source} />
               </FormGrid>
             </EditRecordForm>
