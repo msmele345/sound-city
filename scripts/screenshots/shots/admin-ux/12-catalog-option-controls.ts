@@ -31,8 +31,6 @@ export const shots: readonly Shot[] = [
       await form.getByRole("checkbox", { name: "acid", exact: true }).check();
       await form.getByLabel("Custom style").fill("ballroom");
       await form.getByRole("button", { name: "Add style" }).click();
-      // The clicks scroll the page, which pins the sticky nav over the form.
-      await page.evaluate(() => window.scrollTo(0, 0));
       return form;
     },
   },
