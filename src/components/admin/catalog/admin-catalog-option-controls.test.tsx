@@ -268,7 +268,6 @@ describe("catalog showcase chip", () => {
   async function fillArtist(user: User, form: ReturnType<typeof within>) {
     await user.type(form.getByLabelText(/artist name/i), "Ariel Zetina");
     await user.type(form.getByLabelText(/artist slug/i), "ariel-zetina");
-    await user.type(form.getByLabelText(/^styles$/i), "techno");
     await user.type(form.getByLabelText(/^bio$/i), "Chicago DJ.");
     await fillProvenance(user, form);
   }
@@ -331,5 +330,190 @@ describe("catalog showcase chip", () => {
     await user.click(screen.getByRole("button", { name: "New artist" }));
     const reopened = within(screen.getByRole("form", { name: "Create artist" }));
     expect(reopened.getByRole("checkbox", { name: "Showcase artist" })).not.toBeChecked();
+  });
+});
+
+async function fillEvent(user: User, form: ReturnType<typeof within>) {
+  await user.type(form.getByLabelText(/event title/i), "Late Shift");
+  await user.type(form.getByLabelText(/event slug/i), "late-shift");
+  await user.type(form.getByLabelText(/starts at \(chicago time\)/i), "2026-05-21T21:00");
+  await user.selectOptions(form.getByLabelText("Venue"), "Podlasie Club");
+  await user.click(form.getByRole("checkbox", { name: "Posthuman" }));
+  await fillProvenance(user, form);
+}
+
+async function fillArtistBasics(user: User, form: ReturnType<typeof within>) {
+  await user.type(form.getByLabelText(/artist name/i), "Ariel Zetina");
+  await user.type(form.getByLabelText(/artist slug/i), "ariel-zetina");
+  await user.type(form.getByLabelText(/^bio$/i), "Chicago DJ.");
+  await fillProvenance(user, form);
+}
+
+function styleGroup(form: ReturnType<typeof within>) {
+  return within(form.getByRole("group", { name: "Styles" }));
+}
+
+async function addCustom(user: User, form: ReturnType<typeof within>, text: string) {
+  await user.type(form.getByLabelText("Custom style"), text);
+  await user.click(form.getByRole("button", { name: "Add style" }));
+}
+
+const createForms = [
+  {
+    entity: "artist",
+    open: "New artist",
+    form: "Create artist",
+    fill: fillArtistBasics,
+  },
+  { entity: "event", open: "New event", form: "Create event", fill: fillEvent },
+] as const;
+
+describe.each(createForms)("catalog style picker on $form", (kind) => {
+  it("sends chosen Chicago styles then a custom style in the order chosen", async () => {
+    const user = userEvent.setup();
+    serve(fullCatalog());
+    await renderCatalog();
+
+    const form = await openCreate(user, kind.open, kind.form);
+    await kind.fill(user, form);
+    const group = styleGroup(form);
+    expect(group.getByRole("checkbox", { name: "techno" })).not.toBeChecked();
+    expect(group.getByRole("checkbox", { name: "acid" })).not.toBeChecked();
+    await user.click(group.getByRole("checkbox", { name: "techno" }));
+    await user.click(group.getByRole("checkbox", { name: "acid" }));
+    await addCustom(user, form, "ballroom");
+    expect(group.getByRole("checkbox", { name: "ballroom" })).toBeChecked();
+    expect(form.getByLabelText("Custom style")).toHaveValue("");
+    await user.click(form.getByRole("button", { name: "Create" }));
+
+    await vi.waitFor(() => expect(sentBodies("POST")).toHaveLength(1));
+    expect(sentBodies("POST")[0].input.styles).toEqual(["techno", "acid", "ballroom"]);
+  });
+
+  it("does not send duplicates", async () => {
+    const user = userEvent.setup();
+    serve(fullCatalog());
+    await renderCatalog();
+
+    const form = await openCreate(user, kind.open, kind.form);
+    await kind.fill(user, form);
+    await user.click(styleGroup(form).getByRole("checkbox", { name: "techno" }));
+    await user.click(styleGroup(form).getByRole("checkbox", { name: "acid" }));
+    await addCustom(user, form, "Techno");
+    await addCustom(user, form, "ballroom");
+    await addCustom(user, form, "Ballroom ");
+    await user.type(form.getByLabelText("Custom style"), "acid");
+    expect(styleGroup(form).getAllByRole("checkbox", { name: /ballroom/i })).toHaveLength(1);
+    await user.click(form.getByRole("button", { name: "Create" }));
+
+    await vi.waitFor(() => expect(sentBodies("POST")).toHaveLength(1));
+    expect(sentBodies("POST")[0].input.styles).toEqual(["techno", "acid", "ballroom"]);
+  });
+
+  it("adds a custom style on Enter without sending the form", async () => {
+    const user = userEvent.setup();
+    serve(fullCatalog());
+    await renderCatalog();
+
+    const form = await openCreate(user, kind.open, kind.form);
+    await kind.fill(user, form);
+    await user.type(form.getByLabelText("Custom style"), "ballroom{Enter}");
+
+    expect(styleGroup(form).getByRole("checkbox", { name: "ballroom" })).toBeChecked();
+    expect(sentBodies("POST")).toHaveLength(0);
+  });
+
+  it("sends custom text that was typed but not added", async () => {
+    const user = userEvent.setup();
+    serve(fullCatalog());
+    await renderCatalog();
+
+    const form = await openCreate(user, kind.open, kind.form);
+    await kind.fill(user, form);
+    await user.click(styleGroup(form).getByRole("checkbox", { name: "house" }));
+    await user.type(form.getByLabelText("Custom style"), "ballroom");
+    await user.click(form.getByRole("button", { name: "Create" }));
+
+    await vi.waitFor(() => expect(sentBodies("POST")).toHaveLength(1));
+    expect(sentBodies("POST")[0].input.styles).toEqual(["house", "ballroom"]);
+  });
+
+  it("resets the chosen styles after a create and keeps them after a failed one", async () => {
+    const user = userEvent.setup();
+    let ok = false;
+    serve(fullCatalog(), () => reply(ok ? { ok: true } : { error: "No" }, ok));
+    await renderCatalog();
+
+    const form = await openCreate(user, kind.open, kind.form);
+    await kind.fill(user, form);
+    await user.click(styleGroup(form).getByRole("checkbox", { name: "techno" }));
+    await addCustom(user, form, "ballroom");
+    await user.click(form.getByRole("button", { name: "Create" }));
+    await vi.waitFor(() => expect(sentBodies("POST")).toHaveLength(1));
+    await vi.waitFor(() => expect(form.getByRole("button", { name: "Create" })).toBeEnabled());
+    expect(styleGroup(form).getByRole("checkbox", { name: "techno" })).toBeChecked();
+    expect(styleGroup(form).getByRole("checkbox", { name: "ballroom" })).toBeChecked();
+
+    ok = true;
+    await user.click(form.getByRole("button", { name: "Create" }));
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("form", { name: kind.form })).not.toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole("button", { name: kind.open }));
+    const reopened = within(screen.getByRole("form", { name: kind.form }));
+    expect(styleGroup(reopened).getByRole("checkbox", { name: "techno" })).not.toBeChecked();
+    expect(styleGroup(reopened).queryByRole("checkbox", { name: "ballroom" })).not.toBeInTheDocument();
+  });
+});
+
+describe("catalog style picker on edit", () => {
+  const stored = ["acid", "ballroom", "techno"];
+
+  it.each([
+    { row: "Posthuman artist record", button: "Edit Posthuman" },
+    { row: "Family Matters event record", button: "Edit Family Matters" },
+  ])("keeps stored styles and order on an unchanged save of $button", async ({ row, button }) => {
+    const user = userEvent.setup();
+    const catalog = fullCatalog();
+    catalog.artists = [{ ...artist("Posthuman", "posthuman"), styles: stored }];
+    catalog.events = [{ ...storedEvent, styles: stored }];
+    serve(catalog);
+    await renderCatalog();
+
+    const form = await openEdit(user, row, button);
+    expect(styleGroup(form).getByRole("checkbox", { name: "ballroom" })).toBeChecked();
+    expect(styleGroup(form).getByRole("checkbox", { name: "house" })).not.toBeChecked();
+    await user.click(form.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(sentBodies("PATCH")).toHaveLength(1));
+    expect(sentBodies("PATCH")[0].input.styles).toEqual(stored);
+  });
+
+  it("drops a custom style the maintainer unchecks and lets them check it again", async () => {
+    const user = userEvent.setup();
+    const catalog = fullCatalog();
+    catalog.artists = [{ ...artist("Posthuman", "posthuman"), styles: stored }];
+    serve(catalog);
+    await renderCatalog();
+
+    const form = await openEdit(user, "Posthuman artist record", "Edit Posthuman");
+    await user.click(styleGroup(form).getByRole("checkbox", { name: "ballroom" }));
+    expect(styleGroup(form).getByRole("checkbox", { name: "ballroom" })).not.toBeChecked();
+    await user.click(form.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(sentBodies("PATCH")).toHaveLength(1));
+    expect(sentBodies("PATCH")[0].input.styles).toEqual(["acid", "techno"]);
+  });
+
+  it("does not send a stored style twice when it is added again", async () => {
+    const user = userEvent.setup();
+    const catalog = fullCatalog();
+    catalog.artists = [{ ...artist("Posthuman", "posthuman"), styles: stored }];
+    serve(catalog);
+    await renderCatalog();
+
+    const form = await openEdit(user, "Posthuman artist record", "Edit Posthuman");
+    await addCustom(user, form, "BALLROOM");
+    await user.click(form.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(sentBodies("PATCH")).toHaveLength(1));
+    expect(sentBodies("PATCH")[0].input.styles).toEqual(stored);
   });
 });

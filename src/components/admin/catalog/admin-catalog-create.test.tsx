@@ -381,7 +381,10 @@ describe("AdminCatalog create forms", () => {
         const field = within(form);
         await user.type(field.getByLabelText(/artist name/i), "Ariel Zetina");
         await user.type(field.getByLabelText(/artist slug/i), "ariel-zetina");
-        await user.type(field.getByLabelText(/^styles$/i), "techno, ballroom");
+        const styles = within(field.getByRole("group", { name: "Styles" }));
+        await user.click(styles.getByRole("checkbox", { name: "techno" }));
+        await user.type(field.getByLabelText("Custom style"), "ballroom");
+        await user.click(field.getByRole("button", { name: "Add style" }));
         await user.type(field.getByLabelText(/^bio$/i), "Chicago DJ.");
         await user.click(field.getByLabelText(/showcase artist/i));
       },
@@ -412,7 +415,9 @@ describe("AdminCatalog create forms", () => {
         await user.selectOptions(field.getByLabelText("Venue"), "smartbar");
         await user.click(field.getByRole("checkbox", { name: "Posthuman" }));
         await user.click(field.getByRole("checkbox", { name: "Ariel Zetina" }));
-        await user.type(field.getByLabelText(/^styles$/i), "acid");
+        await user.click(
+          within(field.getByRole("group", { name: "Styles" })).getByRole("checkbox", { name: "acid" }),
+        );
       },
       sent: {
         entity: "event",

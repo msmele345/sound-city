@@ -1,6 +1,13 @@
 "use client";
 
-import { useId, useState, type FormEvent, type ReactNode, type Ref } from "react";
+import {
+  useId,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -86,6 +93,7 @@ export function Field({
   error,
   inputRef,
   onInput,
+  onKeyDown,
 }: {
   label: string;
   name: string;
@@ -95,6 +103,7 @@ export function Field({
   error?: string | null;
   inputRef?: Ref<HTMLInputElement>;
   onInput?(): void;
+  onKeyDown?(event: KeyboardEvent<HTMLInputElement>): void;
 }) {
   return (
     <FieldFrame label={label} error={error}>
@@ -107,6 +116,7 @@ export function Field({
           type={type}
           defaultValue={defaultValue}
           onInput={onInput}
+          onKeyDown={onKeyDown}
           className={controlClass}
         />
       )}

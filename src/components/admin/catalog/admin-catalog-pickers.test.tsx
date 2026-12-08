@@ -135,7 +135,7 @@ async function fillEventBasics(user: User, form: ReturnType<typeof within>) {
   await user.type(form.getByLabelText(/event title/i), "Late Shift");
   await user.type(form.getByLabelText(/event slug/i), "late-shift");
   await user.type(form.getByLabelText(/starts at \(chicago time\)/i), "2026-05-21T21:00");
-  await user.type(form.getByLabelText(/^styles$/i), "techno");
+  await user.click(within(form.getByRole("group", { name: "Styles" })).getByRole("checkbox", { name: "techno" }));
   await fillProvenance(user, form);
 }
 
