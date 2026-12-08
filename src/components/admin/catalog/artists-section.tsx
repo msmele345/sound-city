@@ -10,8 +10,10 @@ import {
   FormGrid,
   formValue,
   TextAreaField,
+  ToggleChipField,
 } from "../form-primitives";
-import { csv, ProvenanceFields, provenanceFromForm } from "./form-primitives";
+import { ProvenanceFields, provenanceFromForm } from "./form-primitives";
+import { StylePicker, stylesFromForm } from "./style-picker";
 import type {
   ArtistRecord,
   CreateArtistInput,
@@ -32,7 +34,7 @@ export function CreateArtistForm({
           citySlug: "chicago",
           name: formValue(form, "name"),
           slug: formValue(form, "slug"),
-          styles: csv(formValue(form, "styles")),
+          styles: stylesFromForm(form),
           bio: formValue(form, "bio"),
           showcase: form.get("showcase") === "on",
           source: provenanceFromForm(form),
@@ -42,12 +44,9 @@ export function CreateArtistForm({
       <FormGrid>
         <Field label="Artist name" name="name" />
         <Field label="Artist slug" name="slug" />
-        <Field label="Styles" name="styles" />
+        <StylePicker />
         <TextAreaField label="Bio" name="bio" />
-        <label className="flex items-center gap-2 font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
-          <input name="showcase" type="checkbox" className="accent-signal" />
-          Showcase artist
-        </label>
+        <ToggleChipField label="Showcase artist" name="showcase" />
         <ProvenanceFields />
       </FormGrid>
     </CreateRecordForm>
@@ -107,7 +106,7 @@ export function ArtistsList({
               onSubmit={(form) =>
                 onUpdate(artist.id, {
                   name: formValue(form, "name"),
-                  styles: csv(formValue(form, "styles")),
+                  styles: stylesFromForm(form),
                   bio: formValue(form, "bio"),
                   showcase: form.get("showcase") === "on",
                   source: provenanceFromForm(form),
@@ -116,21 +115,13 @@ export function ArtistsList({
             >
               <FormGrid>
                 <Field label="Artist name" name="name" defaultValue={artist.name} />
-                <Field
-                  label="Styles"
-                  name="styles"
-                  defaultValue={artist.styles.join(", ")}
-                />
+                <StylePicker defaultStyles={artist.styles} />
                 <TextAreaField label="Bio" name="bio" defaultValue={artist.bio} />
-                <label className="flex items-center gap-2 font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
-                  <input
-                    name="showcase"
-                    type="checkbox"
-                    defaultChecked={artist.showcase}
-                    className="accent-signal"
-                  />
-                  Showcase artist
-                </label>
+                <ToggleChipField
+                  label="Showcase artist"
+                  name="showcase"
+                  defaultChecked={artist.showcase}
+                />
                 <ProvenanceFields provenance={artist.source} />
               </FormGrid>
             </EditRecordForm>

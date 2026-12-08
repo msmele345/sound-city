@@ -205,11 +205,10 @@ describe("AdminCatalog edit forms", () => {
       ownSlug: "Artist slug",
       values: {
         "Artist name": "Posthuman",
-        Styles: "techno, acid",
         Bio: "Acid and techno artist.",
         "Source title": "Posthuman profile page",
       },
-      checked: { "Showcase artist": true },
+      checked: { "Showcase artist": true, techno: true, acid: true, house: false },
     },
     {
       editor: editors[2],
@@ -218,28 +217,28 @@ describe("AdminCatalog edit forms", () => {
         "Event title": "Family Matters",
         "Starts at (Chicago time)": "2026-05-21T21:00",
         Venue: "smartbar",
-        Styles: "techno, acid",
         "Source title": "Family Matters event page",
       },
+      checked: { techno: true, acid: true, house: false },
     },
     {
       editor: editors[3],
       ownSlug: "Artist slug",
       values: {
-        Kind: "resident-advisor",
         Label: "Resident Advisor profile",
         "Link URL": "https://example.com/posthuman-ra",
         "Source title": "Resident Advisor profile",
       },
+      checked: { "Resident Advisor": true },
     },
     {
       editor: editors[4],
       ownSlug: "Venue slug",
       values: {
-        Category: "sound",
         Value: "Basement room with a heavy system.",
         "Source title": "smartbar sound notes",
       },
+      checked: { Sound: true },
     },
   ])("prefills $editor.form with the record's current values and no $ownSlug field", async ({ editor, ownSlug, values, checked }) => {
     const user = userEvent.setup();

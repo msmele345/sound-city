@@ -125,19 +125,15 @@ async function touchTargets(page: Page, region: Locator | undefined) {
 }
 
 /**
- * Captures the region from a full-page render, so a sticky header stays at the
- * top of the page instead of covering the region it was scrolled over.
+ * Captures the region from a full-page render scrolled to the top, so a sticky
+ * header stays at the top of the page instead of covering the region.
  */
 async function screenshot(page: Page, region: Locator | undefined, path: string) {
   if (!region) return page.screenshot({ path });
+  await page.evaluate(() => window.scrollTo(0, 0));
   const box = await region.boundingBox();
   if (!box) throw new Error(`The region for ${path} is not visible.`);
-  const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
-  return page.screenshot({
-    path,
-    fullPage: true,
-    clip: { x: box.x + scroll.x, y: box.y + scroll.y, width: box.width, height: box.height },
-  });
+  return page.screenshot({ path, fullPage: true, clip: box });
 }
 
 async function captureSide(browser: Browser, side: Side, origin: string, shots: readonly Shot[], out: string) {

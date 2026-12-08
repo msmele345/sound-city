@@ -22,10 +22,10 @@ import {
 import { ArtistPicker, useArtistSlugs } from "./artist-picker";
 import {
   choiceOptions,
-  csv,
   ProvenanceFields,
   provenanceFromForm,
 } from "./form-primitives";
+import { StylePicker, stylesFromForm } from "./style-picker";
 import type {
   CatalogChoice,
   CreateEventInput,
@@ -70,7 +70,7 @@ export function CreateEventForm({
           startsAt,
           venueSlug: formValue(form, "venueSlug"),
           artistSlugs,
-          styles: csv(formValue(form, "styles")),
+          styles: stylesFromForm(form),
           source: provenanceFromForm(form),
         });
       }}
@@ -86,7 +86,7 @@ export function CreateEventForm({
           placeholder="Choose a venue"
         />
         <ArtistPicker artists={artists} {...artistField.pickerProps} />
-        <Field label="Styles" name="styles" />
+        <StylePicker />
         <ProvenanceFields />
       </FormGrid>
     </CreateRecordForm>
@@ -198,7 +198,7 @@ function EventRecordRow({
             startsAt,
             venueSlug: formValue(form, "venueSlug"),
             artistSlugs,
-            styles: csv(formValue(form, "styles")),
+            styles: stylesFromForm(form),
             source: provenanceFromForm(form),
           });
         }}
@@ -217,11 +217,7 @@ function EventRecordRow({
             defaultSlugs={event.artists.map((artist) => artist.slug)}
             {...artistField.pickerProps}
           />
-          <Field
-            label="Styles"
-            name="styles"
-            defaultValue={event.styles.join(", ")}
-          />
+          <StylePicker defaultStyles={event.styles} />
           <ProvenanceFields provenance={event.source} />
         </FormGrid>
       </EditRecordForm>

@@ -206,7 +206,7 @@ async function fillCreateEvent(
   await user.type(field.getByLabelText(/starts at \(chicago time\)/i), chicagoStart);
   await user.selectOptions(field.getByLabelText("Venue"), "smartbar");
   await user.click(field.getByRole("checkbox", { name: "Posthuman" }));
-  await user.type(field.getByLabelText(/styles/i), "techno");
+  await user.click(within(field.getByRole("group", { name: "Styles" })).getByRole("checkbox", { name: "techno" }));
   await user.type(field.getByLabelText(/source title/i), "Late Shift listing");
   await user.type(field.getByLabelText(/source url/i), "https://example.com/late");
   await user.type(field.getByLabelText(/last verified/i), "2026-05-19");

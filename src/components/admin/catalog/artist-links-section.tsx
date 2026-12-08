@@ -10,6 +10,7 @@ import {
   FormGrid,
   formValue,
   ReadOnlyField,
+  SegmentedField,
   SelectField,
 } from "../form-primitives";
 import {
@@ -19,7 +20,7 @@ import {
   provenanceFromForm,
 } from "./form-primitives";
 import {
-  artistLinkKinds,
+  artistLinkKindOptions,
   type ArtistLinkKind,
   type CatalogChoice,
   type ArtistLinkRecord,
@@ -60,7 +61,12 @@ export function CreateArtistLinkForm({
           options={choiceOptions(artists)}
           placeholder="Choose an artist"
         />
-        <SelectField label="Kind" name="kind" options={artistLinkKinds} />
+        <SegmentedField
+          label="Kind"
+          name="kind"
+          options={artistLinkKindOptions}
+          defaultValue={artistLinkKindOptions[0].value}
+        />
         <Field label="Label" name="label" />
         <Field label="Link URL" name="url" />
         <ProvenanceFields />
@@ -134,10 +140,10 @@ export function ArtistLinksList({
                   label="Artist"
                   value={choiceName(artists, link.artistSlug)}
                 />
-                <SelectField
+                <SegmentedField
                   label="Kind"
                   name="kind"
-                  options={artistLinkKinds}
+                  options={artistLinkKindOptions}
                   defaultValue={link.kind}
                 />
                 <Field label="Label" name="label" defaultValue={link.label} />

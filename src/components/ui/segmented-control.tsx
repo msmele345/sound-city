@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 export function SegmentedControl<Value extends string>({
   label,
   name,
@@ -11,7 +13,7 @@ export function SegmentedControl<Value extends string>({
   options: readonly { value: Value; label: string }[];
   onChange(value: Value): void;
 }) {
-  const labelId = `${name}-label`;
+  const labelId = useId();
 
   return (
     <div className="min-w-0">

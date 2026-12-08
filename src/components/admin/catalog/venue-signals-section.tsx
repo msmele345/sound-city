@@ -10,6 +10,7 @@ import {
   FormGrid,
   formValue,
   ReadOnlyField,
+  SegmentedField,
   SelectField,
   TextAreaField,
 } from "../form-primitives";
@@ -20,7 +21,7 @@ import {
   provenanceFromForm,
 } from "./form-primitives";
 import {
-  venueSignalCategories,
+  venueSignalCategoryOptions,
   type CreateVenueSignalInput,
   type UpdateVenueSignalInput,
   type CatalogChoice,
@@ -59,7 +60,12 @@ export function CreateVenueSignalForm({
           options={choiceOptions(venues)}
           placeholder="Choose a venue"
         />
-        <SelectField label="Category" name="category" options={venueSignalCategories} />
+        <SegmentedField
+          label="Category"
+          name="category"
+          options={venueSignalCategoryOptions}
+          defaultValue={venueSignalCategoryOptions[0].value}
+        />
         <TextAreaField label="Value" name="value" />
         <ProvenanceFields />
       </FormGrid>
@@ -129,10 +135,10 @@ export function VenueSignalsList({
                   label="Venue"
                   value={choiceName(venues, signal.venueSlug)}
                 />
-                <SelectField
+                <SegmentedField
                   label="Category"
                   name="category"
-                  options={venueSignalCategories}
+                  options={venueSignalCategoryOptions}
                   defaultValue={signal.category}
                 />
                 <TextAreaField label="Value" name="value" defaultValue={signal.value} />
