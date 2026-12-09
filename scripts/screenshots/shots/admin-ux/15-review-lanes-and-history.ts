@@ -4,6 +4,10 @@ import type { Shot } from "../../plan";
 
 type ReviewItem = { id: string; status: string; lane: string };
 
+async function compileReviewItemsRouteBeforeSeeding(page: Page, reviewApi: string) {
+  await page.request.post(reviewApi, { data: {} });
+}
+
 async function withReviewItems(page: Page) {
   const sourcesApi = new URL("/api/admin/source-targets", page.url()).toString();
   const runsApi = new URL("/api/admin/refresh-runs", page.url()).toString();
@@ -13,7 +17,7 @@ async function withReviewItems(page: Page) {
   ).json()) as { runs: unknown[] };
 
   if (existing.runs.length === 0) {
-    await page.request.post(reviewApi, { data: {} });
+    await compileReviewItemsRouteBeforeSeeding(page, reviewApi);
     const created = await page.request.post(sourcesApi, {
       data: {
         entity: "sourceOwner",
@@ -78,17 +82,23 @@ async function withReviewItems(page: Page) {
 const lanes = (page: Page) =>
   page.getByRole("region", { name: "Review lanes", exact: true });
 
-async function showStatus(page: Page, label: "All" | "Rejected") {
-  const radio = page.getByRole("radio", { name: label });
-  if (await radio.count()) {
-    await radio.click();
-    await page.getByRole("radio", { name: label, checked: true }).waitFor();
-    await page.waitForTimeout(200);
-  } else {
-    await lanes(page)
-      .getByRole("button", { name: label.toLowerCase(), exact: true })
-      .click();
-  }
+type StatusLabel = "All" | "Rejected";
+
+async function chooseStatusRadio(page: Page, label: StatusLabel) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("radio", { name: label }).click();
+  await page.getByRole("radio", { name: label, checked: true }).waitFor();
+}
+
+async function clickBaseStatusButton(page: Page, label: StatusLabel) {
+  await lanes(page)
+    .getByRole("button", { name: label.toLowerCase(), exact: true })
+    .click();
+}
+
+async function showStatusOnEitherSide(page: Page, label: StatusLabel) {
+  const hasRadios = (await page.getByRole("radio", { name: label }).count()) > 0;
+  await (hasRadios ? chooseStatusRadio : clickBaseStatusButton)(page, label);
 }
 
 async function openFirstItem(page: Page, lane: string) {
@@ -125,7 +135,7 @@ export const shots: readonly Shot[] = [
     capture: async (page) => {
       await withReviewItems(page);
       await lanes(page).getByRole("listitem").first().waitFor();
-      await showStatus(page, "All");
+      await showStatusOnEitherSide(page, "All");
       return lanes(page);
     },
   },
@@ -136,7 +146,7 @@ export const shots: readonly Shot[] = [
     capture: async (page) => {
       await withReviewItems(page);
       await lanes(page).getByRole("listitem").first().waitFor();
-      await showStatus(page, "Rejected");
+      await showStatusOnEitherSide(page, "Rejected");
       return openFirstItem(page, "Stale task");
     },
   },
