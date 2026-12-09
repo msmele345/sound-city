@@ -41,13 +41,14 @@ export function AdminSourceTargets({
             index="Sources / 01"
           />
 
-          <CreateSourceOwnerForm onCreate={sources.createSourceOwner} />
-
-          <CreateSourceTargetForm
-            owners={sources.snapshot.owners}
-            allowDevParser={allowDevParser}
-            onCreate={sources.createSourceTarget}
-          />
+          <div>
+            <CreateSourceOwnerForm onCreate={sources.createSourceOwner} />
+            <CreateSourceTargetForm
+              owners={sources.snapshot.owners}
+              allowDevParser={allowDevParser}
+              onCreate={sources.createSourceTarget}
+            />
+          </div>
         </section>
 
         <section
