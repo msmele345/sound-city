@@ -1,22 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
+import { SegmentedControl } from "@/components/ui/segmented-control";
+
+import { useQueryChoice } from "../use-query-choice";
 import { isPastEventDraft, sortLaneReviewItems } from "./format";
 import { ReviewLanePanel } from "./review-lane-panel";
 import {
   reviewLanes,
   type ApproveReviewItemOptions,
+  reviewStatusFilters,
+  reviewStatusParam,
   type ReviewItemRecord,
-  type ReviewStatusFilter,
 } from "./types";
-
-const statusFilters: ReviewStatusFilter[] = [
-  "pending",
-  "approved",
-  "rejected",
-  "all",
-];
 
 export function ReviewLanes({
   reviewItems,
@@ -33,8 +30,14 @@ export function ReviewLanes({
   onReject(id: string, reason: string, notes?: string): void;
   onUpdateDraft(id: string, draft: Record<string, unknown>): void;
 }) {
-  const [reviewStatusFilter, setReviewStatusFilter] =
-    useState<ReviewStatusFilter>("pending");
+  const [reviewStatusFilter, setReviewStatusFilter] = useQueryChoice(
+    reviewStatusParam,
+    reviewStatusFilters,
+    "pending",
+  );
+  const emptyCopy = reviewStatusFilters.find(
+    ({ value }) => value === reviewStatusFilter,
+  )!.empty;
 
   const reviewNow = useMemo(
     () => new Date(),
@@ -53,25 +56,13 @@ export function ReviewLanes({
   return (
     <section aria-label="Review lanes" className="border-b border-rule pb-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-faint">
-            Show:
-          </span>
-          {statusFilters.map((filter) => (
-            <button
-              key={filter}
-              type="button"
-              onClick={() => setReviewStatusFilter(filter)}
-              className={`border px-2 py-1 font-mono text-[0.68rem] uppercase tracking-[0.14em] transition-colors ${
-                reviewStatusFilter === filter
-                  ? "border-signal text-signal"
-                  : "border-rule text-ink-dim hover:text-signal"
-              }`}
-            >
-              {filter}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Show"
+          name="review-status"
+          value={reviewStatusFilter}
+          options={reviewStatusFilters}
+          onChange={setReviewStatusFilter}
+        />
         {expiredPendingCount > 0 ? (
           <button
             type="button"
@@ -104,6 +95,7 @@ export function ReviewLanes({
               lane={lane}
               items={items}
               pendingCount={pendingCount}
+              emptyCopy={emptyCopy}
               now={reviewNow}
               onApprove={onApprove}
               onReject={onReject}

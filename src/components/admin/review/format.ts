@@ -32,9 +32,19 @@ const reviewTimeFormatter = new Intl.DateTimeFormat("en-US", {
   timeZone: chicagoTimeZone,
 });
 
-export function labelFromKebab(value: string) {
-  return value.replaceAll("-", " ");
-}
+export const reviewLaneLabels: Record<ReviewLane, string> = {
+  "new-event": "New event",
+  "proposed-update": "Proposed update",
+  "possible-duplicate": "Possible duplicate",
+  "stale-task": "Stale task",
+  "source-health": "Source health",
+};
+
+export const reviewStatusLabels: Record<ReviewItemRecord["status"], string> = {
+  pending: "Pending",
+  approved: "Approved",
+  rejected: "Rejected",
+};
 
 export function draftTitle(item: ReviewItemRecord) {
   const title = item.normalizedDraft.title;

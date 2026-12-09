@@ -7,7 +7,7 @@ import {
   draftTitle,
   formatReviewEventStart,
   isPastEventDraft,
-  labelFromKebab,
+  reviewLaneLabels,
 } from "./format";
 import type {
   ApproveReviewItemOptions,
@@ -88,6 +88,7 @@ export function ReviewLanePanel({
   lane,
   items,
   pendingCount,
+  emptyCopy,
   now,
   onApprove,
   onReject,
@@ -96,6 +97,7 @@ export function ReviewLanePanel({
   lane: ReviewLane;
   items: ReviewItemRecord[];
   pendingCount: number;
+  emptyCopy: string;
   now: Date;
   onApprove(id: string, options?: ApproveReviewItemOptions): void;
   onReject(id: string, reason: string, notes?: string): void;
@@ -145,15 +147,15 @@ export function ReviewLanePanel({
   }
 
   return (
-    <section aria-label={`${labelFromKebab(lane)} lane`}>
+    <section aria-label={`${reviewLaneLabels[lane]} lane`}>
       <h3 className="font-display text-xl uppercase text-ink">
-        {labelFromKebab(lane)}
+        {reviewLaneLabels[lane]}
       </h3>
       <p className="font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-faint">
         {items.length} shown / {pendingCount} pending
       </p>
       {items.length === 0 ? (
-        <p className="mt-2 text-sm text-ink-dim">No items</p>
+        <p className="mt-2 text-sm text-ink-dim">{emptyCopy}</p>
       ) : (
         <ol className="mt-2">
           {items.map((item) => {
