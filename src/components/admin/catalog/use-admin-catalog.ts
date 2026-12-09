@@ -5,8 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatAdminChange } from "@/components/ui/format";
 
 import {
+  adminLoadErrorMessage,
   AdminRequestError,
   isUnauthorizedAdminError,
+  type AdminLoadState,
   type AdminSession,
 } from "../use-admin-session";
 import type {
@@ -55,10 +57,19 @@ export function useAdminCatalog(session: AdminSession) {
   } = session;
 
   const [snapshot, setSnapshot] = useState<AdminCatalogSnapshot>(emptySnapshot);
-  const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const [catalogState, setCatalogState] = useState<AdminLoadState>({
+    status: "loading",
+  });
+  const catalogLoaded = catalogState.status === "ready";
+  const catalogLoadedRef = useRef(catalogLoaded);
+  const retryingRef = useRef(false);
   const sessionKeyRef = useRef(sessionKey);
   useEffect(() => {
+    catalogLoadedRef.current = catalogLoaded;
+  }, [catalogLoaded]);
+  useEffect(() => {
     sessionKeyRef.current = sessionKey;
+    retryingRef.current = false;
   }, [sessionKey]);
 
   // Lock starts over: drop the old records and counts during render so they
@@ -67,7 +78,7 @@ export function useAdminCatalog(session: AdminSession) {
   if (loadedKey !== sessionKey) {
     setLoadedKey(sessionKey);
     setSnapshot(emptySnapshot);
-    setCatalogLoaded(false);
+    setCatalogState({ status: "loading" });
   }
 
   const artistLinks = useMemo(
@@ -81,16 +92,27 @@ export function useAdminCatalog(session: AdminSession) {
 
   const readCatalog = useCallback(
     async (secret?: string) => {
-      const response = await fetch("/api/admin/catalog?city=chicago", {
-        headers: adminHeaders(secret),
-      });
-      const body = (await response.json()) as Partial<AdminCatalogSnapshot> & {
-        error?: string;
-      };
+      let response: Response;
+      try {
+        response = await fetch("/api/admin/catalog?city=chicago", {
+          headers: adminHeaders(secret),
+        });
+      } catch {
+        throw new AdminRequestError(0, "Admin catalog unavailable");
+      }
+      let body: (Partial<AdminCatalogSnapshot> & { error?: string }) | null =
+        null;
+      try {
+        body = (await response.json()) as Partial<AdminCatalogSnapshot> & {
+          error?: string;
+        };
+      } catch {
+        body = null;
+      }
       if (!response.ok) {
         throw new AdminRequestError(
           response.status,
-          body.error ?? "Admin catalog unavailable",
+          body?.error ?? "Admin catalog unavailable",
         );
       }
       return normalizeSnapshot(body);
@@ -103,10 +125,25 @@ export function useAdminCatalog(session: AdminSession) {
   const loadCatalog = useCallback(
     async (secret?: string) => {
       const key = sessionKeyRef.current;
-      const body = await readCatalog(secret);
-      if (sessionKeyRef.current !== key) return;
-      setSnapshot(body);
-      setCatalogLoaded(true);
+      try {
+        const body = await readCatalog(secret);
+        if (sessionKeyRef.current !== key) return;
+        setSnapshot(body);
+        setCatalogState({ status: "ready" });
+      } catch (error: unknown) {
+        if (
+          sessionKeyRef.current === key &&
+          !catalogLoadedRef.current &&
+          !isUnauthorizedAdminError(error)
+        ) {
+          setCatalogState({
+            status: "error",
+            message: adminLoadErrorMessage(error, "Admin catalog unavailable"),
+            retrying: false,
+          });
+        }
+        throw error;
+      }
     },
     [readCatalog],
   );
@@ -121,16 +158,58 @@ export function useAdminCatalog(session: AdminSession) {
       .then((body) => {
         if (!active) return;
         setSnapshot(body);
-        setCatalogLoaded(true);
+        setCatalogState({ status: "ready" });
       })
       .catch((error: unknown) => {
-        if (active) reportLoadFailure(error, "Admin catalog unavailable");
+        if (!active) return;
+        if (isUnauthorizedAdminError(error)) {
+          reportLoadFailure(error);
+          return;
+        }
+        setCatalogState({
+          status: "error",
+          message: adminLoadErrorMessage(error, "Admin catalog unavailable"),
+          retrying: false,
+        });
       });
 
     return () => {
       active = false;
     };
   }, [readCatalog, ready, reportLoadFailure, sessionKey]);
+
+  const retryCatalog = useCallback(async (): Promise<boolean> => {
+    if (retryingRef.current) return false;
+    retryingRef.current = true;
+    const key = sessionKeyRef.current;
+    setCatalogState((current) =>
+      current.status === "error" ? { ...current, retrying: true } : current,
+    );
+    try {
+      const body = await readCatalog();
+      if (sessionKeyRef.current !== key) return false;
+      setSnapshot(body);
+      setCatalogState({ status: "ready" });
+      return true;
+    } catch (error: unknown) {
+      if (sessionKeyRef.current !== key) return false;
+      if (isUnauthorizedAdminError(error)) {
+        setCatalogState({ status: "loading" });
+        reportLoadFailure(error);
+        return false;
+      }
+      setCatalogState({
+        status: "error",
+        message: adminLoadErrorMessage(error, "Admin catalog unavailable"),
+        retrying: false,
+      });
+      return false;
+    } finally {
+      if (sessionKeyRef.current === key) {
+        retryingRef.current = false;
+      }
+    }
+  }, [readCatalog, reportLoadFailure]);
 
   const mutate = useCallback(
     async (
@@ -318,10 +397,12 @@ export function useAdminCatalog(session: AdminSession) {
 
   return {
     snapshot,
+    catalogState,
     catalogLoaded,
     artistLinks,
     venueSignals,
     loadCatalog,
+    retryCatalog,
     createVenue,
     updateVenue,
     deleteVenue,

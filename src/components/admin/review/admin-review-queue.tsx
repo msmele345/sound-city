@@ -1,5 +1,8 @@
 "use client";
 
+import { LoadError } from "@/components/ui/load-error";
+import { LoadingRows } from "@/components/ui/loading-rows";
+
 import { useAdminSourcesData } from "../admin-data";
 import { SectionHeading } from "../form-primitives";
 import { RefreshControls } from "./refresh-controls";
@@ -9,6 +12,21 @@ import { SourceHealth } from "./source-health";
 
 export function AdminReviewQueue() {
   const sources = useAdminSourcesData();
+  const { refreshState, sourcesState } = sources;
+
+  async function handleRetryRefresh() {
+    const recovered = await sources.retryRefresh();
+    if (recovered) {
+      document.getElementById("admin-review-refresh-heading")?.focus();
+    }
+  }
+
+  async function handleRetrySources() {
+    const recovered = await sources.retrySources();
+    if (recovered) {
+      document.getElementById("source-health-heading")?.focus();
+    }
+  }
 
   return (
     <>
@@ -43,18 +61,43 @@ export function AdminReviewQueue() {
             onRunRefresh={sources.runRefresh}
           />
 
-          <RefreshRunHistory
-            runs={sources.refreshSnapshot.runs}
-            logsByRun={sources.refreshSnapshot.logsByRun}
-            outcomesByRun={sources.refreshSnapshot.outcomesByRun}
-            targets={sources.snapshot.targets}
-          />
+          {refreshState.status === "loading" ? (
+            <>
+              <LoadingRows
+                label="Loading refresh runs"
+                variant="admin-run"
+                count={2}
+              />
+              <LoadingRows
+                label="Loading source health"
+                variant="admin-health"
+                count={1}
+              />
+            </>
+          ) : refreshState.status === "error" ? (
+            <LoadError
+              message={refreshState.message}
+              retrying={refreshState.retrying}
+              onRetry={handleRetryRefresh}
+            />
+          ) : (
+            <>
+              <RefreshRunHistory
+                runs={sources.refreshSnapshot.runs}
+                logsByRun={sources.refreshSnapshot.logsByRun}
+                outcomesByRun={sources.refreshSnapshot.outcomesByRun}
+                targets={sources.snapshot.targets}
+              />
 
-          <SourceHealth
-            runs={sources.refreshSnapshot.runs}
-            reviewItems={sources.refreshSnapshot.reviewItems}
-            targets={sources.snapshot.targets}
-          />
+              <SourceHealth
+                runs={sources.refreshSnapshot.runs}
+                reviewItems={sources.refreshSnapshot.reviewItems}
+                targets={sources.snapshot.targets}
+                sourcesState={sourcesState}
+                onRetrySources={handleRetrySources}
+              />
+            </>
+          )}
         </section>
 
         <section
@@ -67,13 +110,21 @@ export function AdminReviewQueue() {
             index="Review / 02"
           />
 
-          <ReviewLanes
-            reviewItems={sources.refreshSnapshot.reviewItems}
-            isRejectingExpired={sources.isRejectingExpired}
-            onRejectExpired={sources.rejectExpiredReviewItems}
-            itemActions={sources.reviewItemActions}
-            onAct={sources.actOnReviewItem}
-          />
+          {refreshState.status === "loading" ? (
+            <LoadingRows
+              label="Loading review lanes"
+              variant="admin-lane"
+              count={4}
+            />
+          ) : refreshState.status === "ready" ? (
+            <ReviewLanes
+              reviewItems={sources.refreshSnapshot.reviewItems}
+              isRejectingExpired={sources.isRejectingExpired}
+              onRejectExpired={sources.rejectExpiredReviewItems}
+              itemActions={sources.reviewItemActions}
+              onAct={sources.actOnReviewItem}
+            />
+          ) : null}
         </section>
       </div>
     </>

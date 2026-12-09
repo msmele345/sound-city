@@ -225,12 +225,14 @@ export function healthMetrics(
   runs: RefreshRunRecord[],
   items: ReviewItemRecord[],
   targets: SourceTargetRecord[],
+  targetsLoaded = true,
 ) {
   const enabledTargets = targets.filter((target) => target.enabled).length;
   const lastRun = runs[0];
-  const coverage = lastRun
-    ? `${lastRun.sourceTargetsChecked}/${enabledTargets}`
-    : "—";
+  const coverage =
+    targetsLoaded && lastRun
+      ? `${lastRun.sourceTargetsChecked}/${enabledTargets}`
+      : "—";
   const decided = items.filter(
     (item) => item.status === "approved" || item.status === "rejected",
   );

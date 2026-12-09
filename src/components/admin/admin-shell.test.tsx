@@ -627,14 +627,52 @@ describe("AdminShell", () => {
       </AdminShell>,
     );
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole("alert", { name: /admin error/i }),
-      ).toHaveTextContent(/refresh runs unavailable/i),
-    );
+    await screen.findByText("Enabled sources");
+    expect(
+      screen.getByRole("alert", { name: /admin error/i }),
+    ).toBeEmptyDOMElement();
     expect(
       screen.queryByRole("link", { name: /pending review/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it("loads refresh counts even when source targets fail to load", async () => {
+    fetchMock.mockImplementation(
+      adminApi({
+        overrides: {
+          "GET /api/admin/source-targets?city=chicago": () => ({
+            status: 500,
+            body: { error: "Source targets unavailable" },
+          }),
+          "GET /api/admin/refresh-runs?city=chicago": () => ({
+            body: {
+              runs: [],
+              logsByRun: {},
+              outcomesByRun: {},
+              reviewItems: [reviewItem("still-loads")],
+            },
+          }),
+        },
+      }),
+    );
+
+    render(
+      <AdminShell>
+        <p>View</p>
+      </AdminShell>,
+    );
+
+    expect(
+      await screen.findByRole("link", {
+        name: "Review Queue, 1 pending review",
+      }),
+    ).toBeInTheDocument();
+    expect(countItem("Pending reviews", 1)).toBeInTheDocument();
+    expect(countItem("Catalog records", 3)).toBeInTheDocument();
+    expect(screen.queryByText("Enabled sources")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("alert", { name: /admin error/i }),
+    ).toBeEmptyDOMElement();
   });
 
   it("shows live catalog records, enabled sources, and pending reviews in the masthead", async () => {
@@ -906,7 +944,7 @@ describe("AdminShell", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("alert", { name: /admin error/i }),
-    ).toHaveTextContent(/admin catalog unavailable/i);
+    ).toBeEmptyDOMElement();
     expect(screen.queryByRole("listitem", { name: /catalog records/i })).not.toBeInTheDocument();
   });
 
@@ -1279,7 +1317,7 @@ describe("AdminShell", () => {
       expect(window.sessionStorage.getItem(adminSecretStorageKey)).toBe("door-code");
       expect(
         screen.getByRole("alert", { name: /admin error/i }),
-      ).toHaveTextContent(/refresh runs unavailable/i);
+      ).toBeEmptyDOMElement();
     });
 
     it("does not submit a blank secret", async () => {
