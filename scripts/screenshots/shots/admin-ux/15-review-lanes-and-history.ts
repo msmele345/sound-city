@@ -4,16 +4,6 @@ import type { Shot } from "../../plan";
 
 type ReviewItem = { id: string; status: string; lane: string };
 
-/**
- * The screenshot fixture starts with no source targets or review items. Adds
- * one owner with a dev-static target, runs one refresh, then approves the
- * new-event item and rejects the stale task through the admin API so the
- * lanes have history. Once per server.
- *
- * The dev store lives in memory and is rebuilt when a route first compiles,
- * so the review-items route is compiled (with an empty request) before any
- * data is written.
- */
 async function withReviewItems(page: Page) {
   const sourcesApi = new URL("/api/admin/source-targets", page.url()).toString();
   const runsApi = new URL("/api/admin/refresh-runs", page.url()).toString();
@@ -88,14 +78,11 @@ async function withReviewItems(page: Page) {
 const lanes = (page: Page) =>
   page.getByRole("region", { name: "Review lanes", exact: true });
 
-/** Picks a status filter. The base has lowercase buttons, the change a radio group. */
 async function showStatus(page: Page, label: "All" | "Rejected") {
   const radio = page.getByRole("radio", { name: label });
   if (await radio.count()) {
-    // Checked follows the URL, which updates after the router applies the click.
     await radio.click();
     await page.getByRole("radio", { name: label, checked: true }).waitFor();
-    // Let the 150ms press color fade on the old option finish.
     await page.waitForTimeout(200);
   } else {
     await lanes(page)
@@ -104,7 +91,6 @@ async function showStatus(page: Page, label: "All" | "Rejected") {
   }
 }
 
-/** Opens the first item in a lane by clicking its title. */
 async function openFirstItem(page: Page, lane: string) {
   const region = page.getByRole("region", { name: `${lane} lane` });
   await region.getByRole("listitem").first().getByRole("button").first().click();

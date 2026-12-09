@@ -2,11 +2,6 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-/**
- * A fixed choice kept in one query parameter. A missing or unknown value reads
- * as the default, choosing the default removes the parameter, and other
- * parameters are kept.
- */
 export function useQueryChoice<Value extends string>(
   param: string,
   choices: readonly { value: Value }[],

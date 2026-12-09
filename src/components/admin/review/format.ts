@@ -61,7 +61,6 @@ const draftFieldLabels: Record<string, string> = {
   sourceUrl: "Page link",
 };
 
-/** A draft key in words: known keys by table, others from camelCase. */
 export function draftFieldLabel(key: string): string {
   const known = draftFieldLabels[key];
   if (known) return known;
@@ -72,7 +71,6 @@ export function draftFieldLabel(key: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** A draft value as text, or null when there is nothing to show. */
 function formatDraftValue(value: unknown): string | null {
   if (value === null || value === undefined || value === "") return null;
   if (typeof value === "string") return value;
@@ -90,7 +88,6 @@ function formatDraftValue(value: unknown): string | null {
 
 const chicagoTimeDraftKeys = new Set(["startsAt", "endsAt"]);
 
-/** A draft field's value as text: times in Chicago, others as formatDraftValue. */
 export function formatDraftField(key: string, value: unknown): string | null {
   if (chicagoTimeDraftKeys.has(key) && typeof value === "string") {
     return formatChicagoDateTime(value) ?? formatDraftValue(value);
@@ -102,7 +99,6 @@ export type EvidenceEntry =
   | { kind: "link"; label: string; url: string }
   | { kind: "text"; value: string };
 
-/** Every source URL an item cites: http(s) ones as links, anything else as text. */
 export function evidenceEntries(item: ReviewItemRecord): EvidenceEntry[] {
   return (item.evidence?.sourceUrls ?? []).map((url): EvidenceEntry =>
     isHttpUrl(url)
