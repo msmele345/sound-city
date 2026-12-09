@@ -1,4 +1,7 @@
-import { formatSourceDisplayName } from "@/components/ui/format";
+import {
+  formatChicagoDateTime,
+  formatSourceDisplayName,
+} from "@/components/ui/format";
 import { isHttpUrl } from "@/lib/http-url";
 import { isPastPublicStart, isUpcomingPublicStart } from "@/lib/public-events";
 
@@ -32,8 +35,76 @@ const reviewTimeFormatter = new Intl.DateTimeFormat("en-US", {
   timeZone: chicagoTimeZone,
 });
 
-export function labelFromKebab(value: string) {
-  return value.replaceAll("-", " ");
+export const reviewLaneLabels: Record<ReviewLane, string> = {
+  "new-event": "New event",
+  "proposed-update": "Proposed update",
+  "possible-duplicate": "Possible duplicate",
+  "stale-task": "Stale task",
+  "source-health": "Source health",
+};
+
+export const reviewStatusLabels: Record<ReviewItemRecord["status"], string> = {
+  pending: "Pending",
+  approved: "Approved",
+  rejected: "Rejected",
+};
+
+const draftFieldLabels: Record<string, string> = {
+  title: "Title",
+  venueSlug: "Venue",
+  venueName: "Venue",
+  artistSlugs: "Artists",
+  startsAt: "Starts at",
+  endsAt: "Ends at",
+  styles: "Styles",
+  ticketUrl: "Ticket link",
+  sourceUrl: "Page link",
+};
+
+export function draftFieldLabel(key: string): string {
+  const known = draftFieldLabels[key];
+  if (known) return known;
+  const words = key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[-_]+/g, " ")
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function formatDraftValue(value: unknown): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    const parts = value
+      .map((entry) => formatDraftValue(entry))
+      .filter((entry): entry is string => entry !== null);
+    return parts.length > 0 ? parts.join(", ") : null;
+  }
+  return JSON.stringify(value);
+}
+
+const chicagoTimeDraftKeys = new Set(["startsAt", "endsAt"]);
+
+export function formatDraftField(key: string, value: unknown): string | null {
+  if (chicagoTimeDraftKeys.has(key) && typeof value === "string") {
+    return formatChicagoDateTime(value) ?? formatDraftValue(value);
+  }
+  return formatDraftValue(value);
+}
+
+export type EvidenceEntry =
+  | { kind: "link"; label: string; url: string }
+  | { kind: "text"; value: string };
+
+export function evidenceEntries(item: ReviewItemRecord): EvidenceEntry[] {
+  return (item.evidence?.sourceUrls ?? []).map((url): EvidenceEntry =>
+    isHttpUrl(url)
+      ? { kind: "link", label: formatSourceDisplayName("", url) || url, url }
+      : { kind: "text", value: url },
+  );
 }
 
 export function draftTitle(item: ReviewItemRecord) {

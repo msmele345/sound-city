@@ -979,7 +979,7 @@ describe("AdminReviewQueue", () => {
     const editForm = screen.getByRole("form", {
       name: /edit original warehouse night/i,
     });
-    const titleInput = within(editForm).getByLabelText("title");
+    const titleInput = within(editForm).getByLabelText("Title");
     await user.clear(titleInput);
     await user.type(titleInput, "Revised Warehouse Night");
     await user.click(

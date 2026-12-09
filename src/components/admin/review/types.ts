@@ -58,7 +58,16 @@ export type RefreshRunSnapshot = {
   reviewItems: ReviewItemRecord[];
 };
 
-export type ReviewStatusFilter = "pending" | "approved" | "rejected" | "all";
+export const reviewStatusParam = "status";
+
+export const reviewStatusFilters = [
+  { value: "pending", label: "Pending", empty: "No pending items in this lane." },
+  { value: "approved", label: "Approved", empty: "No approved items in this lane." },
+  { value: "rejected", label: "Rejected", empty: "No rejected items in this lane." },
+  { value: "all", label: "All", empty: "No items in this lane yet." },
+] as const;
+
+export type ReviewStatusFilter = (typeof reviewStatusFilters)[number]["value"];
 
 export type ApproveReviewItemOptions = {
   acceptedFields?: string[];

@@ -6,16 +6,17 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 
 import { useAdminCatalogData } from "../admin-data";
 import { SectionHeading } from "../form-primitives";
+import { useQueryChoice } from "../use-query-choice";
 import { ArtistLinksList, CreateArtistLinkForm } from "./artist-links-section";
 import { ArtistsList, CreateArtistForm } from "./artists-section";
 import {
   catalogListSections,
+  catalogSectionParam,
   catalogSections,
   type CatalogListSection,
 } from "./catalog-sections";
 import { CreateEventForm, EventsList } from "./events-section";
 import { SourceProvenanceList } from "./provenance-section";
-import { useCatalogSection } from "./use-catalog-section";
 import {
   CreateVenueSignalForm,
   VenueSignalsList,
@@ -24,7 +25,11 @@ import { CreateVenueForm, VenuesList } from "./venues-section";
 
 export function AdminCatalog() {
   const catalog = useAdminCatalogData();
-  const { section, setSection } = useCatalogSection();
+  const [section, setSection] = useQueryChoice(
+    catalogSectionParam,
+    catalogSections,
+    "all",
+  );
   const loaded = catalog.catalogLoaded;
 
   const lists: Record<CatalogListSection, ReactNode> = {

@@ -17,7 +17,3 @@ export type CatalogListSection = Exclude<CatalogSection, "all">;
 export const catalogListSections = catalogSections
   .map(({ value }) => value)
   .filter((value): value is CatalogListSection => value !== "all");
-
-export function parseCatalogSection(raw: string | null): CatalogSection {
-  return catalogSections.find(({ value }) => value === raw)?.value ?? "all";
-}
