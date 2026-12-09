@@ -16,10 +16,12 @@ import {
 
 export function CreateSourceTargetForm({
   owners,
+  loaded = true,
   allowDevParser,
   onCreate,
 }: {
   owners: SourceOwnerRecord[];
+  loaded?: boolean;
   allowDevParser: boolean;
   onCreate: (input: CreateSourceTargetInput) => Promise<boolean>;
 }) {
@@ -28,9 +30,11 @@ export function CreateSourceTargetForm({
       openLabel="New source target"
       formLabel="Create source target"
       unavailable={
-        owners.length === 0
-          ? "Create a source owner first. Every target is grouped under an owner."
-          : undefined
+        !loaded
+          ? "Source owners are not loaded yet."
+          : owners.length === 0
+            ? "Create a source owner first. Every target is grouped under an owner."
+            : undefined
       }
       onSubmit={(form) =>
         onCreate({

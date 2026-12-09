@@ -9,8 +9,10 @@ import {
 } from "@/components/ui/format";
 
 import {
+  adminLoadErrorMessage,
   AdminRequestError,
   isUnauthorizedAdminError,
+  type AdminLoadState,
   type AdminSession,
 } from "../use-admin-session";
 import type {
@@ -131,8 +133,18 @@ export function useAdminSources(session: AdminSession) {
   const [snapshot, setSnapshot] = useState<SourceSnapshot>(emptySnapshot);
   const [refreshSnapshot, setRefreshSnapshot] =
     useState<RefreshRunSnapshot>(emptyRefreshSnapshot);
-  const [sourcesLoaded, setSourcesLoaded] = useState(false);
-  const [refreshLoaded, setRefreshLoaded] = useState(false);
+  const [sourcesState, setSourcesState] = useState<AdminLoadState>({
+    status: "loading",
+  });
+  const [refreshState, setRefreshState] = useState<AdminLoadState>({
+    status: "loading",
+  });
+  const sourcesLoaded = sourcesState.status === "ready";
+  const refreshLoaded = refreshState.status === "ready";
+  const sourcesLoadedRef = useRef(sourcesLoaded);
+  const refreshLoadedRef = useRef(refreshLoaded);
+  const retryingSourcesRef = useRef(false);
+  const retryingRefreshRef = useRef(false);
   const [isRejectingExpired, setIsRejectingExpired] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const refreshingRef = useRef(false);
@@ -142,8 +154,16 @@ export function useAdminSources(session: AdminSession) {
   >({});
   const sessionKeyRef = useRef(sessionKey);
   useEffect(() => {
+    sourcesLoadedRef.current = sourcesLoaded;
+  }, [sourcesLoaded]);
+  useEffect(() => {
+    refreshLoadedRef.current = refreshLoaded;
+  }, [refreshLoaded]);
+  useEffect(() => {
     sessionKeyRef.current = sessionKey;
     targetTogglesInFlight.current.clear();
+    retryingSourcesRef.current = false;
+    retryingRefreshRef.current = false;
   }, [sessionKey]);
 
   // Lock starts over: drop the old sources and review data during render so
@@ -153,23 +173,33 @@ export function useAdminSources(session: AdminSession) {
     setLoadedKey(sessionKey);
     setSnapshot(emptySnapshot);
     setRefreshSnapshot(emptyRefreshSnapshot);
-    setSourcesLoaded(false);
-    setRefreshLoaded(false);
+    setSourcesState({ status: "loading" });
+    setRefreshState({ status: "loading" });
     setTargetToggleActions({});
   }
 
   const readSources = useCallback(
     async (secret?: string) => {
-      const response = await fetch("/api/admin/source-targets?city=chicago", {
-        headers: adminHeaders(secret),
-      });
-      const body = (await response.json()) as Partial<SourceSnapshot> & {
-        error?: string;
-      };
+      let response: Response;
+      try {
+        response = await fetch("/api/admin/source-targets?city=chicago", {
+          headers: adminHeaders(secret),
+        });
+      } catch {
+        throw new AdminRequestError(0, "Source targets unavailable");
+      }
+      let body: (Partial<SourceSnapshot> & { error?: string }) | null = null;
+      try {
+        body = (await response.json()) as Partial<SourceSnapshot> & {
+          error?: string;
+        };
+      } catch {
+        body = null;
+      }
       if (!response.ok) {
         throw new AdminRequestError(
           response.status,
-          body.error ?? "Source targets unavailable",
+          body?.error ?? "Source targets unavailable",
         );
       }
       return normalizeSources(body);
@@ -179,23 +209,34 @@ export function useAdminSources(session: AdminSession) {
 
   const readRefreshRuns = useCallback(
     async (secret?: string) => {
-      const response = await fetch("/api/admin/refresh-runs?city=chicago", {
-        headers: adminHeaders(secret),
-      });
-      const body = (await response.json()) as Partial<RefreshRunSnapshot> & {
-        error?: string;
-      };
+      let response: Response;
+      try {
+        response = await fetch("/api/admin/refresh-runs?city=chicago", {
+          headers: adminHeaders(secret),
+        });
+      } catch {
+        throw new AdminRequestError(0, "Refresh runs unavailable");
+      }
+      let body: (Partial<RefreshRunSnapshot> & { error?: string }) | null =
+        null;
+      try {
+        body = (await response.json()) as Partial<RefreshRunSnapshot> & {
+          error?: string;
+        };
+      } catch {
+        body = null;
+      }
       if (!response.ok) {
         throw new AdminRequestError(
           response.status,
-          body.error ?? "Refresh runs unavailable",
+          body?.error ?? "Refresh runs unavailable",
         );
       }
       return {
-        runs: body.runs ?? [],
-        logsByRun: body.logsByRun ?? {},
-        outcomesByRun: body.outcomesByRun ?? {},
-        reviewItems: body.reviewItems ?? [],
+        runs: body?.runs ?? [],
+        logsByRun: body?.logsByRun ?? {},
+        outcomesByRun: body?.outcomesByRun ?? {},
+        reviewItems: body?.reviewItems ?? [],
       };
     },
     [adminHeaders],
@@ -203,21 +244,36 @@ export function useAdminSources(session: AdminSession) {
 
   const applySourcesSnapshot = useCallback((body: SourceSnapshot) => {
     setSnapshot(normalizeSources(body));
-    setSourcesLoaded(true);
+    setSourcesState({ status: "ready" });
   }, []);
 
   const applyRefreshSnapshot = useCallback((body: RefreshRunSnapshot) => {
     setRefreshSnapshot(body);
-    setRefreshLoaded(true);
+    setRefreshState({ status: "ready" });
   }, []);
 
   const loadSources = useCallback(
     async (secret?: string) => {
       const key = sessionKeyRef.current;
-      const body = await readSources(secret);
-      if (sessionKeyRef.current !== key) return body;
-      applySourcesSnapshot(body);
-      return body;
+      try {
+        const body = await readSources(secret);
+        if (sessionKeyRef.current !== key) return body;
+        applySourcesSnapshot(body);
+        return body;
+      } catch (error: unknown) {
+        if (
+          sessionKeyRef.current === key &&
+          !sourcesLoadedRef.current &&
+          !isUnauthorizedAdminError(error)
+        ) {
+          setSourcesState({
+            status: "error",
+            message: adminLoadErrorMessage(error, "Source targets unavailable"),
+            retrying: false,
+          });
+        }
+        throw error;
+      }
     },
     [applySourcesSnapshot, readSources],
   );
@@ -225,42 +281,105 @@ export function useAdminSources(session: AdminSession) {
   const loadRefreshRuns = useCallback(
     async (secret?: string) => {
       const key = sessionKeyRef.current;
-      const refreshes = await readRefreshRuns(secret);
-      if (sessionKeyRef.current !== key) return refreshes;
-      applyRefreshSnapshot(refreshes);
-      return refreshes;
+      try {
+        const refreshes = await readRefreshRuns(secret);
+        if (sessionKeyRef.current !== key) return refreshes;
+        applyRefreshSnapshot(refreshes);
+        return refreshes;
+      } catch (error: unknown) {
+        if (
+          sessionKeyRef.current === key &&
+          !refreshLoadedRef.current &&
+          !isUnauthorizedAdminError(error)
+        ) {
+          setRefreshState({
+            status: "error",
+            message: adminLoadErrorMessage(error, "Refresh runs unavailable"),
+            retrying: false,
+          });
+        }
+        throw error;
+      }
     },
     [applyRefreshSnapshot, readRefreshRuns],
   );
 
   const reload = useCallback(
     async (secret?: string) => {
-      const key = sessionKeyRef.current;
-      const [body, refreshes] = await Promise.all([
-        readSources(secret),
-        readRefreshRuns(secret),
+      const results = await Promise.allSettled([
+        loadSources(secret),
+        loadRefreshRuns(secret),
       ]);
-      if (sessionKeyRef.current !== key) return;
-      applySourcesSnapshot(body);
-      applyRefreshSnapshot(refreshes);
+      const rejected = results.find(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected",
+      );
+      if (rejected) throw rejected.reason;
     },
-    [applyRefreshSnapshot, applySourcesSnapshot, readRefreshRuns, readSources],
+    [loadRefreshRuns, loadSources],
   );
 
-  useEffect(() => registerLoader(reload), [registerLoader, reload]);
+  const loadSourcesForUnlock = useCallback(
+    async (secret: string) => {
+      await loadSources(secret);
+    },
+    [loadSources],
+  );
+
+  const loadRefreshForUnlock = useCallback(
+    async (secret: string) => {
+      await loadRefreshRuns(secret);
+    },
+    [loadRefreshRuns],
+  );
+
+  useEffect(
+    () => registerLoader(loadSourcesForUnlock),
+    [loadSourcesForUnlock, registerLoader],
+  );
+  useEffect(
+    () => registerLoader(loadRefreshForUnlock),
+    [loadRefreshForUnlock, registerLoader],
+  );
 
   useEffect(() => {
     if (!ready) return;
     let active = true;
 
-    void Promise.all([readSources(), readRefreshRuns()])
-      .then(([body, refreshes]) => {
+    void readSources()
+      .then((body) => {
         if (!active) return;
         applySourcesSnapshot(body);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        if (isUnauthorizedAdminError(error)) {
+          reportLoadFailure(error);
+          return;
+        }
+        setSourcesState({
+          status: "error",
+          message: adminLoadErrorMessage(error, "Source targets unavailable"),
+          retrying: false,
+        });
+      });
+
+    void readRefreshRuns()
+      .then((refreshes) => {
+        if (!active) return;
         applyRefreshSnapshot(refreshes);
       })
       .catch((error: unknown) => {
-        if (active) reportLoadFailure(error, "Source targets unavailable");
+        if (!active) return;
+        if (isUnauthorizedAdminError(error)) {
+          reportLoadFailure(error);
+          return;
+        }
+        setRefreshState({
+          status: "error",
+          message: adminLoadErrorMessage(error, "Refresh runs unavailable"),
+          retrying: false,
+        });
       });
 
     return () => {
@@ -276,9 +395,77 @@ export function useAdminSources(session: AdminSession) {
     sessionKey,
   ]);
 
+  const retrySources = useCallback(async (): Promise<boolean> => {
+    if (retryingSourcesRef.current) return false;
+    retryingSourcesRef.current = true;
+    const key = sessionKeyRef.current;
+    setSourcesState((current) =>
+      current.status === "error" ? { ...current, retrying: true } : current,
+    );
+    try {
+      const body = await readSources();
+      if (sessionKeyRef.current !== key) return false;
+      applySourcesSnapshot(body);
+      return true;
+    } catch (error: unknown) {
+      if (sessionKeyRef.current !== key) return false;
+      if (isUnauthorizedAdminError(error)) {
+        setSourcesState({ status: "loading" });
+        reportLoadFailure(error);
+        return false;
+      }
+      setSourcesState({
+        status: "error",
+        message: adminLoadErrorMessage(error, "Source targets unavailable"),
+        retrying: false,
+      });
+      return false;
+    } finally {
+      if (sessionKeyRef.current === key) {
+        retryingSourcesRef.current = false;
+      }
+    }
+  }, [applySourcesSnapshot, readSources, reportLoadFailure]);
+
+  const retryRefresh = useCallback(async (): Promise<boolean> => {
+    if (retryingRefreshRef.current) return false;
+    retryingRefreshRef.current = true;
+    const key = sessionKeyRef.current;
+    setRefreshState((current) =>
+      current.status === "error" ? { ...current, retrying: true } : current,
+    );
+    try {
+      const refreshes = await readRefreshRuns();
+      if (sessionKeyRef.current !== key) return false;
+      applyRefreshSnapshot(refreshes);
+      return true;
+    } catch (error: unknown) {
+      if (sessionKeyRef.current !== key) return false;
+      if (isUnauthorizedAdminError(error)) {
+        setRefreshState({ status: "loading" });
+        reportLoadFailure(error);
+        return false;
+      }
+      setRefreshState({
+        status: "error",
+        message: adminLoadErrorMessage(error, "Refresh runs unavailable"),
+        retrying: false,
+      });
+      return false;
+    } finally {
+      if (sessionKeyRef.current === key) {
+        retryingRefreshRef.current = false;
+      }
+    }
+  }, [applyRefreshSnapshot, readRefreshRuns, reportLoadFailure]);
+
   const reloadAfterChange = useCallback(
-    async (key: number, done: string) => {
-      const reloadError = await reload().then(
+    async (
+      key: number,
+      done: string,
+      refresh: () => Promise<unknown> = reload,
+    ) => {
+      const reloadError = await refresh().then(
         () => null,
         (error: unknown) => error,
       );
@@ -326,9 +513,9 @@ export function useAdminSources(session: AdminSession) {
         throw new AdminRequestError(response.status, body.error ?? change.failed);
       }
       if (sessionKeyRef.current === key) onWritten?.();
-      await reloadAfterChange(key, change.done);
+      await reloadAfterChange(key, change.done, loadSources);
     },
-    [adminHeaders, announce, reloadAfterChange],
+    [adminHeaders, announce, loadSources, reloadAfterChange],
   );
 
   const runMutation = useCallback(
@@ -574,7 +761,7 @@ export function useAdminSources(session: AdminSession) {
             ),
           }));
         }
-        await reloadAfterChange(key, copy.done);
+        await reloadAfterChange(key, copy.done, loadRefreshRuns);
         return true;
       } catch (error) {
         if (sessionKeyRef.current === key) {
@@ -590,7 +777,13 @@ export function useAdminSources(session: AdminSession) {
         );
       }
     },
-    [announce, postReviewAction, reloadAfterChange, reportActionFailure],
+    [
+      announce,
+      loadRefreshRuns,
+      postReviewAction,
+      reloadAfterChange,
+      reportActionFailure,
+    ],
   );
 
   const rejectExpiredReviewItems = useCallback(async () => {
@@ -609,12 +802,11 @@ export function useAdminSources(session: AdminSession) {
         "Failed to reject expired review items",
       );
       const count = payload.rejectedCount ?? 0;
-      await reload();
-      if (sessionKeyRef.current === key) {
-        announce(
-          `Rejected ${count} expired review item${count === 1 ? "" : "s"}`,
-        );
-      }
+      await reloadAfterChange(
+        key,
+        `Rejected ${count} expired review item${count === 1 ? "" : "s"}`,
+        loadRefreshRuns,
+      );
     } catch (error) {
       if (sessionKeyRef.current === key) {
         reportActionFailure(error, "Failed to reject expired review items");
@@ -625,14 +817,17 @@ export function useAdminSources(session: AdminSession) {
   }, [
     announce,
     isRejectingExpired,
+    loadRefreshRuns,
     postReviewAction,
-    reload,
+    reloadAfterChange,
     reportActionFailure,
   ]);
 
   return {
     snapshot,
     refreshSnapshot,
+    sourcesState,
+    refreshState,
     sourcesLoaded,
     refreshLoaded,
     isRejectingExpired,
@@ -641,6 +836,8 @@ export function useAdminSources(session: AdminSession) {
     readRefreshRuns,
     loadSources,
     loadRefreshRuns,
+    retrySources,
+    retryRefresh,
     reload,
     createSourceOwner,
     createSourceTarget,

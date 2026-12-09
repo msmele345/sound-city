@@ -2,6 +2,8 @@
 
 import { Fragment, type ReactNode } from "react";
 
+import { LoadError } from "@/components/ui/load-error";
+import { LoadingRows } from "@/components/ui/loading-rows";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 
 import { useAdminCatalogData } from "../admin-data";
@@ -31,6 +33,14 @@ export function AdminCatalog() {
     "all",
   );
   const loaded = catalog.catalogLoaded;
+  const { catalogState } = catalog;
+
+  async function handleRetryCatalog() {
+    const recovered = await catalog.retryCatalog();
+    if (recovered) {
+      document.getElementById("admin-catalog-lists-heading")?.focus();
+    }
+  }
 
   const lists: Record<CatalogListSection, ReactNode> = {
     venues: (
@@ -120,11 +130,25 @@ export function AdminCatalog() {
             onChange={setSection}
           />
 
-          {section === "all"
-            ? catalogListSections.map((value) => (
-                <Fragment key={value}>{lists[value]}</Fragment>
-              ))
-            : lists[section]}
+          {catalogState.status === "loading" ? (
+            <LoadingRows
+              label="Loading catalog"
+              variant="admin-record"
+              count={4}
+            />
+          ) : catalogState.status === "error" ? (
+            <LoadError
+              message={catalogState.message}
+              retrying={catalogState.retrying}
+              onRetry={handleRetryCatalog}
+            />
+          ) : section === "all" ? (
+            catalogListSections.map((value) => (
+              <Fragment key={value}>{lists[value]}</Fragment>
+            ))
+          ) : (
+            lists[section]
+          )}
         </section>
 
         <section aria-labelledby="admin-catalog-create-heading">

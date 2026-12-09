@@ -24,8 +24,19 @@ export class AdminRequestError extends Error {
   }
 }
 
+export type AdminLoadState =
+  | { status: "loading" }
+  | { status: "ready" }
+  | { status: "error"; message: string; retrying: boolean };
+
 export function isUnauthorizedAdminError(error: unknown) {
   return error instanceof AdminRequestError && error.status === 401;
+}
+
+export function adminLoadErrorMessage(error: unknown, fallback: string) {
+  return error instanceof AdminRequestError && error.message
+    ? error.message
+    : fallback;
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -78,7 +89,7 @@ export type AdminSession = {
   adminHeaders: (secret?: string) => HeadersInit;
   announce: (message: string) => void;
   fail: (message: string) => void;
-  reportLoadFailure: (error: unknown, fallback: string) => void;
+  reportLoadFailure: (error: unknown) => void;
   reportActionFailure: (error: unknown, fallback: string) => void;
   registerLoader: (load: AdminLoader) => () => void;
   unlock: (secret: string) => Promise<boolean>;
@@ -163,16 +174,16 @@ export function useAdminSessionState(): AdminSession {
   }, []);
 
   const reportLoadFailure = useCallback(
-    (error: unknown, fallback: string) => {
+    (error: unknown) => {
       if (isUnauthorizedAdminError(error)) {
         // The unlock form explains itself, so a locked load is not an alarm.
         setLocked(true);
         announce("Admin secret required");
-        return;
       }
-      fail(errorMessage(error, fallback));
+      // Non-401 load failures are announced once by the region that needs the
+      // data, not duplicated in the shell error bar.
     },
-    [announce, fail],
+    [announce],
   );
 
   const reportActionFailure = useCallback(
@@ -215,15 +226,12 @@ export function useAdminSessionState(): AdminSession {
           return false;
         }
 
-        // Any other failure still means the secret got past the gate.
+        // Any other failure still means the secret got past the gate. Each
+        // dataset's own region announces its load failure with Retry.
         writeStoredSecret(secret);
         setLocked(false);
         setFocusRequest((request) => request + 1);
-        if (failures.length > 0) {
-          fail(errorMessage(failures[0], "Admin data unavailable"));
-        } else {
-          announce("Admin unlocked");
-        }
+        announce("Admin unlocked");
         return true;
       } finally {
         setChecking(false);

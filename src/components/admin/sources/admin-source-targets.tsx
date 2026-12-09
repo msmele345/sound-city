@@ -1,5 +1,8 @@
 "use client";
 
+import { LoadError } from "@/components/ui/load-error";
+import { LoadingRows } from "@/components/ui/loading-rows";
+
 import { useAdminSourcesData } from "../admin-data";
 import { SectionHeading } from "../form-primitives";
 import { CreateSourceOwnerForm } from "./create-source-owner-form";
@@ -12,6 +15,14 @@ export function AdminSourceTargets({
   allowDevParser?: boolean;
 }) {
   const sources = useAdminSourcesData();
+  const { sourcesState } = sources;
+
+  async function handleRetrySources() {
+    const recovered = await sources.retrySources();
+    if (recovered) {
+      document.getElementById("admin-sources-targets-heading")?.focus();
+    }
+  }
 
   return (
     <>
@@ -45,6 +56,7 @@ export function AdminSourceTargets({
             <CreateSourceOwnerForm onCreate={sources.createSourceOwner} />
             <CreateSourceTargetForm
               owners={sources.snapshot.owners}
+              loaded={sourcesState.status === "ready"}
               allowDevParser={allowDevParser}
               onCreate={sources.createSourceTarget}
             />
@@ -61,17 +73,31 @@ export function AdminSourceTargets({
             index="Sources / 02"
           />
 
-          <TargetsByOwner
-            owners={sources.snapshot.owners}
-            targets={sources.snapshot.targets}
-            healthByTarget={sources.snapshot.healthByTarget}
-            targetToggleActions={sources.targetToggleActions}
-            allowDevParser={allowDevParser}
-            onToggleEnabled={sources.setSourceTargetEnabled}
-            onUpdateTarget={sources.updateSourceTarget}
-            onDeleteOwner={sources.deleteSourceOwner}
-            onDeleteTarget={sources.deleteSourceTarget}
-          />
+          {sourcesState.status === "loading" ? (
+            <LoadingRows
+              label="Loading source targets"
+              variant="admin-source-target"
+              count={2}
+            />
+          ) : sourcesState.status === "error" ? (
+            <LoadError
+              message={sourcesState.message}
+              retrying={sourcesState.retrying}
+              onRetry={handleRetrySources}
+            />
+          ) : (
+            <TargetsByOwner
+              owners={sources.snapshot.owners}
+              targets={sources.snapshot.targets}
+              healthByTarget={sources.snapshot.healthByTarget}
+              targetToggleActions={sources.targetToggleActions}
+              allowDevParser={allowDevParser}
+              onToggleEnabled={sources.setSourceTargetEnabled}
+              onUpdateTarget={sources.updateSourceTarget}
+              onDeleteOwner={sources.deleteSourceOwner}
+              onDeleteTarget={sources.deleteSourceTarget}
+            />
+          )}
         </section>
       </div>
     </>
