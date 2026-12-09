@@ -1,12 +1,8 @@
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 
 import type { Shot } from "../../plan";
 
-/**
- * The screenshot fixture starts with no source owners. Adds one owner with a
- * target through the admin API, once per server, then reloads the page.
- */
-async function withSources(page: Page) {
+async function seedSourceOwnerAndReload(page: Page) {
   const api = new URL("/api/admin/source-targets", page.url()).toString();
   const existing = (await (await page.request.get(`${api}?city=chicago`)).json()) as {
     owners: unknown[];
@@ -40,15 +36,25 @@ async function withSources(page: Page) {
   }
   await page.reload();
   await page.getByRole("region", { name: / source owner$/ }).first().waitFor();
+  await waitForAnimations(page);
   return page;
 }
 
-/** Opens the create form where it sits behind a button; the base shows it open. */
-async function createForm(page: Page, button: string, form: string) {
-  await withSources(page);
+async function waitForAnimations(page: Page) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+}
+
+async function openCreateFormIfCollapsed(page: Page, button: string, form: string) {
+  await seedSourceOwnerAndReload(page);
   const toggle = page.getByRole("button", { name: button });
   if (await toggle.count()) await toggle.click();
   return page.getByRole("form", { name: form });
+}
+
+async function openEditButtonOrBaseSummary(target: Locator) {
+  const edit = target.getByRole("button", { name: /^Edit / });
+  if (await edit.count()) await edit.click();
+  else await target.locator("summary").click();
 }
 
 export const shots: readonly Shot[] = [
@@ -57,7 +63,7 @@ export const shots: readonly Shot[] = [
     title: "Sources, top of the page",
     path: "/admin/sources",
     capture: async (page) => {
-      await withSources(page);
+      await seedSourceOwnerAndReload(page);
       return undefined;
     },
   },
@@ -65,24 +71,22 @@ export const shots: readonly Shot[] = [
     name: "owner-create",
     title: "create source owner",
     path: "/admin/sources",
-    capture: (page) => createForm(page, "New source owner", "Create source owner"),
+    capture: (page) => openCreateFormIfCollapsed(page, "New source owner", "Create source owner"),
   },
   {
     name: "target-create",
     title: "create source target",
     path: "/admin/sources",
-    capture: (page) => createForm(page, "New source target", "Create source target"),
+    capture: (page) => openCreateFormIfCollapsed(page, "New source target", "Create source target"),
   },
   {
     name: "target-edit",
     title: "edit source target",
     path: "/admin/sources",
     capture: async (page) => {
-      await withSources(page);
+      await seedSourceOwnerAndReload(page);
       const target = page.getByRole("listitem", { name: / source target$/ }).first();
-      const edit = target.getByRole("button", { name: /^Edit / });
-      if (await edit.count()) await edit.click();
-      else await target.locator("summary").click();
+      await openEditButtonOrBaseSummary(target);
       return target;
     },
   },

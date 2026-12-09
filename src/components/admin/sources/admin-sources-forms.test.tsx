@@ -60,14 +60,9 @@ function reply(body: unknown, status = 200) {
   });
 }
 
-/**
- * A fake admin API for the Sources view. Saves change what the next load
- * returns. `failSave` refuses the next save; `failReload` fails loads after
- * the first save; `hold` leaves saves unanswered until `release` is called.
- */
 function sourcesApi(
   initial: Partial<Sources> = {},
-  options: { failSave?: boolean; failReload?: boolean; hold?: boolean } = {},
+  options: { failSave?: boolean; failLoadsAfterSave?: boolean; hold?: boolean } = {},
 ) {
   let sources: Sources = {
     owners: [smartbar, emptyBottle],
@@ -117,7 +112,7 @@ function sourcesApi(
       }
       return commit();
     }
-    if (saved && options.failReload) {
+    if (saved && options.failLoadsAfterSave) {
       return reply({ error: "Source targets unavailable" }, 500);
     }
     return reply(sources);
@@ -552,7 +547,7 @@ describe("saving source forms", () => {
 
   it("says the target was saved when only reloading the list fails", async () => {
     const user = userEvent.setup();
-    fetchMock.mockImplementation(sourcesApi({}, { failReload: true }));
+    fetchMock.mockImplementation(sourcesApi({}, { failLoadsAfterSave: true }));
     await renderSources();
 
     const form = await openEdit(user);

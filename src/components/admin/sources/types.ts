@@ -150,26 +150,20 @@ export const healthStatusOptions: readonly Option<HealthStatus>[] = [
   { value: "disabled", label: "Disabled" },
 ];
 
-/** The parser strategies a maintainer may pick; dev-static only in local/test. */
 export function offeredParserStrategies(allowDevParser: boolean) {
   return parserStrategyOptions.filter(
     (option) => allowDevParser || option.value !== "dev-static",
   );
 }
 
-/**
- * The options plus the record's current value when they lack it, so a saved
- * value the form no longer offers stays selectable and is kept on save. The
- * extra option takes its label from `known`, or is the raw value.
- */
 export function withCurrentOption(
   options: readonly Option<string>[],
   current: string | undefined,
-  known: readonly Option<string>[] = options,
+  labelOptions: readonly Option<string>[] = options,
 ): readonly Option<string>[] {
   if (current === undefined || options.some((option) => option.value === current)) {
     return options;
   }
-  const label = known.find((option) => option.value === current)?.label ?? current;
+  const label = labelOptions.find((option) => option.value === current)?.label ?? current;
   return [...options, { value: current, label }];
 }

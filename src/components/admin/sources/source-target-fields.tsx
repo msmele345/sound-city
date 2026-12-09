@@ -19,7 +19,6 @@ import {
   type UpdateSourceTargetInput,
 } from "./types";
 
-/** The fields create and edit share. A target fills them with its values. */
 export function SourceTargetFields({
   target,
   allowDevParser,
@@ -75,7 +74,6 @@ export function SourceTargetFields({
   );
 }
 
-/** Reads the fields `SourceTargetFields` renders. */
 export function sourceTargetFromForm(form: FormData) {
   return {
     url: formValue(form, "url"),
@@ -88,7 +86,6 @@ export function sourceTargetFromForm(form: FormData) {
   };
 }
 
-/** The edit form: the shared fields plus health status. */
 export function EditSourceTargetFields({
   target,
   allowDevParser,
