@@ -1,11 +1,12 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 
-import { Field } from "../form-primitives";
+import { Field, ReadOnlyField, TextAreaField } from "../form-primitives";
+import { draftFields, readDraft } from "./draft-fields";
 import {
   draftFieldLabel,
   draftTitle,
@@ -17,31 +18,6 @@ import type {
   ReviewItemRecord,
   ReviewItemRequest,
 } from "./types";
-
-const jsonDraftKeys = new Set(["styles", "artistSlugs"]);
-
-function draftFromForm(form: FormData) {
-  const draft: Record<string, unknown> = {};
-  for (const [key, value] of form.entries()) {
-    if (jsonDraftKeys.has(key) && typeof value === "string") {
-      try {
-        draft[key] = JSON.parse(value);
-      } catch {
-        draft[key] = value;
-      }
-    } else {
-      draft[key] = value;
-    }
-  }
-  return draft;
-}
-
-function inputValue(value: unknown) {
-  if (typeof value === "string" || typeof value === "number") {
-    return String(value);
-  }
-  return Array.isArray(value) ? JSON.stringify(value) : "";
-}
 
 // Values are prose, so they leave the chip's uppercase mono label style.
 const changeValueClass =
@@ -59,27 +35,81 @@ function EditableDraft({
   action: ReviewItemAction | undefined;
   onAct(request: ReviewItemRequest): Promise<boolean>;
 }) {
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void onAct({
-      kind: "save-draft",
-      normalizedDraft: draftFromForm(new FormData(event.currentTarget)),
-    });
+  const fields = draftFields(item.normalizedDraft);
+  const [problem, setProblem] = useState<{ key: string; error: string } | null>(
+    null,
+  );
+
+  function send(
+    form: HTMLFormElement,
+    request: (draft: Record<string, unknown>) => ReviewItemRequest,
+  ) {
+    const result = readDraft(fields, new FormData(form));
+    if (!result.ok) {
+      setProblem({ key: result.key, error: result.error });
+      const control = form.elements.namedItem(result.key);
+      if (control instanceof HTMLElement) control.focus();
+      return;
+    }
+    setProblem(null);
+    void onAct(request(result.draft));
   }
 
   return (
-    <form aria-label={`Edit ${draftTitle(item)}`} onSubmit={handleSubmit}>
+    <form
+      aria-label={`Edit ${draftTitle(item)}`}
+      noValidate
+      onInput={() => setProblem(null)}
+      onSubmit={(event) => {
+        event.preventDefault();
+        send(event.currentTarget, (normalizedDraft) => ({
+          kind: "save-draft",
+          normalizedDraft,
+        }));
+      }}
+    >
       <p className={`mb-2 ${sectionLabelClass}`}>Edit draft</p>
       <div className="grid gap-3">
-        {Object.entries(item.normalizedDraft).map(([key, value]) => (
-          <Field
-            key={key}
-            label={draftFieldLabel(key)}
-            name={key}
-            required={false}
-            defaultValue={inputValue(value)}
-          />
-        ))}
+        {fields.map((field) => {
+          const error = problem?.key === field.key ? problem.error : null;
+          switch (field.kind) {
+            case "fixed":
+              return (
+                <ReadOnlyField
+                  key={field.key}
+                  label={field.label}
+                  value={field.shown}
+                />
+              );
+            case "list":
+              return (
+                <TextAreaField
+                  key={field.key}
+                  label={field.label}
+                  name={field.key}
+                  defaultValue={field.initial}
+                />
+              );
+            default:
+              return (
+                <Field
+                  key={field.key}
+                  label={field.label}
+                  name={field.key}
+                  required={false}
+                  type={
+                    field.kind === "chicago-time"
+                      ? "datetime-local"
+                      : field.kind === "number"
+                        ? "number"
+                        : "text"
+                  }
+                  defaultValue={field.initial}
+                  error={error}
+                />
+              );
+          }
+        })}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button type="submit" disabled={action !== undefined}>
@@ -90,10 +120,10 @@ function EditableDraft({
           onClick={(event) => {
             const form = event.currentTarget.form;
             if (!form) return;
-            void onAct({
+            send(form, (editedDraft) => ({
               kind: "approve-with-edits",
-              editedDraft: draftFromForm(new FormData(form)),
-            });
+              editedDraft,
+            }));
           }}
         >
           {action === "approve-with-edits" ? "Approving…" : "Approve with edits"}

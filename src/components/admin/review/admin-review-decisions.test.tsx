@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { navigationStub } from "@/test/navigation-stub";
@@ -356,5 +356,114 @@ describe("An action that landed but could not be reloaded", () => {
       screen.queryByRole("group", { name: "Actions for Alpha Night" }),
     ).not.toBeInTheDocument();
     expect(reviewCalls()).toHaveLength(1);
+  });
+});
+
+describe("Draft editor", () => {
+  const draft = {
+    title: "Original Warehouse Night",
+    venueSlug: "smartbar",
+    artistSlugs: ["posthuman", "dj-two"],
+    startsAt: "2099-06-13T17:00:00-05:00",
+    ticketUrl: "https://tickets.test/night",
+    notes: null,
+    capacity: 120,
+    styles: ["house"],
+    meta: { door: "21+" },
+  };
+  const draftItem = reviewItem({ id: "item_draft", normalizedDraft: draft });
+
+  async function openEditor(user: ReturnType<typeof userEvent.setup>) {
+    mockServer([draftItem]);
+    renderQueue();
+    await open(user, "Original Warehouse Night");
+    return screen.getByRole("form", { name: "Edit Original Warehouse Night" });
+  }
+
+  it("labels every field in plain words, one list entry per line, and the start in Chicago time", async () => {
+    const user = userEvent.setup();
+    const form = await openEditor(user);
+
+    expect(within(form).getByLabelText("Title")).toHaveValue("Original Warehouse Night");
+    expect(within(form).getByLabelText("Artists")).toHaveValue("posthuman\ndj-two");
+    expect(within(form).getByLabelText("Styles")).toHaveValue("house");
+    expect(within(form).getByLabelText("Starts at (Chicago time)")).toHaveValue(
+      "2099-06-13T17:00",
+    );
+    expect(within(form).getByLabelText("Capacity")).toHaveValue(120);
+    expect(within(form).getByText("Meta")).toBeInTheDocument();
+    expect(within(form).getByText("Door: 21+")).toBeInTheDocument();
+  });
+
+  it("saves an untouched draft exactly as stored, start offset and key names included", async () => {
+    const user = userEvent.setup();
+    const form = await openEditor(user);
+
+    await user.click(within(form).getByRole("button", { name: "Save draft" }));
+
+    await waitFor(() => expect(reviewCalls()).toHaveLength(1));
+    expect(reviewCalls()[0]).toEqual({
+      method: "PATCH",
+      body: { id: "item_draft", input: { normalizedDraft: draft } },
+    });
+    expect(JSON.stringify((reviewCalls()[0].body.input as Record<string, unknown>).normalizedDraft)).toBe(
+      JSON.stringify(draft),
+    );
+  });
+
+  it("saves the current form values: a changed Chicago start goes out as UTC and lists as arrays", async () => {
+    const user = userEvent.setup();
+    const form = await openEditor(user);
+
+    fireEvent.change(within(form).getByLabelText("Starts at (Chicago time)"), {
+      target: { value: "2099-06-13T20:30" },
+    });
+    await user.clear(within(form).getByLabelText("Artists"));
+    await user.type(within(form).getByLabelText("Artists"), "posthuman{Enter}  {Enter}dj-three");
+    await user.clear(within(form).getByLabelText("Capacity"));
+    await user.type(within(form).getByLabelText("Title"), " II");
+
+    await user.click(within(form).getByRole("button", { name: "Save draft" }));
+
+    await waitFor(() => expect(reviewCalls()).toHaveLength(1));
+    expect(reviewCalls()[0].body).toEqual({
+      id: "item_draft",
+      input: {
+        normalizedDraft: {
+          ...draft,
+          title: "Original Warehouse Night II",
+          startsAt: "2099-06-14T01:30:00.000Z",
+          artistSlugs: ["posthuman", "dj-three"],
+          capacity: null,
+        },
+      },
+    });
+  });
+
+  it("approves with the current form values and clears the item from Pending", async () => {
+    const user = userEvent.setup();
+    const form = await openEditor(user);
+
+    await user.clear(within(form).getByLabelText("Title"));
+    await user.type(within(form).getByLabelText("Title"), "Revised Night");
+    await user.click(within(form).getByRole("button", { name: "Approve with edits" }));
+
+    await waitFor(() => expect(reviewCalls()).toHaveLength(1));
+    expect(reviewCalls()[0]).toEqual({
+      method: "POST",
+      body: {
+        action: "approve",
+        id: "item_draft",
+        editedDraft: { ...draft, title: "Revised Night" },
+      },
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Revised Night" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getByRole("listitem", { name: "Pending reviews: 0" }),
+    ).toBeInTheDocument();
   });
 });

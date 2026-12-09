@@ -269,8 +269,8 @@ describe("Review item draft", () => {
     const title = within(form).getByLabelText("Title");
     expect(title).toHaveValue("Original Warehouse Night");
     expect(within(form).getByLabelText("Venue")).toHaveValue("smartbar");
-    expect(within(form).getByLabelText("Artists")).toHaveValue('["posthuman"]');
-    expect(within(form).getByLabelText("Starts at")).toBeInTheDocument();
+    expect(within(form).getByLabelText("Artists")).toHaveValue("posthuman");
+    expect(within(form).getByLabelText("Starts at (Chicago time)")).toBeInTheDocument();
     expect(within(form).getByLabelText("Ticket link")).toBeInTheDocument();
     await user.clear(title);
     await user.type(title, "Renamed");
