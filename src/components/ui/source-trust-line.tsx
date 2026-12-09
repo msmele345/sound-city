@@ -8,7 +8,7 @@ export function SourceTrustLine({ source }: { source: CatalogSource }) {
   const sourceName = formatSourceDisplayName(source.title, source.url);
 
   return (
-    <p className="mt-4 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+    <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="font-mono text-meta uppercase tracking-[0.14em] text-ink-faint">
         Verified {verifiedOn}
       </span>
@@ -22,7 +22,7 @@ export function SourceTrustLine({ source }: { source: CatalogSource }) {
               href={source.url}
               target="_blank"
               rel="noreferrer"
-              className="font-sans text-body text-signal underline decoration-rule-strong underline-offset-4 transition-colors duration-150 hover:text-ink"
+              className="inline-flex min-h-9 min-w-9 max-w-full items-center break-words font-sans text-body text-signal underline decoration-rule-strong underline-offset-4 transition-colors duration-150 pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-ink"
             >
               {sourceName}
             </a>

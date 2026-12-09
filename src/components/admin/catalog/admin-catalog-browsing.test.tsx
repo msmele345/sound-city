@@ -305,13 +305,29 @@ describe("AdminCatalog browsing", () => {
     expect(within(provenanceSection).queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("keeps the section index markers unique and in order", async () => {
+  it("keeps every section label pointed at a real heading and section index markers unique and in order", async () => {
     navigationStub.pathname = "/admin";
     fetchMock.mockResolvedValue({ ok: true, json: async () => makeSnapshot() });
 
     renderCatalog();
 
     await screen.findByRole("heading", { name: /^venues$/i });
+    const headingsById = new Map(
+      screen
+        .getAllByRole("heading")
+        .filter((heading) => heading.id)
+        .map((heading) => [heading.id, heading]),
+    );
+    const labelledSections = Array.from(
+      document.querySelectorAll("section[aria-labelledby]"),
+    );
+    expect(labelledSections.length).toBeGreaterThanOrEqual(8);
+    for (const section of labelledSections) {
+      const headingId = section.getAttribute("aria-labelledby");
+      expect(headingId).toBeTruthy();
+      expect(headingId ? headingsById.has(headingId) : false).toBe(true);
+    }
+
     const markers = screen.getAllByText(/^catalog \/ 0\d$/i);
 
     expect(markers.map((marker) => marker.textContent)).toEqual([

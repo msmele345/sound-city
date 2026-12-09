@@ -6,7 +6,11 @@ export function keepFocusAfterFailure(button: HTMLElement | null) {
   if (!button) return;
   requestAnimationFrame(() => {
     const active = document.activeElement;
-    if (button.isConnected && (active === null || active === document.body)) {
+    const dropped =
+      active === null ||
+      active === document.body ||
+      active === document.getElementById("content");
+    if (button.isConnected && dropped) {
       button.focus();
     }
   });

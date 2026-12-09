@@ -1,13 +1,13 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
+import { Fragment, Suspense, type ReactNode } from "react";
 
 import { LoadError } from "@/components/ui/load-error";
 import { LoadingRows } from "@/components/ui/loading-rows";
+import { SectionMark } from "@/components/ui/section-mark";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 
 import { useAdminCatalogData } from "../admin-data";
-import { SectionHeading } from "../form-primitives";
 import { useQueryChoice } from "../use-query-choice";
 import { ArtistLinksList, CreateArtistLinkForm } from "./artist-links-section";
 import { ArtistsList, CreateArtistForm } from "./artists-section";
@@ -25,7 +25,7 @@ import {
 } from "./venue-signals-section";
 import { CreateVenueForm, VenuesList } from "./venues-section";
 
-export function AdminCatalog() {
+function CatalogListsContent() {
   const catalog = useAdminCatalogData();
   const [section, setSection] = useQueryChoice(
     catalogSectionParam,
@@ -97,6 +97,42 @@ export function AdminCatalog() {
 
   return (
     <>
+      <SegmentedControl
+        label="Catalog section"
+        name="catalog-section"
+        options={catalogSections}
+        value={section}
+        onChange={setSection}
+      />
+
+      {catalogState.status === "loading" ? (
+        <LoadingRows
+          label="Loading catalog"
+          variant="admin-record"
+          count={4}
+        />
+      ) : catalogState.status === "error" ? (
+        <LoadError
+          message={catalogState.message}
+          retrying={catalogState.retrying}
+          onRetry={handleRetryCatalog}
+        />
+      ) : section === "all" ? (
+        catalogListSections.map((value) => (
+          <Fragment key={value}>{lists[value]}</Fragment>
+        ))
+      ) : (
+        lists[section]
+      )}
+    </>
+  );
+}
+
+export function AdminCatalog() {
+  const catalog = useAdminCatalogData();
+
+  return (
+    <>
       <header className="rise border-b-2 border-rule-strong pb-7">
         <h1
           id="admin-catalog-heading"
@@ -105,7 +141,7 @@ export function AdminCatalog() {
         >
           Admin Catalog
         </h1>
-        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-ink-dim">
+        <p className="mt-4 max-w-2xl text-body text-ink-dim">
           Controlled maintainer tools for Chicago launch data. Source fields are
           required so preview deployments stay reviewable.
         </p>
@@ -116,43 +152,27 @@ export function AdminCatalog() {
           aria-labelledby="admin-catalog-lists-heading"
           className="space-y-10"
         >
-          <SectionHeading
+          <SectionMark
             id="admin-catalog-lists-heading"
             title="Catalog Lists"
             index="Catalog / 01"
           />
 
-          <SegmentedControl
-            label="Catalog section"
-            name="catalog-section"
-            options={catalogSections}
-            value={section}
-            onChange={setSection}
-          />
-
-          {catalogState.status === "loading" ? (
-            <LoadingRows
-              label="Loading catalog"
-              variant="admin-record"
-              count={4}
-            />
-          ) : catalogState.status === "error" ? (
-            <LoadError
-              message={catalogState.message}
-              retrying={catalogState.retrying}
-              onRetry={handleRetryCatalog}
-            />
-          ) : section === "all" ? (
-            catalogListSections.map((value) => (
-              <Fragment key={value}>{lists[value]}</Fragment>
-            ))
-          ) : (
-            lists[section]
-          )}
+          <Suspense
+            fallback={
+              <LoadingRows
+                label="Loading catalog"
+                variant="admin-record"
+                count={4}
+              />
+            }
+          >
+            <CatalogListsContent />
+          </Suspense>
         </section>
 
         <section aria-labelledby="admin-catalog-create-heading">
-          <SectionHeading
+          <SectionMark
             id="admin-catalog-create-heading"
             title="Create Records"
             index="Catalog / 02"

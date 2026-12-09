@@ -1,10 +1,12 @@
 "use client";
 
+import { Suspense } from "react";
+
 import { LoadError } from "@/components/ui/load-error";
 import { LoadingRows } from "@/components/ui/loading-rows";
+import { SectionMark } from "@/components/ui/section-mark";
 
 import { useAdminSourcesData } from "../admin-data";
-import { SectionHeading } from "../form-primitives";
 import { RefreshControls } from "./refresh-controls";
 import { RefreshRunHistory } from "./refresh-run-history";
 import { ReviewLanes } from "./review-lanes";
@@ -38,7 +40,7 @@ export function AdminReviewQueue() {
         >
           Review Queue
         </h1>
-        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-ink-dim">
+        <p className="mt-4 max-w-2xl text-body text-ink-dim">
           Run a manual refresh, read the latest outcomes, and work the review
           lanes. Source health here is derived from run results only.
         </p>
@@ -49,7 +51,7 @@ export function AdminReviewQueue() {
           aria-labelledby="admin-review-refresh-heading"
           className="space-y-6"
         >
-          <SectionHeading
+          <SectionMark
             id="admin-review-refresh-heading"
             title="Refresh Review"
             index="Review / 01"
@@ -104,7 +106,7 @@ export function AdminReviewQueue() {
           aria-labelledby="admin-review-lanes-heading"
           className="space-y-6"
         >
-          <SectionHeading
+          <SectionMark
             id="admin-review-lanes-heading"
             title="Review Lanes"
             index="Review / 02"
@@ -117,13 +119,23 @@ export function AdminReviewQueue() {
               count={4}
             />
           ) : refreshState.status === "ready" ? (
-            <ReviewLanes
-              reviewItems={sources.refreshSnapshot.reviewItems}
-              isRejectingExpired={sources.isRejectingExpired}
-              onRejectExpired={sources.rejectExpiredReviewItems}
-              itemActions={sources.reviewItemActions}
-              onAct={sources.actOnReviewItem}
-            />
+            <Suspense
+              fallback={
+                <LoadingRows
+                  label="Loading review lanes"
+                  variant="admin-lane"
+                  count={4}
+                />
+              }
+            >
+              <ReviewLanes
+                reviewItems={sources.refreshSnapshot.reviewItems}
+                isRejectingExpired={sources.isRejectingExpired}
+                onRejectExpired={sources.rejectExpiredReviewItems}
+                itemActions={sources.reviewItemActions}
+                onAct={sources.actOnReviewItem}
+              />
+            </Suspense>
           ) : null}
         </section>
       </div>

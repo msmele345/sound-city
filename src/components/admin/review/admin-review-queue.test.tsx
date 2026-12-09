@@ -1299,4 +1299,82 @@ describe("AdminReviewQueue", () => {
       screen.queryByRole("button", { name: /reject expired/i }),
     ).not.toBeInTheDocument();
   });
+
+  it("disables Reject expired while rejecting, sends one request, and keeps focus on failure", async () => {
+    const user = userEvent.setup();
+    let releaseReject: (value: unknown) => void = () => {};
+    let postCount = 0;
+
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/api/admin/catalog?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => emptyCatalog });
+      }
+      if (url === "/api/admin/source-targets?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => refreshSnapshot });
+      }
+      if (url === "/api/admin/refresh-runs?city=chicago") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            runs: [],
+            logsByRun: {},
+            outcomesByRun: {},
+            reviewItems: [
+              {
+                id: "review_item_past",
+                runId: "refresh_run_city_chicago_1",
+                lane: "new-event",
+                status: "pending",
+                priority: 80,
+                confidence: 85,
+                normalizedDraft: {
+                  title: "Expired Event",
+                  startsAt: "2020-01-10T03:00:00.000Z",
+                },
+                evidence: { sourceUrls: [], excerpts: [], contentHashes: [] },
+              },
+            ],
+          }),
+        });
+      }
+      if (url === "/api/admin/review-items" && init?.method === "POST") {
+        postCount += 1;
+        return new Promise((resolve) => {
+          releaseReject = resolve;
+        });
+      }
+      return Promise.reject(new Error(`Unexpected fetch ${url}`));
+    });
+
+    render(
+      <AdminShell>
+        <AdminReviewQueue />
+      </AdminShell>,
+    );
+
+    const button = await screen.findByRole("button", {
+      name: /reject expired \(1\)/i,
+    });
+    await user.click(button);
+
+    const pendingButton = screen.getByRole("button", { name: /rejecting…/i });
+    expect(pendingButton).toBeDisabled();
+    await user.click(pendingButton);
+    expect(postCount).toBe(1);
+
+    releaseReject({
+      ok: false,
+      status: 500,
+      json: async () => ({ error: "Failed to reject expired review items" }),
+    });
+
+    expect(
+      await screen.findByRole("alert", { name: /admin error/i }),
+    ).toHaveTextContent(/failed to reject expired review items/i);
+    const recoveredButton = screen.getByRole("button", {
+      name: /reject expired \(1\)/i,
+    });
+    expect(recoveredButton).toBeEnabled();
+    await waitFor(() => expect(recoveredButton).toHaveFocus());
+  });
 });

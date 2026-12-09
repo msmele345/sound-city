@@ -109,7 +109,7 @@ export function VenueSignalsList({
                 <h3 className="font-display text-xl uppercase text-ink">
                   {signal.category}
                 </h3>
-                <p className="text-sm text-ink-dim">{signal.value}</p>
+                <p className="text-body text-ink-dim">{signal.value}</p>
               </div>
               <DeleteConfirm
                 recordLabel={`${signal.category} signal`}

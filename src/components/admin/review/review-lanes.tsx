@@ -2,9 +2,11 @@
 
 import { useMemo } from "react";
 
+import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 
 import { useQueryChoice } from "../use-query-choice";
+import { keepFocusAfterFailure } from "./action-focus";
 import { isPastEventDraft, sortLaneReviewItems } from "./format";
 import { ReviewLanePanel } from "./review-lane-panel";
 import {
@@ -25,7 +27,7 @@ export function ReviewLanes({
 }: {
   reviewItems: ReviewItemRecord[];
   isRejectingExpired: boolean;
-  onRejectExpired(): void;
+  onRejectExpired(): Promise<boolean> | void;
   itemActions: Record<string, ReviewItemAction>;
   onAct: ActOnReviewItem;
 }) {
@@ -63,14 +65,18 @@ export function ReviewLanes({
           onChange={setReviewStatusFilter}
         />
         {expiredPendingCount > 0 ? (
-          <button
-            type="button"
+          <Button
             disabled={isRejectingExpired}
-            onClick={onRejectExpired}
-            className="min-h-9 border border-rule px-3 py-1.5 font-mono text-label uppercase tracking-[0.14em] text-signal transition-colors duration-150 pointer-coarse:min-h-11 hover:bg-panel hover:text-ink disabled:opacity-40"
+            onClick={async (event) => {
+              const button = event.currentTarget;
+              const ok = await onRejectExpired();
+              if (ok === false) keepFocusAfterFailure(button);
+            }}
           >
-            Reject expired ({expiredPendingCount})
-          </button>
+            {isRejectingExpired
+              ? "Rejecting…"
+              : `Reject expired (${expiredPendingCount})`}
+          </Button>
         ) : null}
       </div>
       <div className="grid gap-5 sm:grid-cols-2">

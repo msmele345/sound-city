@@ -12,9 +12,11 @@ ADMIN_SECRET="local-maintainer-secret"
 ```
 
 Use the same variables in Vercel project settings for preview and production
-deployments. `ADMIN_SECRET` protects `/admin` and `/api/admin/catalog` when it
-is configured. Local development may omit it, but deployed maintainer
-environments should set it.
+deployments. `ADMIN_SECRET` protects `/admin`, `/admin/review`,
+`/admin/sources`, and the `/api/admin/*` routes (`/api/admin/catalog`,
+`/api/admin/source-targets`, `/api/admin/refresh-runs`,
+`/api/admin/review-items`) when configured. Local development may omit it, but
+deployed maintainer environments should set it.
 
 ## Refresh Options
 
@@ -24,19 +26,29 @@ seed baseline itself needs to change and should be reviewed in git.
 
 ## Admin UI Refresh Steps
 
-1. Open `/admin` in the protected preview or local app.
-2. Enter the maintainer secret if the unlock form appears.
-3. Review the Catalog Lists column for stale event dates, broken source links,
-   missing artist links, and venue signals that no longer match public sources.
-4. Create or edit records with the Admin forms. Keep `citySlug` values pointed
-   at `chicago` for v1 launch data.
+1. Open `/admin` in the protected preview or local app (use the sticky admin nav
+   to switch between **Catalog** at `/admin`, **Review Queue** at
+   `/admin/review`, and **Sources** at `/admin/sources`).
+2. Enter the maintainer secret once in the shared unlock form if it appears; it
+   remains unlocked across all three admin routes for the browser session.
+3. On `/admin`, review **Catalog Lists** (or filter by section via `?section=`)
+   for stale event dates (displayed in Chicago time), broken provenance links,
+   missing artist links, and venue signals that no longer match public pages.
+4. Create records from the collapsed disclosures under **Create Records** or
+   edit existing records via each row's `Edit` disclosure. Pick venues and
+   artists from the catalog selectors, enter event start times in Chicago time,
+   and keep `citySlug` values pointed at `chicago` for v1 launch data.
 5. Use official venue, ticketing, artist, Bandcamp, SoundCloud, YouTube, or
-   Resident Advisor pages as source URLs.
-6. Set `source.title`, `source.url`, and `source.lastVerifiedAt` on every
-   record. Use the date the maintainer personally checked the source.
-7. Delete stale demo events only after confirming they are no longer useful for
+   Resident Advisor pages as provenance URLs.
+6. Set `Source title`, `Source URL`, and `Last verified` on every record. Use
+   the date the maintainer personally checked the provenance page.
+7. Delete stale demo events using the two-step inline confirmation (`Delete` ->
+   `Confirm delete`) only after confirming they are no longer useful for
    launch validation.
-8. Open `/api/catalog/events?city=chicago`,
+8. For pipeline-backed updates, use **Review Queue** (`/admin/review`) to trigger
+   a manual refresh and approve or reject review items, and **Sources**
+   (`/admin/sources`) to configure source owners and source targets.
+9. Open `/api/catalog/events?city=chicago`,
    `/api/catalog/venues?city=chicago`,
    `/api/catalog/artists?city=chicago`, and
    `/api/catalog/showcase?city=chicago` in the same preview to confirm the

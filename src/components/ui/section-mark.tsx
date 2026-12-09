@@ -14,7 +14,7 @@ export function SectionMark({
       <h2
         id={id}
         tabIndex={-1}
-        className="font-display text-2xl uppercase leading-none tracking-[0.01em] text-ink outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-signal sm:text-3xl"
+        className="scroll-mt-24 font-display text-2xl uppercase leading-none tracking-[0.01em] text-ink outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-signal sm:text-3xl"
       >
         {title}
       </h2>

@@ -2,10 +2,11 @@
 
 > **For future agents:** This redesign was **not part of the original MVP plan**
 > (`plans/sound-city-mvp.md`). It was introduced after a design critique and
-> then evolved across the public views ([issue #31](https://github.com/msmele345/sound-city/issues/31)).
-> Read this before touching `src/components/dashboard/`, `src/components/ui/`,
-> `src/app/globals.css`, or `src/app/layout.tsx` so you don't unknowingly revert
-> the design language.
+> then evolved across the public views ([issue #31](https://github.com/msmele345/sound-city/issues/31))
+> and admin views (`docs/admin-ux-refresh-spec.md`).
+> Read this before touching `src/components/dashboard/`, `src/components/admin/`,
+> `src/components/ui/`, `src/app/admin/`, `src/app/globals.css`, or
+> `src/app/layout.tsx` so you don't unknowingly revert the design language.
 
 ## Why this happened
 
@@ -55,12 +56,26 @@ values or reach for arbitrary Tailwind colors.
   up** and the weekly **Artist Showcase**. Section headings may be renamed;
   the names above are the current contract, covered by
   `src/components/dashboard-shell.test.tsx`. Admin is a footer link, not a nav item.
+- **Admin routes:** three maintainer views under one shell (`AdminShell` in
+  `src/app/admin/layout.tsx`): **Catalog** (`/admin`), **Review Queue**
+  (`/admin/review`), and **Sources** (`/admin/sources`). `AdminShell` renders a
+  compact `Sound City / Admin` masthead with live operational counts (hidden
+  while loading or failed), a quiet link back to `/`, a sticky nav with
+  `aria-current="page"` and a live pending review count badge, and a footer
+  **Lock** button whenever a maintainer secret is stored in session storage.
 - **Shared primitives:** `Button` (quiet and pressed), `Chip`, `SegmentedControl`,
-  `SectionMark`, `LoadingRows`, `LoadError`, `SourceTrustLine`, the `motion`
-  helper, and the `format` helpers live in `src/components/ui/`, shared by
-  public and admin views. That layer must not import from view folders (lint
-  enforces this). The known Chicago style list is `chicagoStyleOptions` in
-  `src/lib/chicago-styles.ts`. `EventRow` (recommendation, feed, compact, and
+  `SectionMark`, `LoadingRows` (public skeletons plus `admin-record`,
+  `admin-run`, `admin-health`, `admin-lane`, and `admin-source-target`),
+  `LoadError`, `SourceTrustLine`, the `motion` helper, and the `format` helpers
+  (including Chicago-timezone admin timestamps and plain admin status copy)
+  live in `src/components/ui/`, shared by public and admin views. That layer
+  must not import from view folders (lint enforces this). Admin form and
+  workflow primitives (`Field`, `SelectField`, `SegmentedField`,
+  `ToggleChipField`, `ReadOnlyField`, `TextAreaField`, `Disclosure`,
+  `FormGrid`, `SubmitButton`, `DeleteConfirm`, and `CreateRecordForm` /
+  `EditRecordForm`) live in `src/components/admin/` and compose
+  `src/components/ui/`. The known Chicago style list is `chicagoStyleOptions`
+  in `src/lib/chicago-styles.ts`. `EventRow` (recommendation, feed, compact, and
   saved) stays with the public views.
   `Button` has one disabled style for pending and unavailable actions: faint
   ink (still AA), a dashed rule, no hover change, and no press feedback.
@@ -73,11 +88,28 @@ values or reach for arbitrary Tailwind colors.
   a confirm on Save, and a row exit on Dismiss. Those use transform and opacity
   only, stay under 200ms, and are disabled under `prefers-reduced-motion`.
   Don't add scattered micro-animations or animate layout properties.
-- **Accessibility:** `<main id="content">` is the skip-link target. Route
-  changes move focus to that view's heading. The match meter keeps `sr-only`
-  text so the score survives without color. Faint text stays at least 4.5:1
-  on both background tokens. Buttons, chips, and segmented options keep a 36px
-  pointer target and a 44px touch target.
+- **Accessibility:** `<main id="content">` is the skip-link target and stays
+  mounted even when admin is locked behind the shared unlock form. Route
+  changes, unlocking, and locking move focus to the visible view heading
+  (`scroll-mt-24` keeps focused headings clear of the sticky nav). The match
+  meter keeps `sr-only` text so the score survives without color. Faint text
+  stays at least 4.5:1 on both background tokens. Every button, chip, segmented
+  option, link-style action, and disclosure keeps at least a 36px pointer
+  target and a 44px touch target (`16px` sans text inside form controls so
+  phones do not zoom).
+- **Admin accessibility & safety:** `AdminShell` exposes one polite `status`
+  region for routine progress and completions in plain wording and one
+  assertive `alert` region for action failures (including `401` and `409`);
+  initial load failures render one `LoadError` + `Retry` per failed dataset
+  without duplicating into the shell alert bar. Operational health warnings on
+  source targets render as static high-contrast callouts without live regions or
+  a second accent color. Every `section[aria-labelledby]` points to a real
+  heading inside that section, and section index markers are unique and
+  ordered per route (`Catalog / 01–02`, `Review / 01–02`, `Sources / 01–02`).
+  All destructive admin actions use an inline two-step `DeleteConfirm`
+  (`Delete` -> `Confirm delete` + `Cancel`, Escape closes, focus starts on
+  `Cancel` and moves to the nearest surviving section heading after deletion)
+  rather than `window.confirm`.
 
 ### Hard "do not reintroduce" list
 
@@ -101,6 +133,11 @@ record of those rules, not a backlog:
   Retry.
 - Match scores read as percentages. Sources use a short site name. Reasons are
   plain sentences. The feed is grouped by day, with Tonight and Tomorrow labels.
+- The admin surface shares `src/components/ui/`, splits into Catalog (`/admin`),
+  Review Queue (`/admin/review`), and Sources (`/admin/sources`) under
+  `AdminShell`, uses collapsed create/edit disclosures, catalog-aware pickers,
+  Chicago event times, two-step inline deletes, skeleton loading states, and
+  per-region `Retry`.
 
 When extending the UI, match this system. If a change would touch the design
 language, re-read this file and the critique rationale first.

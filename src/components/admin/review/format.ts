@@ -121,7 +121,7 @@ export function draftStartsAt(item: ReviewItemRecord): string | null {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
-export function isEventReviewLane(lane: ReviewLane): boolean {
+function isEventReviewLane(lane: ReviewLane): boolean {
   return eventReviewLanes.has(lane);
 }
 

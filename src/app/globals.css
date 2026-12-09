@@ -111,6 +111,9 @@ a.sr-only:focus {
   top: 1rem;
   left: 1rem;
   z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
   width: auto;
   height: auto;
   margin: 0;
@@ -127,6 +130,12 @@ a.sr-only:focus {
   letter-spacing: 0.14em;
   line-height: 1.2;
   text-transform: uppercase;
+}
+
+@media (pointer: coarse) {
+  a.sr-only:focus {
+    min-height: 2.75rem;
+  }
 }
 
 /* Single orchestrated page-load: rows rise and resolve. Transform/opacity only. */
