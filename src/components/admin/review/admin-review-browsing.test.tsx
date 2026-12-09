@@ -269,8 +269,8 @@ describe("Review item draft", () => {
     const title = within(form).getByLabelText("Title");
     expect(title).toHaveValue("Original Warehouse Night");
     expect(within(form).getByLabelText("Venue")).toHaveValue("smartbar");
-    expect(within(form).getByLabelText("Artists")).toHaveValue('["posthuman"]');
-    expect(within(form).getByLabelText("Starts at")).toBeInTheDocument();
+    expect(within(form).getByLabelText("Artists")).toHaveValue("posthuman");
+    expect(within(form).getByLabelText("Starts at (Chicago time)")).toBeInTheDocument();
     expect(within(form).getByLabelText("Ticket link")).toBeInTheDocument();
     await user.clear(title);
     await user.type(title, "Renamed");
@@ -354,7 +354,7 @@ describe("Review item field changes", () => {
     const styles = within(panel).getByRole("checkbox", { name: /styles/i });
     expect(styles).toHaveAccessibleName(/techno, hard/);
     await user.click(styles);
-    await user.click(screen.getByRole("button", { name: "Accept selected" }));
+    await user.click(screen.getByRole("button", { name: "Accept selected (1)" }));
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/admin/review-items",
       expect.objectContaining({

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { formatChicagoDateTime } from "@/components/ui/format";
 
+import { keepFocusAfterFailure } from "./action-focus";
 import {
   draftStartsAt,
   draftTitle,
@@ -16,8 +17,10 @@ import {
 import { RejectButton } from "./reject-form";
 import { ReviewItemDetail } from "./review-item-detail";
 import type {
-  ApproveReviewItemOptions,
+  ActOnReviewItem,
+  ReviewItemAction,
   ReviewItemRecord,
+  ReviewItemRequest,
   ReviewLane,
 } from "./types";
 
@@ -59,29 +62,70 @@ function ReviewHistory({ item }: { item: ReviewItemRecord }) {
   );
 }
 
+function maintainerChoseFocus(active: Element | null) {
+  return active instanceof HTMLElement && active.tabIndex >= 0;
+}
+
 export function ReviewLanePanel({
   lane,
   items,
   pendingCount,
   emptyCopy,
   now,
-  onApprove,
-  onReject,
-  onUpdateDraft,
+  itemActions,
+  onAct,
 }: {
   lane: ReviewLane;
   items: ReviewItemRecord[];
   pendingCount: number;
   emptyCopy: string;
   now: Date;
-  onApprove(id: string, options?: ApproveReviewItemOptions): void;
-  onReject(id: string, reason: string, notes?: string): void;
-  onUpdateDraft(id: string, draft: Record<string, unknown>): void;
+  itemActions: Record<string, ReviewItemAction>;
+  onAct: ActOnReviewItem;
 }) {
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [selectedFields, setSelectedFields] = useState<
     Record<string, string[]>
   >({});
+
+  const focusHandoff = useRef<{ id: string; neighbours: (string | undefined)[] } | null>(
+    null,
+  );
+  const disclosures = useRef(new Map<string, HTMLButtonElement>());
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    const gone = focusHandoff.current;
+    if (!gone) return;
+    if (items.find((item) => item.id === gone.id)?.status === "pending") return;
+    focusHandoff.current = null;
+    if (maintainerChoseFocus(document.activeElement)) return;
+    const target = [gone.id, ...gone.neighbours]
+      .map((id) => (id ? disclosures.current.get(id) : undefined))
+      .find((button) => button !== undefined);
+    (target ?? headingRef.current)?.focus();
+  }, [items]);
+
+  async function act(
+    itemId: string,
+    request: ReviewItemRequest,
+    button: HTMLElement | null,
+  ) {
+    const decision = request.kind !== "save-draft";
+    if (decision) {
+      const index = items.findIndex((item) => item.id === itemId);
+      focusHandoff.current = {
+        id: itemId,
+        neighbours: [items[index + 1]?.id, items[index - 1]?.id],
+      };
+    }
+    const ok = await onAct(itemId, request);
+    if (!ok) {
+      if (decision && focusHandoff.current?.id === itemId) focusHandoff.current = null;
+      keepFocusAfterFailure(button);
+    }
+    return ok;
+  }
 
   function toggleExpanded(itemId: string) {
     setExpandedItemId((current) => (current === itemId ? null : itemId));
@@ -99,7 +143,11 @@ export function ReviewLanePanel({
 
   return (
     <section aria-label={`${reviewLaneLabels[lane]} lane`}>
-      <h3 className="font-display text-xl uppercase text-ink">
+      <h3
+        ref={headingRef}
+        tabIndex={-1}
+        className="font-display text-xl uppercase text-ink"
+      >
         {reviewLaneLabels[lane]}
       </h3>
       <p className="font-mono text-label uppercase tracking-[0.14em] text-ink-faint">
@@ -114,6 +162,8 @@ export function ReviewLanePanel({
             const formattedStart = startsAt
               ? formatReviewEventStart(startsAt)
               : null;
+            const action = itemActions[item.id];
+            const chosenFields = selectedFields[item.id] ?? [];
             const pastPendingDraft =
               item.status === "pending" && isPastEventDraft(item, now);
             return (
@@ -122,6 +172,10 @@ export function ReviewLanePanel({
                   <div className="min-w-0 flex-1">
                     <button
                       type="button"
+                      ref={(node) => {
+                        if (node) disclosures.current.set(item.id, node);
+                        else disclosures.current.delete(item.id);
+                      }}
                       aria-expanded={expandedItemId === item.id}
                       aria-controls={
                         expandedItemId === item.id
@@ -150,29 +204,43 @@ export function ReviewLanePanel({
                     <div
                       role="group"
                       aria-label={`Actions for ${draftTitle(item)}`}
-                      className="flex flex-wrap gap-2"
+                      className="flex flex-wrap items-start gap-2"
                     >
                       {item.lane === "proposed-update" && item.fieldDiffs ? (
                         <Button
-                          onClick={() => {
-                            const fields = selectedFields[item.id] ?? [];
-                            if (fields.length === 0) return;
-                            onApprove(item.id, { acceptedFields: fields });
-                          }}
+                          onClick={(event) =>
+                            act(
+                              item.id,
+                              {
+                                kind: "accept-selected",
+                                acceptedFields: chosenFields,
+                              },
+                              event.currentTarget,
+                            )
+                          }
                           disabled={
-                            (selectedFields[item.id] ?? []).length === 0
+                            action !== undefined || chosenFields.length === 0
                           }
                         >
-                          Accept selected
+                          {action === "accept-selected"
+                            ? "Accepting…"
+                            : `Accept selected (${chosenFields.length})`}
                         </Button>
                       ) : (
-                        <Button onClick={() => onApprove(item.id)}>
-                          Approve
+                        <Button
+                          disabled={action !== undefined}
+                          onClick={(event) =>
+                            act(item.id, { kind: "approve" }, event.currentTarget)
+                          }
+                        >
+                          {action === "approve" ? "Approving…" : "Approve"}
                         </Button>
                       )}
                       <RejectButton
+                        rejecting={action === "reject"}
+                        itemBusy={action !== undefined}
                         onReject={(reason, notes) =>
-                          onReject(item.id, reason, notes)
+                          act(item.id, { kind: "reject", reason, notes }, null)
                         }
                       />
                     </div>
@@ -183,10 +251,10 @@ export function ReviewLanePanel({
                   <ReviewItemDetail
                     id={`review-item-${item.id}`}
                     item={item}
-                    selectedFields={selectedFields[item.id] ?? []}
+                    selectedFields={chosenFields}
                     onToggleField={(field) => toggleField(item.id, field)}
-                    onApprove={(options) => onApprove(item.id, options)}
-                    onUpdateDraft={(draft) => onUpdateDraft(item.id, draft)}
+                    action={action}
+                    onAct={(request, button) => act(item.id, request, button)}
                   />
                 ) : null}
               </li>

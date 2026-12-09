@@ -1,43 +1,88 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 
 import { Field } from "../form-primitives";
+import { keepFocusAfterFailure } from "./action-focus";
 
 export function RejectButton({
+  rejecting,
+  itemBusy,
   onReject,
 }: {
-  onReject(reason: string, notes?: string): void;
+  rejecting: boolean;
+  itemBusy: boolean;
+  onReject(reason: string, notes?: string): Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const reasonRef = useRef<HTMLInputElement>(null);
+  const rejectRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    if (open) {
+      reasonRef.current?.focus();
+    } else if (returnFocus.current) {
+      returnFocus.current = false;
+      rejectRef.current?.focus();
+    }
+  }, [open]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const confirm = event.nativeEvent instanceof SubmitEvent
+      ? event.nativeEvent.submitter
+      : null;
     const reason = String(form.get("reason") ?? "").trim();
     const notes = String(form.get("notes") ?? "").trim();
-    if (!reason) return;
-    onReject(reason, notes || undefined);
+    if (!reason) {
+      setError("Enter a reason for rejecting this item.");
+      reasonRef.current?.focus();
+      return;
+    }
+    setError(null);
+    if (await onReject(reason, notes || undefined)) {
+      setOpen(false);
+    } else if (confirm instanceof HTMLElement) {
+      keepFocusAfterFailure(confirm);
+    }
+  }
+
+  function cancel() {
+    returnFocus.current = true;
+    setError(null);
     setOpen(false);
   }
 
   if (!open) {
-    return <Button onClick={() => setOpen(true)}>Reject</Button>;
+    return (
+      <Button ref={rejectRef} disabled={itemBusy} onClick={() => setOpen(true)}>
+        Reject
+      </Button>
+    );
   }
 
   return (
     <form
+      noValidate
       onSubmit={handleSubmit}
-      className="grid gap-3 border border-rule p-3"
+      onInput={() => setError(null)}
+      className="grid basis-full gap-3 border border-rule p-3 sm:max-w-md"
       aria-label="Reject review item"
     >
-      <Field label="Reason" name="reason" />
+      <Field label="Reason" name="reason" error={error} inputRef={reasonRef} />
       <Field label="Notes" name="notes" required={false} />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit">Confirm</Button>
-        <Button onClick={() => setOpen(false)}>Cancel</Button>
+        <Button type="submit" disabled={itemBusy}>
+          {rejecting ? "Rejecting…" : "Confirm"}
+        </Button>
+        <Button disabled={itemBusy} onClick={cancel}>
+          Cancel
+        </Button>
       </div>
     </form>
   );

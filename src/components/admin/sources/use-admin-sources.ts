@@ -14,12 +14,13 @@ import {
   type AdminSession,
 } from "../use-admin-session";
 import type {
-  ApproveReviewItemOptions,
   RefreshRunLogRecord,
   RefreshRunRecord,
   RefreshRunSnapshot,
   RefreshTargetOutcomeRecord,
+  ReviewItemAction,
   ReviewItemRecord,
+  ReviewItemRequest,
 } from "../review/types";
 import type {
   CreateSourceOwnerInput,
@@ -53,14 +54,66 @@ function normalizeSources(
   };
 }
 
-type ReviewActionBody = ApproveReviewItemOptions & {
-  reason?: string;
-  notes?: string;
+type ReviewItemWire = {
+  method: "PATCH" | "POST";
+  body: Record<string, unknown>;
 };
 
-type ReviewActionRequest =
-  | ({ action: "approve" | "reject"; id: string } & ReviewActionBody)
-  | { action: "reject-expired"; city: string };
+function reviewItemWire(id: string, request: ReviewItemRequest): ReviewItemWire {
+  switch (request.kind) {
+    case "approve":
+      return { method: "POST", body: { action: "approve", id } };
+    case "accept-selected":
+      return {
+        method: "POST",
+        body: { action: "approve", id, acceptedFields: request.acceptedFields },
+      };
+    case "approve-with-edits":
+      return {
+        method: "POST",
+        body: { action: "approve", id, editedDraft: request.editedDraft },
+      };
+    case "reject":
+      return {
+        method: "POST",
+        body: { action: "reject", id, reason: request.reason, notes: request.notes },
+      };
+    case "save-draft":
+      return {
+        method: "PATCH",
+        body: { id, input: { normalizedDraft: request.normalizedDraft } },
+      };
+  }
+}
+
+function reviewItemCopy(request: ReviewItemRequest) {
+  if (request.kind === "save-draft") {
+    return {
+      pending: "Saving draft",
+      done: "Draft saved",
+      failed: "Draft update failed",
+    };
+  }
+  return formatAdminChange(
+    "reviewItem",
+    request.kind === "reject" ? "reject" : "approve",
+  );
+}
+
+function shownBeforeReload(
+  item: ReviewItemRecord,
+  request: ReviewItemRequest,
+): ReviewItemRecord {
+  if (request.kind === "reject") {
+    return {
+      ...item,
+      status: "rejected",
+      rejectionReason: request.reason,
+      reviewNotes: request.notes ?? null,
+    };
+  }
+  return { ...item, status: "approved" };
+}
 
 export function useAdminSources(session: AdminSession) {
   const {
@@ -216,6 +269,28 @@ export function useAdminSources(session: AdminSession) {
     sessionKey,
   ]);
 
+  const reloadAfterChange = useCallback(
+    async (key: number, done: string) => {
+      const reloadError = await reload().then(
+        () => null,
+        (error: unknown) => error,
+      );
+      if (sessionKeyRef.current !== key) return;
+      if (reloadError === null) {
+        announce(done);
+        return;
+      }
+      const message = `${done}, but the list could not be reloaded. Reload the page to see the change.`;
+      reportActionFailure(
+        isUnauthorizedAdminError(reloadError)
+          ? new AdminRequestError(401, message)
+          : new Error(message),
+        message,
+      );
+    },
+    [announce, reload, reportActionFailure],
+  );
+
   const mutate = useCallback(
     async (
       method: "DELETE" | "PATCH" | "POST",
@@ -242,27 +317,9 @@ export function useAdminSources(session: AdminSession) {
       if (!response.ok) {
         throw new AdminRequestError(response.status, body.error ?? change.failed);
       }
-      // The change has landed. A failed reload must not read as a failed
-      // change, or the maintainer would send it again.
-      const reloadError = await reload().then(
-        () => null,
-        (error: unknown) => error,
-      );
-      if (sessionKeyRef.current !== key) return;
-      if (reloadError === null) {
-        announce(change.done);
-        return;
-      }
-      // Still locks on a refused reload, but says the change was saved.
-      const message = `${change.done}, but the list could not be reloaded. Reload the page to see the change.`;
-      reportActionFailure(
-        isUnauthorizedAdminError(reloadError)
-          ? new AdminRequestError(401, message)
-          : new Error(message),
-        message,
-      );
+      await reloadAfterChange(key, change.done);
     },
-    [adminHeaders, announce, reload, reportActionFailure],
+    [adminHeaders, announce, reloadAfterChange],
   );
 
   const runMutation = useCallback(
@@ -427,14 +484,17 @@ export function useAdminSources(session: AdminSession) {
   }, [adminHeaders, announce, fail, reload, reportActionFailure]);
 
   const postReviewAction = useCallback(
-    async (body: ReviewActionRequest, fallbackMessage: string) => {
+    async (
+      body: Record<string, unknown>,
+      fallbackMessage: string,
+      method: "PATCH" | "POST" = "POST",
+    ) => {
       const response = await fetch("/api/admin/review-items", {
-        method: "POST",
+        method,
         headers: { "Content-Type": "application/json", ...adminHeaders() },
         body: JSON.stringify(body),
       });
       const payload = (await response.json()) as {
-        reviewItem?: ReviewItemRecord;
         rejectedCount?: number;
         error?: string;
       };
@@ -449,38 +509,47 @@ export function useAdminSources(session: AdminSession) {
     [adminHeaders],
   );
 
-  const decideReviewItem = useCallback(
-    async (
-      action: "approve" | "reject",
-      itemId: string,
-      extra?: ReviewActionBody,
-    ) => {
-      const change = formatAdminChange("reviewItem", action);
+  const itemsInFlight = useRef(new Set<string>());
+  const [reviewItemActions, setReviewItemActions] = useState<
+    Record<string, ReviewItemAction>
+  >({});
+
+  const actOnReviewItem = useCallback(
+    async (itemId: string, request: ReviewItemRequest): Promise<boolean> => {
+      if (itemsInFlight.current.has(itemId)) return false;
+      itemsInFlight.current.add(itemId);
+      setReviewItemActions((current) => ({ ...current, [itemId]: request.kind }));
       const key = sessionKeyRef.current;
+      const copy = reviewItemCopy(request);
       try {
-        announce(change.pending);
-        await postReviewAction({ action, id: itemId, ...extra }, change.failed);
-        await reload();
-        if (sessionKeyRef.current === key) announce(change.done);
+        announce(copy.pending);
+        const { method, body } = reviewItemWire(itemId, request);
+        await postReviewAction(body, copy.failed, method);
+        if (sessionKeyRef.current === key && request.kind !== "save-draft") {
+          setRefreshSnapshot((current) => ({
+            ...current,
+            reviewItems: current.reviewItems.map((item) =>
+              item.id === itemId ? shownBeforeReload(item, request) : item,
+            ),
+          }));
+        }
+        await reloadAfterChange(key, copy.done);
+        return true;
       } catch (error) {
         if (sessionKeyRef.current === key) {
-          reportActionFailure(error, change.failed);
+          reportActionFailure(error, copy.failed);
         }
+        return false;
+      } finally {
+        itemsInFlight.current.delete(itemId);
+        setReviewItemActions((current) =>
+          Object.fromEntries(
+            Object.entries(current).filter(([id]) => id !== itemId),
+          ),
+        );
       }
     },
-    [announce, postReviewAction, reload, reportActionFailure],
-  );
-
-  const approveReviewItem = useCallback(
-    (itemId: string, options?: ApproveReviewItemOptions) =>
-      decideReviewItem("approve", itemId, options),
-    [decideReviewItem],
-  );
-
-  const rejectReviewItem = useCallback(
-    (itemId: string, reason: string, notes?: string) =>
-      decideReviewItem("reject", itemId, { reason, notes }),
-    [decideReviewItem],
+    [announce, postReviewAction, reloadAfterChange, reportActionFailure],
   );
 
   const rejectExpiredReviewItems = useCallback(async () => {
@@ -520,37 +589,6 @@ export function useAdminSources(session: AdminSession) {
     reportActionFailure,
   ]);
 
-  const updateReviewDraft = useCallback(
-    async (itemId: string, draft: Record<string, unknown>) => {
-      const key = sessionKeyRef.current;
-      try {
-        announce("Saving draft");
-        const response = await fetch("/api/admin/review-items", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json", ...adminHeaders() },
-          body: JSON.stringify({ id: itemId, input: { normalizedDraft: draft } }),
-        });
-        const body = (await response.json()) as {
-          reviewItem?: ReviewItemRecord;
-          error?: string;
-        };
-        if (!response.ok) {
-          throw new AdminRequestError(
-            response.status,
-            body.error ?? "Draft update failed",
-          );
-        }
-        await reload();
-        if (sessionKeyRef.current === key) announce("Draft saved");
-      } catch (error) {
-        if (sessionKeyRef.current === key) {
-          reportActionFailure(error, "Draft update failed");
-        }
-      }
-    },
-    [adminHeaders, announce, reload, reportActionFailure],
-  );
-
   return {
     snapshot,
     refreshSnapshot,
@@ -570,9 +608,8 @@ export function useAdminSources(session: AdminSession) {
     deleteSourceTarget,
     setSourceTargetEnabled,
     runRefresh,
-    approveReviewItem,
-    rejectReviewItem,
+    reviewItemActions,
+    actOnReviewItem,
     rejectExpiredReviewItems,
-    updateReviewDraft,
   };
 }

@@ -9,7 +9,8 @@ import { isPastEventDraft, sortLaneReviewItems } from "./format";
 import { ReviewLanePanel } from "./review-lane-panel";
 import {
   reviewLanes,
-  type ApproveReviewItemOptions,
+  type ActOnReviewItem,
+  type ReviewItemAction,
   reviewStatusFilters,
   reviewStatusParam,
   type ReviewItemRecord,
@@ -19,16 +20,14 @@ export function ReviewLanes({
   reviewItems,
   isRejectingExpired,
   onRejectExpired,
-  onApprove,
-  onReject,
-  onUpdateDraft,
+  itemActions,
+  onAct,
 }: {
   reviewItems: ReviewItemRecord[];
   isRejectingExpired: boolean;
   onRejectExpired(): void;
-  onApprove(id: string, options?: ApproveReviewItemOptions): void;
-  onReject(id: string, reason: string, notes?: string): void;
-  onUpdateDraft(id: string, draft: Record<string, unknown>): void;
+  itemActions: Record<string, ReviewItemAction>;
+  onAct: ActOnReviewItem;
 }) {
   const [reviewStatusFilter, setReviewStatusFilter] = useQueryChoice(
     reviewStatusParam,
@@ -97,9 +96,8 @@ export function ReviewLanes({
               pendingCount={pendingCount}
               emptyCopy={emptyCopy}
               now={reviewNow}
-              onApprove={onApprove}
-              onReject={onReject}
-              onUpdateDraft={onUpdateDraft}
+              itemActions={itemActions}
+              onAct={onAct}
             />
           );
         })}

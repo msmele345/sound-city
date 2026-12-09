@@ -1,84 +1,138 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 
-import { Field } from "../form-primitives";
+import { Field, ReadOnlyField, TextAreaField } from "../form-primitives";
+import { draftFields, readDraft } from "./draft-fields";
 import {
   draftFieldLabel,
   draftTitle,
   evidenceEntries,
   formatDraftField,
 } from "./format";
-import type { ApproveReviewItemOptions, ReviewItemRecord } from "./types";
+import type {
+  ReviewItemAction,
+  ReviewItemRecord,
+  ReviewItemRequest,
+} from "./types";
 
-const jsonDraftKeys = new Set(["styles", "artistSlugs"]);
-
-function draftFromForm(form: FormData) {
-  const draft: Record<string, unknown> = {};
-  for (const [key, value] of form.entries()) {
-    if (jsonDraftKeys.has(key) && typeof value === "string") {
-      try {
-        draft[key] = JSON.parse(value);
-      } catch {
-        draft[key] = value;
-      }
-    } else {
-      draft[key] = value;
-    }
-  }
-  return draft;
-}
-
-function inputValue(value: unknown) {
-  if (typeof value === "string" || typeof value === "number") {
-    return String(value);
-  }
-  return Array.isArray(value) ? JSON.stringify(value) : "";
-}
+const changeValueClass =
+  "mt-1 block font-sans text-meta normal-case tracking-normal text-ink";
 
 const sectionLabelClass =
   "font-mono text-label uppercase tracking-[0.14em] text-ink-faint";
 
 function EditableDraft({
   item,
-  onApprove,
-  onUpdateDraft,
+  action,
+  onAct,
 }: {
   item: ReviewItemRecord;
-  onApprove(options: ApproveReviewItemOptions): void;
-  onUpdateDraft(draft: Record<string, unknown>): void;
+  action: ReviewItemAction | undefined;
+  onAct(request: ReviewItemRequest, button: HTMLElement | null): Promise<boolean>;
 }) {
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    onUpdateDraft(draftFromForm(new FormData(event.currentTarget)));
+  const fields = draftFields(item.normalizedDraft);
+  const [problem, setProblem] = useState<{ key: string; error: string } | null>(
+    null,
+  );
+
+  function send(
+    form: HTMLFormElement,
+    request: (draft: Record<string, unknown>) => ReviewItemRequest,
+    button: HTMLElement | null,
+  ) {
+    const result = readDraft(fields, new FormData(form));
+    if (!result.ok) {
+      setProblem({ key: result.key, error: result.error });
+      const control = form.elements.namedItem(result.key);
+      if (control instanceof HTMLElement) control.focus();
+      return;
+    }
+    setProblem(null);
+    void onAct(request(result.draft), button);
   }
 
   return (
-    <form aria-label={`Edit ${draftTitle(item)}`} onSubmit={handleSubmit}>
+    <form
+      aria-label={`Edit ${draftTitle(item)}`}
+      noValidate
+      onInput={() => setProblem(null)}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const submitter =
+          event.nativeEvent instanceof SubmitEvent
+            ? event.nativeEvent.submitter
+            : null;
+        send(
+          event.currentTarget,
+          (normalizedDraft) => ({ kind: "save-draft", normalizedDraft }),
+          submitter,
+        );
+      }}
+    >
       <p className={`mb-2 ${sectionLabelClass}`}>Edit draft</p>
       <div className="grid gap-3">
-        {Object.entries(item.normalizedDraft).map(([key, value]) => (
-          <Field
-            key={key}
-            label={draftFieldLabel(key)}
-            name={key}
-            required={false}
-            defaultValue={inputValue(value)}
-          />
-        ))}
+        {fields.map((field) => {
+          const error = problem?.key === field.key ? problem.error : null;
+          switch (field.kind) {
+            case "fixed":
+              return (
+                <ReadOnlyField
+                  key={field.key}
+                  label={field.label}
+                  value={field.shown}
+                />
+              );
+            case "list":
+              return (
+                <TextAreaField
+                  key={field.key}
+                  label={field.label}
+                  name={field.key}
+                  defaultValue={field.initial}
+                />
+              );
+            default:
+              return (
+                <Field
+                  key={field.key}
+                  label={field.label}
+                  name={field.key}
+                  required={false}
+                  type={
+                    field.kind === "chicago-time"
+                      ? "datetime-local"
+                      : field.kind === "number"
+                        ? "number"
+                        : "text"
+                  }
+                  defaultValue={field.initial}
+                  error={error}
+                />
+              );
+          }
+        })}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button type="submit">Save draft</Button>
+        <Button type="submit" disabled={action !== undefined}>
+          {action === "save-draft" ? "Saving…" : "Save draft"}
+        </Button>
         <Button
+          disabled={action !== undefined}
           onClick={(event) => {
             const form = event.currentTarget.form;
             if (!form) return;
-            onApprove({ editedDraft: draftFromForm(new FormData(form)) });
+            send(
+              form,
+              (editedDraft) => ({ kind: "approve-with-edits", editedDraft }),
+              event.currentTarget,
+            );
           }}
         >
-          Approve with edits
+          {action === "approve-with-edits" ? "Approving…" : "Approve with edits"}
         </Button>
       </div>
     </form>
@@ -124,24 +178,25 @@ function FieldChanges({
       <ul className="mt-2 space-y-2">
         {diffs.map(([field, diff]) => {
           const label = draftFieldLabel(field);
-          const change = `${formatDraftField(field, diff.current) ?? "None"} → ${formatDraftField(field, diff.proposed) ?? "None"}`;
+          const current = formatDraftField(field, diff.current) ?? "None";
+          const proposed = formatDraftField(field, diff.proposed) ?? "None";
           return (
             <li key={field} className="break-words text-meta text-ink-dim">
               {selectable ? (
-                <label className="flex min-h-9 items-center gap-2 pointer-coarse:min-h-11">
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(field)}
-                    onChange={() => onToggleField(field)}
-                    className="accent-signal"
-                  />
-                  <span>
-                    {label}: {change}
+                <Chip
+                  pressed={selected.includes(field)}
+                  checked={selected.includes(field)}
+                  onChange={() => onToggleField(field)}
+                >
+                  <span className="block">
+                    <span className="block">{label} </span>
+                    <span className={changeValueClass}>Now: {current} </span>
+                    <span className={changeValueClass}>Proposed: {proposed}</span>
                   </span>
-                </label>
+                </Chip>
               ) : (
                 <span>
-                  {label}: {change}
+                  {label}: {current} → {proposed}
                 </span>
               )}
             </li>
@@ -191,15 +246,15 @@ export function ReviewItemDetail({
   item,
   selectedFields,
   onToggleField,
-  onApprove,
-  onUpdateDraft,
+  action,
+  onAct,
 }: {
   id: string;
   item: ReviewItemRecord;
   selectedFields: string[];
   onToggleField(field: string): void;
-  onApprove(options: ApproveReviewItemOptions): void;
-  onUpdateDraft(draft: Record<string, unknown>): void;
+  action: ReviewItemAction | undefined;
+  onAct(request: ReviewItemRequest, button: HTMLElement | null): Promise<boolean>;
 }) {
   return (
     <div
@@ -209,11 +264,7 @@ export function ReviewItemDetail({
       className="mt-3 border-t border-rule pt-3"
     >
       {item.status === "pending" ? (
-        <EditableDraft
-          item={item}
-          onApprove={onApprove}
-          onUpdateDraft={onUpdateDraft}
-        />
+        <EditableDraft item={item} action={action} onAct={onAct} />
       ) : (
         <ReadOnlyDraft item={item} />
       )}
