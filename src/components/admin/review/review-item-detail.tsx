@@ -1,0 +1,228 @@
+"use client";
+
+import type { FormEvent } from "react";
+
+import { Button } from "@/components/ui/button";
+
+import { Field } from "../form-primitives";
+import {
+  draftFieldLabel,
+  draftTitle,
+  evidenceEntries,
+  formatDraftValue,
+} from "./format";
+import type { ApproveReviewItemOptions, ReviewItemRecord } from "./types";
+
+const jsonDraftKeys = new Set(["styles", "artistSlugs"]);
+
+function draftFromForm(form: FormData) {
+  const draft: Record<string, unknown> = {};
+  for (const [key, value] of form.entries()) {
+    if (jsonDraftKeys.has(key) && typeof value === "string") {
+      try {
+        draft[key] = JSON.parse(value);
+      } catch {
+        draft[key] = value;
+      }
+    } else {
+      draft[key] = value;
+    }
+  }
+  return draft;
+}
+
+function inputValue(value: unknown) {
+  if (typeof value === "string" || typeof value === "number") {
+    return String(value);
+  }
+  return Array.isArray(value) ? JSON.stringify(value) : "";
+}
+
+const sectionLabelClass =
+  "font-mono text-label uppercase tracking-[0.14em] text-ink-faint";
+
+function EditableDraft({
+  item,
+  onApprove,
+  onUpdateDraft,
+}: {
+  item: ReviewItemRecord;
+  onApprove(options: ApproveReviewItemOptions): void;
+  onUpdateDraft(draft: Record<string, unknown>): void;
+}) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onUpdateDraft(draftFromForm(new FormData(event.currentTarget)));
+  }
+
+  return (
+    <form aria-label={`Edit ${draftTitle(item)}`} onSubmit={handleSubmit}>
+      <p className={`mb-2 ${sectionLabelClass}`}>Edit draft</p>
+      <div className="grid gap-3">
+        {Object.entries(item.normalizedDraft).map(([key, value]) => (
+          <Field
+            key={key}
+            label={draftFieldLabel(key)}
+            name={key}
+            required={false}
+            defaultValue={inputValue(value)}
+          />
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button type="submit">Save draft</Button>
+        <Button
+          onClick={(event) => {
+            const form = event.currentTarget.form;
+            if (!form) return;
+            onApprove({ editedDraft: draftFromForm(new FormData(form)) });
+          }}
+        >
+          Approve with edits
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function ReadOnlyDraft({ item }: { item: ReviewItemRecord }) {
+  const rows = Object.entries(item.normalizedDraft).flatMap(([key, value]) => {
+    const text = formatDraftValue(value);
+    return text === null ? [] : [{ key, label: draftFieldLabel(key), text }];
+  });
+  return (
+    <div>
+      <p className={`mb-2 ${sectionLabelClass}`}>Draft</p>
+      <dl className="grid gap-2">
+        {rows.map(({ key, label, text }) => (
+          <div key={key}>
+            <dt className={sectionLabelClass}>{label}</dt>
+            <dd className="break-words text-body text-ink">{text}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function FieldChanges({
+  item,
+  selected,
+  onToggleField,
+}: {
+  item: ReviewItemRecord;
+  selected: string[];
+  onToggleField(field: string): void;
+}) {
+  const diffs = Object.entries(item.fieldDiffs ?? {});
+  if (diffs.length === 0) return null;
+  const selectable = item.status === "pending" && item.lane === "proposed-update";
+
+  return (
+    <div className="mt-4">
+      <p className={sectionLabelClass}>Field changes</p>
+      <ul className="mt-2 space-y-2">
+        {diffs.map(([field, diff]) => {
+          const label = draftFieldLabel(field);
+          const change = `${formatDraftValue(diff.current) ?? "None"} → ${formatDraftValue(diff.proposed) ?? "None"}`;
+          return (
+            <li key={field} className="break-words text-meta text-ink-dim">
+              {selectable ? (
+                <label className="flex min-h-9 items-center gap-2 pointer-coarse:min-h-11">
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(field)}
+                    onChange={() => onToggleField(field)}
+                    className="accent-signal"
+                  />
+                  <span>
+                    {label}: {change}
+                  </span>
+                </label>
+              ) : (
+                <span>
+                  {label}: {change}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function Evidence({ item }: { item: ReviewItemRecord }) {
+  const entries = evidenceEntries(item);
+  return (
+    <div className="mt-4">
+      <p className={sectionLabelClass}>Evidence</p>
+      {entries.length === 0 ? (
+        <p className="mt-1 text-meta text-ink-dim">
+          No evidence links for this item.
+        </p>
+      ) : (
+        <ul className="mt-1 space-y-1">
+          {entries.map((entry, index) => (
+            <li key={index} className="break-words text-meta text-ink-dim">
+              {entry.kind === "link" ? (
+                <a
+                  href={entry.url}
+                  title={entry.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline hover:text-signal"
+                >
+                  {entry.label}
+                </a>
+              ) : (
+                entry.value
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function ReviewItemDetail({
+  id,
+  item,
+  selectedFields,
+  onToggleField,
+  onApprove,
+  onUpdateDraft,
+}: {
+  id: string;
+  item: ReviewItemRecord;
+  selectedFields: string[];
+  onToggleField(field: string): void;
+  onApprove(options: ApproveReviewItemOptions): void;
+  onUpdateDraft(draft: Record<string, unknown>): void;
+}) {
+  return (
+    <div
+      id={id}
+      role="region"
+      aria-label={`Details for ${draftTitle(item)}`}
+      className="mt-3 border-t border-rule pt-3"
+    >
+      {item.status === "pending" ? (
+        <EditableDraft
+          item={item}
+          onApprove={onApprove}
+          onUpdateDraft={onUpdateDraft}
+        />
+      ) : (
+        <ReadOnlyDraft item={item} />
+      )}
+      <FieldChanges
+        item={item}
+        selected={selectedFields}
+        onToggleField={onToggleField}
+      />
+      <Evidence item={item} />
+    </div>
+  );
+}

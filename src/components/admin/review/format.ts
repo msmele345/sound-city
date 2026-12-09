@@ -46,6 +46,61 @@ export const reviewStatusLabels: Record<ReviewItemRecord["status"], string> = {
   rejected: "Rejected",
 };
 
+const draftFieldLabels: Record<string, string> = {
+  title: "Title",
+  venueSlug: "Venue",
+  venueName: "Venue",
+  artistSlugs: "Artists",
+  startsAt: "Starts at",
+  endsAt: "Ends at",
+  styles: "Styles",
+  ticketUrl: "Ticket link",
+  sourceUrl: "Page link",
+};
+
+/** A draft key in words: known keys by table, others from camelCase. */
+export function draftFieldLabel(key: string): string {
+  const known = draftFieldLabels[key];
+  if (known) return known;
+  const words = key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[-_]+/g, " ")
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** A draft value as text, or null when there is nothing to show. */
+export function formatDraftValue(value: unknown): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    const parts = value
+      .map((entry) => formatDraftValue(entry))
+      .filter((entry): entry is string => entry !== null);
+    return parts.length > 0 ? parts.join(", ") : null;
+  }
+  return JSON.stringify(value);
+}
+
+export type EvidenceEntry =
+  | { kind: "link"; label: string; url: string }
+  | { kind: "text"; value: string };
+
+/** Every source URL an item cites: http(s) ones as links, anything else as text. */
+export function evidenceEntries(item: ReviewItemRecord): EvidenceEntry[] {
+  const urls = item.evidence?.sourceUrls;
+  if (!Array.isArray(urls)) return [];
+  return urls.map((url): EvidenceEntry => {
+    const value = String(url);
+    return isHttpUrl(value)
+      ? { kind: "link", label: formatSourceDisplayName("", value) || value, url: value }
+      : { kind: "text", value };
+  });
+}
+
 export function draftTitle(item: ReviewItemRecord) {
   const title = item.normalizedDraft.title;
   return typeof title === "string" && title.trim() ? title : "Untitled draft";
