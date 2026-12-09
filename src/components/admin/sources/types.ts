@@ -104,38 +104,66 @@ export type UpdateSourceTargetInput = {
 
 export const cityId = "city_chicago";
 
-export const ownerKinds: SourceOwnerKind[] = [
-  "venue",
-  "artist",
-  "promoter",
-  "listing-platform",
-  "ticketing",
+type Option<Value extends string> = { value: Value; label: string };
+
+export type RefreshCadence = "manual" | "daily";
+
+export const ownerKindOptions: readonly Option<SourceOwnerKind>[] = [
+  { value: "venue", label: "Venue" },
+  { value: "artist", label: "Artist" },
+  { value: "promoter", label: "Promoter" },
+  { value: "listing-platform", label: "Listing platform" },
+  { value: "ticketing", label: "Ticketing" },
 ];
 
-export const sourceTypes: SourceType[] = [
-  "official-venue-calendar",
-  "artist-social",
-  "resident-advisor",
-  "ticketing",
-  "other",
+export const sourceTypeOptions: readonly Option<SourceType>[] = [
+  { value: "official-venue-calendar", label: "Official venue calendar" },
+  { value: "artist-social", label: "Artist social" },
+  { value: "resident-advisor", label: "Resident Advisor" },
+  { value: "ticketing", label: "Ticketing" },
+  { value: "other", label: "Other" },
 ];
 
-export const realParserStrategies: ParserStrategy[] = [
-  "venue-calendar",
-  "rss-event-feed",
-  "artist-social",
-  "resident-advisor",
+export const parserStrategyOptions: readonly Option<ParserStrategy>[] = [
+  { value: "venue-calendar", label: "Venue calendar" },
+  { value: "rss-event-feed", label: "RSS event feed" },
+  { value: "artist-social", label: "Artist social" },
+  { value: "resident-advisor", label: "Resident Advisor" },
+  { value: "dev-static", label: "Dev static" },
 ];
 
-export const trustLevels: TrustLevel[] = [
-  "primary",
-  "supporting",
-  "experimental",
+export const trustLevelOptions: readonly Option<TrustLevel>[] = [
+  { value: "primary", label: "Primary" },
+  { value: "supporting", label: "Supporting" },
+  { value: "experimental", label: "Experimental" },
 ];
 
-export const healthStatuses: HealthStatus[] = [
-  "healthy",
-  "degraded",
-  "failing",
-  "disabled",
+export const refreshCadenceOptions: readonly Option<RefreshCadence>[] = [
+  { value: "manual", label: "Manual" },
+  { value: "daily", label: "Daily" },
 ];
+
+export const healthStatusOptions: readonly Option<HealthStatus>[] = [
+  { value: "healthy", label: "Healthy" },
+  { value: "degraded", label: "Degraded" },
+  { value: "failing", label: "Failing" },
+  { value: "disabled", label: "Disabled" },
+];
+
+export function offeredParserStrategies(allowDevParser: boolean) {
+  return parserStrategyOptions.filter(
+    (option) => allowDevParser || option.value !== "dev-static",
+  );
+}
+
+export function withCurrentOption(
+  options: readonly Option<string>[],
+  current: string | undefined,
+  labelOptions: readonly Option<string>[] = options,
+): readonly Option<string>[] {
+  if (current === undefined || options.some((option) => option.value === current)) {
+    return options;
+  }
+  const label = labelOptions.find((option) => option.value === current)?.label ?? current;
+  return [...options, { value: current, label }];
+}

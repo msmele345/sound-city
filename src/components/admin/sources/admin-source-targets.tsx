@@ -1,13 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
-
 import { useAdminSourcesData } from "../admin-data";
 import { SectionHeading } from "../form-primitives";
 import { CreateSourceOwnerForm } from "./create-source-owner-form";
 import { CreateSourceTargetForm } from "./create-source-target-form";
 import { TargetsByOwner } from "./targets-by-owner";
-import { realParserStrategies, type ParserStrategy } from "./types";
 
 export function AdminSourceTargets({
   allowDevParser = false,
@@ -15,14 +12,6 @@ export function AdminSourceTargets({
   allowDevParser?: boolean;
 }) {
   const sources = useAdminSourcesData();
-
-  const parserStrategies = useMemo<ParserStrategy[]>(
-    () =>
-      allowDevParser
-        ? [...realParserStrategies, "dev-static"]
-        : realParserStrategies,
-    [allowDevParser],
-  );
 
   return (
     <>
@@ -52,13 +41,14 @@ export function AdminSourceTargets({
             index="Sources / 01"
           />
 
-          <CreateSourceOwnerForm onCreate={sources.createSourceOwner} />
-
-          <CreateSourceTargetForm
-            owners={sources.snapshot.owners}
-            parserStrategies={parserStrategies}
-            onCreate={sources.createSourceTarget}
-          />
+          <div>
+            <CreateSourceOwnerForm onCreate={sources.createSourceOwner} />
+            <CreateSourceTargetForm
+              owners={sources.snapshot.owners}
+              allowDevParser={allowDevParser}
+              onCreate={sources.createSourceTarget}
+            />
+          </div>
         </section>
 
         <section
@@ -75,7 +65,7 @@ export function AdminSourceTargets({
             owners={sources.snapshot.owners}
             targets={sources.snapshot.targets}
             healthByTarget={sources.snapshot.healthByTarget}
-            parserStrategies={parserStrategies}
+            allowDevParser={allowDevParser}
             onToggleEnabled={sources.setSourceTargetEnabled}
             onUpdateTarget={sources.updateSourceTarget}
             onDeleteOwner={sources.deleteSourceOwner}

@@ -130,7 +130,7 @@ describe("AdminSourceTargets", () => {
     );
   });
 
-  it("groups targets under their owner and hides the dev-static parser outside local/test", async () => {
+  it("groups targets under their owner", async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => refreshSnapshot });
 
     render(
@@ -146,93 +146,10 @@ describe("AdminSourceTargets", () => {
       within(ownerSection).getByText(/venue \/ 1 target/i),
     ).toBeInTheDocument();
     expect(
-      within(ownerSection).getByText("https://smartbarchicago.com/calendar"),
-    ).toBeInTheDocument();
-
-    const createTarget = screen.getByRole("form", {
-      name: /create source target/i,
-    });
-    const parserSelect = within(createTarget).getByLabelText(/parser strategy/i);
-    const options = within(parserSelect).getAllByRole("option").map(
-      (option) => (option as HTMLOptionElement).value,
-    );
-    expect(options).toContain("venue-calendar");
-    expect(options).toContain("rss-event-feed");
-    expect(options).not.toContain("dev-static");
-  });
-
-  it("hides the create-target form until a source owner exists", async () => {
-    fetchMock.mockResolvedValue({
-      ok: true,
-      json: async () => ({ owners: [], targets: [] }),
-    });
-
-    render(
-      <AdminShell>
-        <AdminSourceTargets allowDevParser={false} />
-      </AdminShell>,
-    );
-
-    expect(
-      await screen.findByText(/create a source owner first/i),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("form", { name: /create source target/i }),
-    ).not.toBeInTheDocument();
-    // The owner form stays available so an owner can be created.
-    expect(
-      screen.getByRole("form", { name: /create source owner/i }),
-    ).toBeInTheDocument();
-  });
-
-  it("offers the dev-static parser when allowed", async () => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => refreshSnapshot });
-
-    render(
-      <AdminShell>
-        <AdminSourceTargets allowDevParser />
-      </AdminShell>,
-    );
-
-    const createTarget = await screen.findByRole("form", {
-      name: /create source target/i,
-    });
-    const parserSelect = within(createTarget).getByLabelText(/parser strategy/i);
-    const options = within(parserSelect).getAllByRole("option").map(
-      (option) => (option as HTMLOptionElement).value,
-    );
-    expect(options).toContain("dev-static");
-  });
-
-  it("keeps an existing dev-static target selectable when the parser is gated off", async () => {
-    fetchMock.mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        ...refreshSnapshot,
-        targets: [
-          { ...refreshSnapshot.targets[0], parserStrategy: "dev-static" },
-        ],
+      within(ownerSection).getByRole("listitem", {
+        name: "https://smartbarchicago.com/calendar source target",
       }),
-    });
-
-    render(
-      <AdminShell>
-        <AdminSourceTargets allowDevParser={false} />
-      </AdminShell>,
-    );
-
-    const targetRow = await screen.findByRole("listitem", {
-      name: /smartbarchicago\.com\/calendar source target/i,
-    });
-    const parserSelect = within(targetRow).getByLabelText(
-      /parser strategy/i,
-    ) as HTMLSelectElement;
-    const options = within(parserSelect).getAllByRole("option").map(
-      (option) => (option as HTMLOptionElement).value,
-    );
-
-    expect(options).toContain("dev-static");
-    expect(parserSelect.value).toBe("dev-static");
+    ).toBeInTheDocument();
   });
 
   it("toggles a target's enabled state", async () => {

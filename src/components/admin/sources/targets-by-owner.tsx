@@ -2,32 +2,24 @@
 
 import { Button } from "@/components/ui/button";
 
+import { DeleteConfirm, FormGrid } from "../form-primitives";
+import { EditRecordForm } from "../record-form";
 import {
-  DeleteConfirm,
-  Field,
-  FormGrid,
-  formNumber,
-  formValue,
-  handleFormSubmit,
-  SelectField,
-  SubmitButton,
-} from "../form-primitives";
-import {
-  healthStatuses,
-  sourceTypes,
-  trustLevels,
-  type ParserStrategy,
-  type SourceOwnerRecord,
-  type SourceTargetHealthSummary,
-  type SourceTargetRecord,
-  type UpdateSourceTargetInput,
+  EditSourceTargetFields,
+  updateSourceTargetFromForm,
+} from "./source-target-fields";
+import type {
+  SourceOwnerRecord,
+  SourceTargetHealthSummary,
+  SourceTargetRecord,
+  UpdateSourceTargetInput,
 } from "./types";
 
 export function TargetsByOwner({
   owners,
   targets,
   healthByTarget,
-  parserStrategies,
+  allowDevParser,
   onToggleEnabled,
   onUpdateTarget,
   onDeleteOwner,
@@ -36,9 +28,9 @@ export function TargetsByOwner({
   owners: SourceOwnerRecord[];
   targets: SourceTargetRecord[];
   healthByTarget: Record<string, SourceTargetHealthSummary>;
-  parserStrategies: readonly ParserStrategy[];
+  allowDevParser: boolean;
   onToggleEnabled: (target: SourceTargetRecord) => void;
-  onUpdateTarget: (id: string, input: UpdateSourceTargetInput) => void;
+  onUpdateTarget: (id: string, input: UpdateSourceTargetInput) => Promise<boolean>;
   onDeleteOwner: (id: string) => Promise<boolean>;
   onDeleteTarget: (id: string) => Promise<boolean>;
 }) {
@@ -127,86 +119,19 @@ export function TargetsByOwner({
                       />
                     </div>
                   </div>
-                  <details className="mt-3">
-                    <summary className="cursor-pointer font-mono text-[0.68rem] uppercase tracking-[0.14em] text-signal">
-                      Edit
-                    </summary>
-                    <form
-                      aria-label={`Edit ${target.url}`}
-                      className="mt-3"
-                      onSubmit={handleFormSubmit((form) =>
-                        onUpdateTarget(target.id, {
-                          url: formValue(form, "url"),
-                          sourceType: formValue(form, "sourceType"),
-                          parserStrategy: formValue(form, "parserStrategy"),
-                          trustLevel: formValue(form, "trustLevel"),
-                          healthStatus: formValue(form, "healthStatus"),
-                          confidenceAdjustment:
-                            formNumber(form, "confidenceAdjustment") ?? 0,
-                          refreshCadence: formValue(form, "refreshCadence"),
-                          notes: formValue(form, "notes"),
-                        }),
-                      )}
-                    >
-                      <FormGrid>
-                        <Field
-                          label="Target URL"
-                          name="url"
-                          defaultValue={target.url}
-                        />
-                        <SelectField
-                          label="Source type"
-                          name="sourceType"
-                          options={sourceTypes}
-                          defaultValue={target.sourceType}
-                        />
-                        <SelectField
-                          label="Parser strategy"
-                          name="parserStrategy"
-                          options={
-                            parserStrategies.includes(target.parserStrategy)
-                              ? parserStrategies
-                              : [...parserStrategies, target.parserStrategy]
-                          }
-                          defaultValue={target.parserStrategy}
-                        />
-                        <SelectField
-                          label="Trust level"
-                          name="trustLevel"
-                          options={trustLevels}
-                          defaultValue={target.trustLevel}
-                        />
-                        <SelectField
-                          label="Health status"
-                          name="healthStatus"
-                          options={healthStatuses}
-                          defaultValue={target.healthStatus}
-                        />
-                        <Field
-                          label="Refresh cadence"
-                          name="refreshCadence"
-                          defaultValue={target.refreshCadence}
-                          required={false}
-                        />
-                        <Field
-                          label="Confidence adjustment"
-                          name="confidenceAdjustment"
-                          type="number"
-                          defaultValue={target.confidenceAdjustment}
-                          required={false}
-                        />
-                        <Field
-                          label="Notes"
-                          name="notes"
-                          defaultValue={target.notes}
-                          required={false}
-                        />
-                      </FormGrid>
-                      <div className="mt-4">
-                        <SubmitButton>Save changes</SubmitButton>
-                      </div>
-                    </form>
-                  </details>
+                  <EditRecordForm
+                    recordLabel={target.url}
+                    onSubmit={(form) =>
+                      onUpdateTarget(target.id, updateSourceTargetFromForm(form))
+                    }
+                  >
+                    <FormGrid>
+                      <EditSourceTargetFields
+                        target={target}
+                        allowDevParser={allowDevParser}
+                      />
+                    </FormGrid>
+                  </EditRecordForm>
                 </li>
               ))}
             </ol>
