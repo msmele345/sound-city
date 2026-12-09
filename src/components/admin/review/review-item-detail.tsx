@@ -33,7 +33,7 @@ function EditableDraft({
 }: {
   item: ReviewItemRecord;
   action: ReviewItemAction | undefined;
-  onAct(request: ReviewItemRequest): Promise<boolean>;
+  onAct(request: ReviewItemRequest, button: HTMLElement | null): Promise<boolean>;
 }) {
   const fields = draftFields(item.normalizedDraft);
   const [problem, setProblem] = useState<{ key: string; error: string } | null>(
@@ -43,6 +43,7 @@ function EditableDraft({
   function send(
     form: HTMLFormElement,
     request: (draft: Record<string, unknown>) => ReviewItemRequest,
+    button: HTMLElement | null,
   ) {
     const result = readDraft(fields, new FormData(form));
     if (!result.ok) {
@@ -52,7 +53,7 @@ function EditableDraft({
       return;
     }
     setProblem(null);
-    void onAct(request(result.draft));
+    void onAct(request(result.draft), button);
   }
 
   return (
@@ -62,10 +63,12 @@ function EditableDraft({
       onInput={() => setProblem(null)}
       onSubmit={(event) => {
         event.preventDefault();
-        send(event.currentTarget, (normalizedDraft) => ({
-          kind: "save-draft",
-          normalizedDraft,
-        }));
+        const submitter = (event.nativeEvent as SubmitEvent).submitter;
+        send(
+          event.currentTarget,
+          (normalizedDraft) => ({ kind: "save-draft", normalizedDraft }),
+          submitter,
+        );
       }}
     >
       <p className={`mb-2 ${sectionLabelClass}`}>Edit draft</p>
@@ -120,10 +123,11 @@ function EditableDraft({
           onClick={(event) => {
             const form = event.currentTarget.form;
             if (!form) return;
-            send(form, (editedDraft) => ({
-              kind: "approve-with-edits",
-              editedDraft,
-            }));
+            send(
+              form,
+              (editedDraft) => ({ kind: "approve-with-edits", editedDraft }),
+              event.currentTarget,
+            );
           }}
         >
           {action === "approve-with-edits" ? "Approving…" : "Approve with edits"}
@@ -248,7 +252,7 @@ export function ReviewItemDetail({
   selectedFields: string[];
   onToggleField(field: string): void;
   action: ReviewItemAction | undefined;
-  onAct(request: ReviewItemRequest): Promise<boolean>;
+  onAct(request: ReviewItemRequest, button: HTMLElement | null): Promise<boolean>;
 }) {
   return (
     <div

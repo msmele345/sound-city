@@ -587,3 +587,201 @@ describe("Reject", () => {
     ]);
   });
 });
+
+describe("A failed action keeps the maintainer's work", () => {
+  it("keeps draft edits when Save draft fails, and a retry sends them again", async () => {
+    const user = userEvent.setup();
+    mockServer([reviewItem({ id: "item_draft", normalizedDraft: { title: "Draft Night", styles: ["house"] } })]);
+    server.failWith = 500;
+    renderQueue();
+    const panel = await open(user, "Draft Night");
+    const form = within(panel).getByRole("form", { name: "Edit Draft Night" });
+
+    await user.type(within(form).getByLabelText("Title"), " Two");
+    await user.type(within(form).getByLabelText("Styles"), "{Enter}techno");
+    await user.click(within(form).getByRole("button", { name: "Save draft" }));
+
+    expect(await screen.findByRole("alert", { name: /admin error/i })).toHaveTextContent(
+      "The review service is down",
+    );
+    expect(within(form).getByLabelText("Title")).toHaveValue("Draft Night Two");
+    expect(within(form).getByRole("button", { name: "Save draft" })).toBeEnabled();
+    expect(within(form).getByRole("button", { name: "Save draft" })).toHaveFocus();
+
+    server.failWith = null;
+    await user.click(within(form).getByRole("button", { name: "Save draft" }));
+
+    await waitFor(() => expect(reviewCalls()).toHaveLength(2));
+    expect(reviewCalls()[1].body).toEqual({
+      id: "item_draft",
+      input: { normalizedDraft: { title: "Draft Night Two", styles: ["house", "techno"] } },
+    });
+    expect(screen.getByRole("status", { name: /admin status/i })).toHaveTextContent(
+      "Draft saved",
+    );
+  });
+
+  it("keeps the checked fields when Accept selected fails", async () => {
+    const user = userEvent.setup();
+    mockServer([update]);
+    server.failWith = 500;
+    renderQueue();
+    const panel = await open(user, "Bunker Signal");
+
+    await user.click(within(panel).getByRole("checkbox", { name: /^Styles/ }));
+    await user.click(
+      within(lane("Proposed update")).getByRole("button", { name: "Accept selected (1)" }),
+    );
+
+    await screen.findByRole("alert", { name: /admin error/i });
+    expect(within(panel).getByRole("checkbox", { name: /^Styles/ })).toBeChecked();
+    expect(
+      within(lane("Proposed update")).getByRole("button", { name: "Accept selected (1)" }),
+    ).toBeEnabled();
+  });
+
+  it("keeps the focus on Approve with edits after a failure", async () => {
+    const user = userEvent.setup();
+    mockServer([reviewItem({ id: "item_draft", normalizedDraft: { title: "Draft Night" } })]);
+    server.failWith = 500;
+    renderQueue();
+    const panel = await open(user, "Draft Night");
+
+    await user.click(within(panel).getByRole("button", { name: "Approve with edits" }));
+
+    await screen.findByRole("alert", { name: /admin error/i });
+    await waitFor(() =>
+      expect(within(panel).getByRole("button", { name: "Approve with edits" })).toHaveFocus(),
+    );
+  });
+});
+
+describe("A start time that cannot be sent", () => {
+  it("shows the problem on the field, focuses it, and sends nothing", async () => {
+    const user = userEvent.setup();
+    mockServer([
+      reviewItem({
+        id: "item_draft",
+        normalizedDraft: { title: "Draft Night", startsAt: "2099-06-13T17:00:00-05:00" },
+      }),
+    ]);
+    renderQueue();
+    const panel = await open(user, "Draft Night");
+    const start = within(panel).getByLabelText("Starts at (Chicago time)");
+
+    fireEvent.change(start, { target: { value: "" } });
+    await user.click(within(panel).getByRole("button", { name: "Save draft" }));
+
+    expect(start).toHaveAccessibleDescription("Enter a start date and time.");
+    expect(start).toHaveFocus();
+    expect(reviewCalls()).toHaveLength(0);
+  });
+});
+
+describe("After a decision", () => {
+  async function approve(user: ReturnType<typeof userEvent.setup>, title: string) {
+    await user.click(
+      within(actionsFor(title)).getByRole("button", { name: "Approve" }),
+    );
+  }
+
+  it("moves focus to the next item when the decided one leaves Pending", async () => {
+    const user = userEvent.setup();
+    mockServer([showA, showB, showC]);
+    renderQueue();
+    await screen.findByRole("button", { name: "Alpha Night" });
+
+    await approve(user, "Bravo Night");
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Charlie Night" })).toHaveFocus(),
+    );
+  });
+
+  it("moves focus to the previous item when the last one is decided", async () => {
+    const user = userEvent.setup();
+    mockServer([showA, showB, showC]);
+    renderQueue();
+    await screen.findByRole("button", { name: "Alpha Night" });
+
+    await approve(user, "Charlie Night");
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Bravo Night" })).toHaveFocus(),
+    );
+  });
+
+  it("moves focus to the lane heading when the lane is empty", async () => {
+    const user = userEvent.setup();
+    mockServer([showA]);
+    renderQueue();
+    await screen.findByRole("button", { name: "Alpha Night" });
+
+    await approve(user, "Alpha Night");
+
+    await waitFor(() =>
+      expect(
+        within(lane("New event")).getByRole("heading", { name: "New event" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("keeps focus on the decided item's own button while it stays listed under All", async () => {
+    const user = userEvent.setup();
+    navigationStub.search = "?status=all";
+    mockServer([showA, showB]);
+    renderQueue();
+    await screen.findByRole("button", { name: "Alpha Night" });
+
+    await approve(user, "Alpha Night");
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Alpha Night" })).toHaveFocus(),
+    );
+  });
+
+  it("leaves focus alone when the decision fails", async () => {
+    const user = userEvent.setup();
+    mockServer([showA, showB]);
+    server.failWith = 500;
+    renderQueue();
+    await screen.findByRole("button", { name: "Alpha Night" });
+
+    await approve(user, "Alpha Night");
+
+    await screen.findByRole("alert", { name: /admin error/i });
+    expect(screen.getByRole("button", { name: "Alpha Night" })).not.toHaveFocus();
+    expect(screen.getByRole("button", { name: "Bravo Night" })).not.toHaveFocus();
+  });
+});
+
+describe("Accept selected", () => {
+  it("takes the item out of Pending and drops the pending counts once it lands", async () => {
+    const user = userEvent.setup();
+    mockServer([update, showA]);
+    renderQueue();
+    const panel = await open(user, "Bunker Signal");
+
+    await user.click(within(panel).getByRole("checkbox", { name: /^Ticket link/ }));
+    await user.click(
+      within(lane("Proposed update")).getByRole("button", { name: "Accept selected (1)" }),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("listitem", { name: "Pending reviews: 1" }),
+      ).toBeInTheDocument(),
+    );
+    expect(
+      within(lane("Proposed update")).getByText("0 shown / 0 pending"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Review Queue, 1 pending review" }),
+    ).toBeInTheDocument();
+    expect(reviewCalls()[0].body).toEqual({
+      action: "approve",
+      id: "item_update",
+      acceptedFields: ["ticketUrl"],
+    });
+  });
+});
