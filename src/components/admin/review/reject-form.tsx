@@ -72,7 +72,7 @@ export function RejectButton({
       noValidate
       onSubmit={handleSubmit}
       onInput={() => setError(null)}
-      className="grid gap-3 border border-rule p-3"
+      className="grid basis-full gap-3 border border-rule p-3 sm:max-w-md"
       aria-label="Reject review item"
     >
       <Field label="Reason" name="reason" error={error} inputRef={reasonRef} />

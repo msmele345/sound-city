@@ -756,6 +756,24 @@ describe("After a decision", () => {
     expect(screen.getByRole("button", { name: "Charlie Night" })).toHaveFocus();
   });
 
+  it("still moves focus when a second click on the pending button left it on the page", async () => {
+    const user = userEvent.setup();
+    mockServer([showA, showB]);
+    server.hold = true;
+    renderQueue();
+    await screen.findByRole("button", { name: "Alpha Night" });
+
+    await approve(user, "Alpha Night");
+    // A click on a disabled button focuses the nearest focusable ancestor.
+    screen.getByRole("main").focus();
+    server.hold = false;
+    releaseHeld();
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Bravo Night" })).toHaveFocus(),
+    );
+  });
+
   it("leaves focus alone when the decision fails", async () => {
     const user = userEvent.setup();
     mockServer([showA, showB]);

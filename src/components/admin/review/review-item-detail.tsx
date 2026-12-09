@@ -63,7 +63,10 @@ function EditableDraft({
       onInput={() => setProblem(null)}
       onSubmit={(event) => {
         event.preventDefault();
-        const submitter = (event.nativeEvent as SubmitEvent).submitter;
+        const submitter =
+          event.nativeEvent instanceof SubmitEvent
+            ? event.nativeEvent.submitter
+            : null;
         send(
           event.currentTarget,
           (normalizedDraft) => ({ kind: "save-draft", normalizedDraft }),

@@ -97,10 +97,10 @@ export function ReviewLanePanel({
     if (!gone) return;
     if (items.find((item) => item.id === gone.id)?.status === "pending") return;
     leaving.current = null;
-    // Only rescue focus the decision dropped; never take it from where the
-    // maintainer moved it while the request ran.
+    // Never take focus from a control the maintainer moved to while the
+    // request ran. Focus on the page itself (body, main) was dropped, not chosen.
     const active = document.activeElement;
-    if (active && active !== document.body) return;
+    if (active instanceof HTMLElement && active.tabIndex >= 0) return;
     const target = [gone.id, ...gone.neighbours]
       .map((id) => (id ? disclosures.current.get(id) : undefined))
       .find((button) => button !== undefined);
@@ -165,6 +165,7 @@ export function ReviewLanePanel({
               ? formatReviewEventStart(startsAt)
               : null;
             const action = itemActions[item.id];
+            const chosenFields = selectedFields[item.id] ?? [];
             const pastPendingDraft =
               item.status === "pending" && isPastEventDraft(item, now);
             return (
@@ -205,7 +206,7 @@ export function ReviewLanePanel({
                     <div
                       role="group"
                       aria-label={`Actions for ${draftTitle(item)}`}
-                      className="flex flex-wrap gap-2"
+                      className="flex flex-wrap items-start gap-2"
                     >
                       {item.lane === "proposed-update" && item.fieldDiffs ? (
                         <Button
@@ -214,19 +215,18 @@ export function ReviewLanePanel({
                               item.id,
                               {
                                 kind: "accept-selected",
-                                acceptedFields: selectedFields[item.id] ?? [],
+                                acceptedFields: chosenFields,
                               },
                               event.currentTarget,
                             )
                           }
                           disabled={
-                            action !== undefined ||
-                            (selectedFields[item.id] ?? []).length === 0
+                            action !== undefined || chosenFields.length === 0
                           }
                         >
                           {action === "accept-selected"
                             ? "Accepting…"
-                            : `Accept selected (${(selectedFields[item.id] ?? []).length})`}
+                            : `Accept selected (${chosenFields.length})`}
                         </Button>
                       ) : (
                         <Button
@@ -253,7 +253,7 @@ export function ReviewLanePanel({
                   <ReviewItemDetail
                     id={`review-item-${item.id}`}
                     item={item}
-                    selectedFields={selectedFields[item.id] ?? []}
+                    selectedFields={chosenFields}
                     onToggleField={(field) => toggleField(item.id, field)}
                     action={action}
                     onAct={(request, button) => act(item.id, request, button)}

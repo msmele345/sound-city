@@ -2,8 +2,6 @@ import type { Page } from "playwright";
 
 import type { Shot } from "../../plan";
 
-type ReviewItem = { id: string; status: string; lane: string };
-
 async function compileReviewItemsRouteBeforeSeeding(page: Page, reviewApi: string) {
   await page.request.post(reviewApi, { data: {} });
 }
@@ -50,29 +48,6 @@ async function withReviewItems(page: Page) {
       },
     });
     await page.request.post(`${runsApi}?city=chicago`);
-
-    const { reviewItems } = (await (
-      await page.request.get(`${runsApi}?city=chicago`)
-    ).json()) as { reviewItems: ReviewItem[] };
-    const pending = (lane: string) =>
-      reviewItems.find((item) => item.status === "pending" && item.lane === lane);
-    const toApprove = pending("new-event");
-    const toReject = pending("stale-task");
-    if (toApprove) {
-      await page.request.post(reviewApi, {
-        data: { action: "approve", id: toApprove.id },
-      });
-    }
-    if (toReject) {
-      await page.request.post(reviewApi, {
-        data: {
-          action: "reject",
-          id: toReject.id,
-          reason: "The event is still on the venue calendar",
-          notes: "Checked the Smartbar calendar on Friday.",
-        },
-      });
-    }
   }
 
   await page.reload();
