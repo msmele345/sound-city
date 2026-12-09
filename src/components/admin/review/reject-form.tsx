@@ -8,13 +8,12 @@ import { Field } from "../form-primitives";
 import { keepFocusAfterFailure } from "./action-focus";
 
 export function RejectButton({
-  pending,
-  busy,
+  rejecting,
+  itemBusy,
   onReject,
 }: {
-  pending: boolean;
-  /** Another request for this item is in flight. */
-  busy: boolean;
+  rejecting: boolean;
+  itemBusy: boolean;
   onReject(reason: string, notes?: string): Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
@@ -61,7 +60,7 @@ export function RejectButton({
 
   if (!open) {
     return (
-      <Button ref={rejectRef} disabled={busy} onClick={() => setOpen(true)}>
+      <Button ref={rejectRef} disabled={itemBusy} onClick={() => setOpen(true)}>
         Reject
       </Button>
     );
@@ -78,10 +77,10 @@ export function RejectButton({
       <Field label="Reason" name="reason" error={error} inputRef={reasonRef} />
       <Field label="Notes" name="notes" required={false} />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy}>
-          {pending ? "Rejecting…" : "Confirm"}
+        <Button type="submit" disabled={itemBusy}>
+          {rejecting ? "Rejecting…" : "Confirm"}
         </Button>
-        <Button disabled={busy} onClick={cancel}>
+        <Button disabled={itemBusy} onClick={cancel}>
           Cancel
         </Button>
       </div>

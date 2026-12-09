@@ -31,18 +31,11 @@ function reviewItem(overrides: Record<string, unknown>): Item {
   } as Item;
 }
 
-/**
- * A stand-in for the admin API. It keeps the review items, so a reload after a
- * decision returns what the server would: the decided item, not the old one.
- */
 const server = {
   items: [] as Item[],
   calls: [] as Call[],
-  /** Answer review-item requests with this status instead of applying them. */
   failWith: null as number | null,
-  /** Make the review-run reload fail once a decision has landed. */
   reloadFails: false,
-  /** Hold review-item requests open until released. */
   held: [] as (() => void)[],
   hold: false,
 };

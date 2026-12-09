@@ -59,7 +59,6 @@ type ReviewItemWire = {
   body: Record<string, unknown>;
 };
 
-/** The request shape the review-items API takes for each kind of request. */
 function reviewItemWire(id: string, request: ReviewItemRequest): ReviewItemWire {
   switch (request.kind) {
     case "approve":
@@ -101,8 +100,7 @@ function reviewItemCopy(request: ReviewItemRequest) {
   );
 }
 
-/** The item as the decision leaves it, until the reload brings the server's copy. */
-function decidedItem(
+function shownBeforeReload(
   item: ReviewItemRecord,
   request: ReviewItemRequest,
 ): ReviewItemRecord {
@@ -271,8 +269,6 @@ export function useAdminSources(session: AdminSession) {
     sessionKey,
   ]);
 
-  // The change has landed. A failed reload must not read as a failed change,
-  // or the maintainer would send it again.
   const reloadAfterChange = useCallback(
     async (key: number, done: string) => {
       const reloadError = await reload().then(
@@ -284,7 +280,6 @@ export function useAdminSources(session: AdminSession) {
         announce(done);
         return;
       }
-      // Still locks on a refused reload, but says the change was saved.
       const message = `${done}, but the list could not be reloaded. Reload the page to see the change.`;
       reportActionFailure(
         isUnauthorizedAdminError(reloadError)
@@ -514,7 +509,6 @@ export function useAdminSources(session: AdminSession) {
     [adminHeaders],
   );
 
-  // State lags a fast second click; the ref does not.
   const itemsInFlight = useRef(new Set<string>());
   const [reviewItemActions, setReviewItemActions] = useState<
     Record<string, ReviewItemAction>
@@ -532,12 +526,10 @@ export function useAdminSources(session: AdminSession) {
         const { method, body } = reviewItemWire(itemId, request);
         await postReviewAction(body, copy.failed, method);
         if (sessionKeyRef.current === key && request.kind !== "save-draft") {
-          // Show the decision before the reload, so a failed reload cannot
-          // leave a pending item that invites a second decision.
           setRefreshSnapshot((current) => ({
             ...current,
             reviewItems: current.reviewItems.map((item) =>
-              item.id === itemId ? decidedItem(item, request) : item,
+              item.id === itemId ? shownBeforeReload(item, request) : item,
             ),
           }));
         }

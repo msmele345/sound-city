@@ -69,7 +69,6 @@ export const reviewStatusFilters = [
 
 export type ReviewStatusFilter = (typeof reviewStatusFilters)[number]["value"];
 
-/** What a maintainer asks of one review item. */
 export type ReviewItemRequest =
   | { kind: "approve" }
   | { kind: "accept-selected"; acceptedFields: string[] }
@@ -79,7 +78,6 @@ export type ReviewItemRequest =
 
 export type ReviewItemAction = ReviewItemRequest["kind"];
 
-/** Sends a request for one item. Resolves true once the change has landed. */
 export type ActOnReviewItem = (
   itemId: string,
   request: ReviewItemRequest,

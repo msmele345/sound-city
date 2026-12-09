@@ -19,7 +19,6 @@ import type {
   ReviewItemRequest,
 } from "./types";
 
-// Values are prose, so they leave the chip's uppercase mono label style.
 const changeValueClass =
   "mt-1 block font-sans text-meta normal-case tracking-normal text-ink";
 

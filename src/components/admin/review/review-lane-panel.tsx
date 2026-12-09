@@ -62,6 +62,10 @@ function ReviewHistory({ item }: { item: ReviewItemRecord }) {
   );
 }
 
+function maintainerChoseFocus(active: Element | null) {
+  return active instanceof HTMLElement && active.tabIndex >= 0;
+}
+
 export function ReviewLanePanel({
   lane,
   items,
@@ -84,23 +88,18 @@ export function ReviewLanePanel({
     Record<string, string[]>
   >({});
 
-  // A decision takes its item out of the list, so focus would fall to the
-  // page. Remember who was beside the item to hand focus to a neighbour.
-  const leaving = useRef<{ id: string; neighbours: (string | undefined)[] } | null>(
+  const focusHandoff = useRef<{ id: string; neighbours: (string | undefined)[] } | null>(
     null,
   );
   const disclosures = useRef(new Map<string, HTMLButtonElement>());
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    const gone = leaving.current;
+    const gone = focusHandoff.current;
     if (!gone) return;
     if (items.find((item) => item.id === gone.id)?.status === "pending") return;
-    leaving.current = null;
-    // Never take focus from a control the maintainer moved to while the
-    // request ran. Focus on the page itself (body, main) was dropped, not chosen.
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && active.tabIndex >= 0) return;
+    focusHandoff.current = null;
+    if (maintainerChoseFocus(document.activeElement)) return;
     const target = [gone.id, ...gone.neighbours]
       .map((id) => (id ? disclosures.current.get(id) : undefined))
       .find((button) => button !== undefined);
@@ -114,16 +113,15 @@ export function ReviewLanePanel({
   ) {
     const decision = request.kind !== "save-draft";
     if (decision) {
-      if (itemActions[itemId]) return false;
       const index = items.findIndex((item) => item.id === itemId);
-      leaving.current = {
+      focusHandoff.current = {
         id: itemId,
         neighbours: [items[index + 1]?.id, items[index - 1]?.id],
       };
     }
     const ok = await onAct(itemId, request);
     if (!ok) {
-      if (decision && leaving.current?.id === itemId) leaving.current = null;
+      if (decision && focusHandoff.current?.id === itemId) focusHandoff.current = null;
       keepFocusAfterFailure(button);
     }
     return ok;
@@ -239,8 +237,8 @@ export function ReviewLanePanel({
                         </Button>
                       )}
                       <RejectButton
-                        pending={action === "reject"}
-                        busy={action !== undefined}
+                        rejecting={action === "reject"}
+                        itemBusy={action !== undefined}
                         onReject={(reason, notes) =>
                           act(item.id, { kind: "reject", reason, notes }, null)
                         }

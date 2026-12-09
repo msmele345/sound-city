@@ -2,18 +2,12 @@ import { chicagoInputValue, chicagoStartToUtc } from "@/lib/chicago-time";
 
 import { draftFieldLabel, formatDraftField } from "./format";
 
-/**
- * How the draft editor shows one stored value. A field the maintainer does not
- * change is sent back exactly as stored; only a changed field is converted
- * from its text.
- */
 export type DraftField =
   | {
       kind: "chicago-time" | "list" | "number" | "text";
       key: string;
       label: string;
       original: unknown;
-      /** The text the input starts with. */
       initial: string;
     }
   | { kind: "fixed"; key: string; label: string; original: unknown; shown: string };
@@ -102,8 +96,7 @@ export function readDraft(fields: DraftField[], form: FormData): ReadDraftResult
       continue;
     }
     const text = String(form.get(field.key) ?? "");
-    // Compare lines, not raw text: a browser may normalize textarea newlines.
-    const unchanged = text.replace(/\r\n/g, "\n") === field.initial;
+    const unchanged = text === field.initial;
     if (unchanged) {
       draft[field.key] = field.original;
       continue;
