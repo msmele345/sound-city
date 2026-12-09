@@ -176,7 +176,7 @@ const optionValues = (select: HTMLElement) =>
 const radioNames = (group: HTMLElement) =>
   within(group)
     .getAllByRole("radio")
-    .map((radio) => radio.closest("label")?.textContent);
+    .map((radio) => (radio as HTMLInputElement).labels?.[0]?.textContent);
 
 beforeEach(() => {
   fetchMock.mockReset();
