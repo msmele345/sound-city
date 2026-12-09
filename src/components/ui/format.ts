@@ -171,3 +171,28 @@ const refreshResults: Record<RefreshResultStatus, { message: string; failed: boo
 export function formatRefreshResult(status: RefreshResultStatus) {
   return refreshResults[status];
 }
+
+const refreshRunStatusLabels: Record<RefreshResultStatus, string> = {
+  pending: "Not started",
+  running: "Running",
+  succeeded: "Succeeded",
+  partial: "Partly succeeded",
+  failed: "Failed",
+  skipped: "Skipped",
+};
+
+export function formatRefreshRunStatus(status: RefreshResultStatus) {
+  return refreshRunStatusLabels[status];
+}
+
+/** When a refresh run finished, or how far it got, in Chicago time. */
+export function formatRefreshRunTime(run: {
+  startedAt: string | null;
+  finishedAt: string | null;
+}) {
+  const finished = run.finishedAt ? formatChicagoDateTime(run.finishedAt) : null;
+  if (finished) return `Finished ${finished}`;
+  const started = run.startedAt ? formatChicagoDateTime(run.startedAt) : null;
+  if (started) return `Started ${started}, not finished`;
+  return "Not started yet";
+}

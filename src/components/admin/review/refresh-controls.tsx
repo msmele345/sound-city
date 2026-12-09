@@ -1,14 +1,20 @@
 "use client";
 
-import { RowButton } from "../form-primitives";
-import { metricLine } from "./format";
+import { Button } from "@/components/ui/button";
+import {
+  formatRefreshRunStatus,
+  formatRefreshRunTime,
+} from "@/components/ui/format";
+
 import type { RefreshRunRecord } from "./types";
 
 export function RefreshControls({
   lastRun,
+  refreshing,
   onRunRefresh,
 }: {
   lastRun?: RefreshRunRecord;
+  refreshing: boolean;
   onRunRefresh(): void;
 }) {
   return (
@@ -18,13 +24,15 @@ export function RefreshControls({
           <h3 className="font-display text-2xl uppercase leading-none text-ink">
             Refresh Run
           </h3>
-          <p className="mt-2 font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-faint">
+          <p className="mt-2 font-mono text-label uppercase tracking-[0.14em] text-ink-faint">
             {lastRun
-              ? `${lastRun.status} / ${metricLine(lastRun)}`
+              ? `Last run / ${formatRefreshRunStatus(lastRun.status)} / ${formatRefreshRunTime(lastRun)}`
               : "No runs recorded"}
           </p>
         </div>
-        <RowButton onClick={onRunRefresh}>Run refresh</RowButton>
+        <Button disabled={refreshing} onClick={onRunRefresh}>
+          {refreshing ? "Running refresh…" : "Run refresh"}
+        </Button>
       </div>
     </section>
   );

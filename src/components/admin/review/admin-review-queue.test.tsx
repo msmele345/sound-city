@@ -155,7 +155,18 @@ describe("AdminReviewQueue", () => {
       "/api/admin/refresh-runs?city=chicago",
       expect.objectContaining({ method: "POST" }),
     );
-    expect(await screen.findByText(/dev parser created 4 review items/i)).toBeInTheDocument();
+    const logs = await screen.findByRole("button", {
+      name: /logs \(1\) for run refresh_run_city_chicago_1/i,
+    });
+    expect(logs).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByText(/dev parser created 4 review items/i),
+    ).not.toBeVisible();
+    await user.click(logs);
+    expect(logs).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByText(/dev parser created 4 review items/i),
+    ).toBeVisible();
     expect(screen.getByText(/new event/i)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /late shift control room/i }),
@@ -175,6 +186,103 @@ describe("AdminReviewQueue", () => {
     expect(
       screen.getByText(/does not change enablement, trust, or confidence/i),
     ).toBeInTheDocument();
+  });
+
+  it("sends one refresh and keeps Run refresh pending until it answers, even after leaving the view", async () => {
+    const user = userEvent.setup();
+    let answerRefresh: (value: unknown) => void = () => {};
+    const run = {
+      id: "refresh_run_pending_click",
+      status: "succeeded",
+      startedAt: "2026-06-12T10:00:00.000Z",
+      finishedAt: "2026-06-12T10:00:01.000Z",
+      sourceTargetsChecked: 1,
+      sourceTargetsFailed: 0,
+      draftsCreated: 0,
+      updatesProposed: 0,
+      duplicatesFlagged: 0,
+      staleTasksCreated: 0,
+      errorSummary: null,
+    };
+
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/api/admin/catalog?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => emptyCatalog });
+      }
+      if (url === "/api/admin/source-targets?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => refreshSnapshot });
+      }
+      if (
+        url === "/api/admin/refresh-runs?city=chicago" &&
+        init?.method === "POST"
+      ) {
+        return new Promise((resolve) => {
+          answerRefresh = resolve;
+        });
+      }
+      if (url === "/api/admin/refresh-runs?city=chicago") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            runs: [],
+            outcomesByRun: {},
+            logsByRun: {},
+            reviewItems: [],
+          }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected fetch ${url}`));
+    });
+
+    const { rerender } = render(
+      <AdminShell>
+        <AdminReviewQueue />
+      </AdminShell>,
+    );
+
+    const runRefresh = await screen.findByRole("button", {
+      name: /run refresh/i,
+    });
+    await user.click(runRefresh);
+    await user.click(runRefresh);
+
+    const pending = screen.getByRole("button", { name: /running refresh/i });
+    expect(pending).toBeDisabled();
+
+    rerender(
+      <AdminShell>
+        <p>Another view</p>
+      </AdminShell>,
+    );
+    rerender(
+      <AdminShell>
+        <AdminReviewQueue />
+      </AdminShell>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: /running refresh/i }),
+    ).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: /running refresh/i }));
+
+    const refreshPosts = () =>
+      fetchMock.mock.calls.filter(
+        ([url, init]) =>
+          url === "/api/admin/refresh-runs?city=chicago" &&
+          (init as RequestInit | undefined)?.method === "POST",
+      );
+    expect(refreshPosts()).toHaveLength(1);
+
+    answerRefresh({
+      ok: true,
+      status: 201,
+      json: async () => ({ run, outcomes: [], logs: [], reviewItems: [] }),
+    });
+
+    expect(
+      await screen.findByRole("button", { name: /^run refresh$/i }),
+    ).toBeEnabled();
+    expect(refreshPosts()).toHaveLength(1);
   });
 
   it("identifies the active run when a manual refresh overlaps", async () => {
@@ -229,6 +337,9 @@ describe("AdminReviewQueue", () => {
     ).toHaveTextContent(
       /refresh already active.*refresh_run_city_chicago_active/i,
     );
+    expect(
+      screen.getByRole("button", { name: /^run refresh$/i }),
+    ).toBeEnabled();
   });
 
   it("summarizes partial refresh runs in source terms", async () => {
@@ -374,9 +485,79 @@ describe("AdminReviewQueue", () => {
     );
 
     const failedTarget = await screen.findByRole("listitem", {
-      name: /smartbarchicago\.com\/calendar failed target/i,
+      name: /^smartbarchicago\.com failed$/i,
     });
     expect(failedTarget).toHaveTextContent(/request timed out after 15 seconds/i);
+    const targetLink = within(failedTarget).getByRole("link", {
+      name: "smartbarchicago.com",
+    });
+    expect(targetLink).toHaveAttribute(
+      "href",
+      "https://smartbarchicago.com/calendar",
+    );
+    expect(targetLink).toHaveAttribute(
+      "title",
+      "https://smartbarchicago.com/calendar",
+    );
+    expect(targetLink).toHaveAttribute("target", "_blank");
+  });
+
+  it("names a failed source target that no longer exists by its ID", async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/admin/catalog?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => emptyCatalog });
+      }
+      if (url === "/api/admin/source-targets?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => refreshSnapshot });
+      }
+      if (url === "/api/admin/refresh-runs?city=chicago") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            runs: [
+              {
+                id: "refresh_run_removed_target",
+                status: "failed",
+                startedAt: "2026-07-26T10:00:00.000Z",
+                finishedAt: "2026-07-26T10:00:03.000Z",
+                sourceTargetsChecked: 1,
+                sourceTargetsFailed: 1,
+                draftsCreated: 0,
+                updatesProposed: 0,
+                duplicatesFlagged: 0,
+                staleTasksCreated: 0,
+                errorSummary: "1 source failed",
+              },
+            ],
+            outcomesByRun: {
+              refresh_run_removed_target: [
+                {
+                  sourceTargetId: "source_target_removed",
+                  status: "failed",
+                  errorDetails: { code: null, message: "Not found" },
+                },
+              ],
+            },
+            logsByRun: {},
+            reviewItems: [],
+          }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected fetch ${url}`));
+    });
+
+    render(
+      <AdminShell>
+        <AdminReviewQueue />
+      </AdminShell>,
+    );
+
+    const failedTarget = await screen.findByRole("listitem", {
+      name: /removed source target source_target_removed failed/i,
+    });
+    expect(failedTarget).toHaveTextContent(/source_target_removed/);
+    expect(failedTarget).toHaveTextContent(/not found/i);
+    expect(within(failedTarget).queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("shows target outcomes immediately after a manual refresh", async () => {
@@ -462,9 +643,281 @@ describe("AdminReviewQueue", () => {
       within(runHistory).getByText(/0 of 1 sources succeeded/i),
     ).toBeInTheDocument();
     const failedTarget = within(runHistory).getByRole("listitem", {
-      name: /smartbarchicago\.com\/calendar failed target/i,
+      name: /smartbarchicago\.com failed/i,
     });
     expect(failedTarget).toHaveTextContent(/request timed out after 15 seconds/i);
+    expect(
+      await screen.findByRole("alert", { name: /admin error/i }),
+    ).toHaveTextContent(
+      /refresh partly succeeded.*the review data could not be reloaded/i,
+    );
+  });
+
+  it("labels the three most recent runs with readable statuses and Chicago times", async () => {
+    const baseRun = {
+      sourceTargetsChecked: 2,
+      sourceTargetsFailed: 0,
+      draftsCreated: 3,
+      updatesProposed: 1,
+      duplicatesFlagged: 0,
+      staleTasksCreated: 0,
+      errorSummary: null,
+    };
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/admin/catalog?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => emptyCatalog });
+      }
+      if (url === "/api/admin/source-targets?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => refreshSnapshot });
+      }
+      if (url === "/api/admin/refresh-runs?city=chicago") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            runs: [
+              {
+                ...baseRun,
+                id: "refresh_run_queued",
+                status: "pending",
+                startedAt: null,
+                finishedAt: null,
+              },
+              {
+                ...baseRun,
+                id: "refresh_run_running",
+                status: "running",
+                startedAt: "2026-07-26T15:30:00.000Z",
+                finishedAt: null,
+              },
+              {
+                ...baseRun,
+                id: "refresh_run_done",
+                status: "succeeded",
+                startedAt: "2026-07-26T10:00:00.000Z",
+                finishedAt: "2026-07-26T10:00:03.000Z",
+              },
+              {
+                ...baseRun,
+                id: "refresh_run_oldest",
+                status: "failed",
+                startedAt: "2026-07-20T10:00:00.000Z",
+                finishedAt: "2026-07-20T10:00:03.000Z",
+              },
+            ],
+            outcomesByRun: {},
+            logsByRun: {},
+            reviewItems: [],
+          }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected fetch ${url}`));
+    });
+
+    render(
+      <AdminShell>
+        <AdminReviewQueue />
+      </AdminShell>,
+    );
+
+    const runHistory = await screen.findByRole("region", {
+      name: /refresh run history/i,
+    });
+    const queued = await within(runHistory).findByRole("article", {
+      name: /refresh_run_queued/i,
+    });
+    expect(queued).toHaveTextContent(/not started/i);
+    expect(queued).toHaveTextContent(/not started yet/i);
+
+    const running = within(runHistory).getByRole("article", {
+      name: /refresh_run_running/i,
+    });
+    expect(running).toHaveTextContent(/running/i);
+    expect(running).toHaveTextContent(
+      /started sun, jul 26, 2026 \/ 10:30 am, not finished/i,
+    );
+
+    const done = within(runHistory).getByRole("article", {
+      name: /refresh_run_done/i,
+    });
+    expect(done).toHaveTextContent(/succeeded/i);
+    expect(done).toHaveTextContent(/finished sun, jul 26, 2026 \/ 5:00 am/i);
+    expect(done).toHaveTextContent(/2 target \/ 3 new \/ 1 update/i);
+    expect(done).not.toHaveTextContent(/2026-07-26T/);
+
+    expect(
+      within(runHistory).queryByRole("article", { name: /refresh_run_oldest/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens one run's logs without opening another's", async () => {
+    const user = userEvent.setup();
+    const run = (id: string) => ({
+      id,
+      status: "succeeded",
+      startedAt: "2026-07-26T10:00:00.000Z",
+      finishedAt: "2026-07-26T10:00:03.000Z",
+      sourceTargetsChecked: 1,
+      sourceTargetsFailed: 0,
+      draftsCreated: 0,
+      updatesProposed: 0,
+      duplicatesFlagged: 0,
+      staleTasksCreated: 0,
+      errorSummary: null,
+    });
+    const log = (id: string, runId: string, message: string) => ({
+      id,
+      runId,
+      level: "info",
+      message,
+      createdAt: "2026-07-26T10:00:01.000Z",
+    });
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/admin/catalog?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => emptyCatalog });
+      }
+      if (url === "/api/admin/source-targets?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => refreshSnapshot });
+      }
+      if (url === "/api/admin/refresh-runs?city=chicago") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            runs: [run("refresh_run_newer"), run("refresh_run_older")],
+            outcomesByRun: {},
+            logsByRun: {
+              refresh_run_newer: [
+                log("log_a", "refresh_run_newer", "Fetched the calendar"),
+                log("log_b", "refresh_run_newer", "Parsed 3 events"),
+              ],
+              refresh_run_older: [
+                log("log_c", "refresh_run_older", "Calendar unchanged"),
+              ],
+            },
+            reviewItems: [],
+          }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected fetch ${url}`));
+    });
+
+    render(
+      <AdminShell>
+        <AdminReviewQueue />
+      </AdminShell>,
+    );
+
+    const newerLogs = await screen.findByRole("button", {
+      name: /logs \(2\) for run refresh_run_newer/i,
+    });
+    const olderLogs = screen.getByRole("button", {
+      name: /logs \(1\) for run refresh_run_older/i,
+    });
+    expect(newerLogs).toHaveAttribute("aria-expanded", "false");
+    expect(olderLogs).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(newerLogs);
+
+    expect(newerLogs).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/parsed 3 events/i)).toBeVisible();
+    expect(olderLogs).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(/calendar unchanged/i)).not.toBeVisible();
+  });
+
+  it("reads source health as spec-sheet figures, with a dash when there is no value", async () => {
+    let refreshBody: unknown = {
+      runs: [],
+      outcomesByRun: {},
+      logsByRun: {},
+      reviewItems: [],
+    };
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/admin/catalog?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => emptyCatalog });
+      }
+      if (url === "/api/admin/source-targets?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => refreshSnapshot });
+      }
+      if (url === "/api/admin/refresh-runs?city=chicago") {
+        return Promise.resolve({ ok: true, json: async () => refreshBody });
+      }
+      return Promise.reject(new Error(`Unexpected fetch ${url}`));
+    });
+
+    const { unmount } = render(
+      <AdminShell>
+        <AdminReviewQueue />
+      </AdminShell>,
+    );
+
+    const figures = async () => {
+      const health = await screen.findByRole("region", {
+        name: /^source health$/i,
+      });
+      await waitFor(() =>
+        expect(within(health).getAllByRole("term")).toHaveLength(2),
+      );
+      return {
+        health,
+        terms: within(health)
+          .getAllByRole("term")
+          .map((term) => term.textContent),
+        values: within(health)
+          .getAllByRole("definition")
+          .map((value) => value.textContent),
+      };
+    };
+
+    const empty = await figures();
+    expect(empty.terms).toEqual(["Last coverage", "Approval rate"]);
+    expect(empty.values).toEqual(["—", "—"]);
+    expect(empty.health).toHaveTextContent(
+      /operational health .* does not change enablement, trust, or confidence/i,
+    );
+    unmount();
+
+    const item = (id: string, status: string) => ({
+      id,
+      runId: "refresh_run_health",
+      lane: "new-event",
+      status,
+      priority: 50,
+      confidence: 80,
+      normalizedDraft: { title: id },
+    });
+    refreshBody = {
+      runs: [
+        {
+          id: "refresh_run_health",
+          status: "succeeded",
+          startedAt: "2026-07-26T10:00:00.000Z",
+          finishedAt: "2026-07-26T10:00:03.000Z",
+          sourceTargetsChecked: 1,
+          sourceTargetsFailed: 0,
+          draftsCreated: 0,
+          updatesProposed: 0,
+          duplicatesFlagged: 0,
+          staleTasksCreated: 0,
+          errorSummary: null,
+        },
+      ],
+      outcomesByRun: {},
+      logsByRun: {},
+      reviewItems: [
+        item("approved_1", "approved"),
+        item("approved_2", "approved"),
+        item("rejected_1", "rejected"),
+        item("pending_1", "pending"),
+      ],
+    };
+    render(
+      <AdminShell>
+        <AdminReviewQueue />
+      </AdminShell>,
+    );
+
+    await waitFor(async () =>
+      expect((await figures()).values).toEqual(["1/1", "67%"]),
+    );
   });
 
   it("approves edits from the current draft form values", async () => {

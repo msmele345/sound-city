@@ -1,3 +1,5 @@
+import { formatSourceDisplayName } from "@/components/ui/format";
+import { isHttpUrl } from "@/lib/http-url";
 import { isPastPublicStart, isUpcomingPublicStart } from "@/lib/public-events";
 
 import type { SourceTargetRecord } from "../sources/types";
@@ -117,14 +119,31 @@ export function sourceResultSummary(
   return `${succeeded} of ${outcomes.length} sources succeeded`;
 }
 
-export function sourceTargetLabel(
+export type FailedTargetName =
+  | { kind: "linked"; label: string; url: string }
+  | { kind: "unlinked"; label: string }
+  | { kind: "removed"; label: string; id: string };
+
+/**
+ * How a run names a source target: its site name, linked to the full URL when
+ * that is an http(s) URL, or its ID once the target has been removed.
+ */
+export function sourceTargetName(
   sourceTargetId: string,
   targets: SourceTargetRecord[],
-) {
-  return (
-    targets.find((target) => target.id === sourceTargetId)?.url ??
-    sourceTargetId
-  );
+): FailedTargetName {
+  const target = targets.find((candidate) => candidate.id === sourceTargetId);
+  if (!target) {
+    return {
+      kind: "removed",
+      label: `Removed source target ${sourceTargetId}`,
+      id: sourceTargetId,
+    };
+  }
+  const label = formatSourceDisplayName("", target.url) || target.url;
+  return isHttpUrl(target.url)
+    ? { kind: "linked", label, url: target.url }
+    : { kind: "unlinked", label };
 }
 
 export function healthMetrics(

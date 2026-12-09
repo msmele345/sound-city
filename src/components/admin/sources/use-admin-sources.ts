@@ -80,6 +80,8 @@ export function useAdminSources(session: AdminSession) {
   const [sourcesLoaded, setSourcesLoaded] = useState(false);
   const [refreshLoaded, setRefreshLoaded] = useState(false);
   const [isRejectingExpired, setIsRejectingExpired] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const refreshingRef = useRef(false);
   const sessionKeyRef = useRef(sessionKey);
   useEffect(() => {
     sessionKeyRef.current = sessionKey;
@@ -336,7 +338,12 @@ export function useAdminSources(session: AdminSession) {
   );
 
   const runRefresh = useCallback(async () => {
+    // State lags a fast second click; the ref does not.
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
+    setIsRefreshing(true);
     const key = sessionKeyRef.current;
+    let completedRun: RefreshRunRecord;
     try {
       announce("Running refresh");
       const response = await fetch("/api/admin/refresh-runs?city=chicago", {
@@ -365,8 +372,12 @@ export function useAdminSources(session: AdminSession) {
       }
 
       const run = body.run;
+      completedRun = run;
       setRefreshSnapshot((current) => ({
-        runs: [run, ...current.runs.filter((existing) => existing.id !== run.id)],
+        runs: [
+          run,
+          ...current.runs.filter((existing) => existing.id !== run.id),
+        ],
         logsByRun: {
           ...current.logsByRun,
           [run.id]: body.logs ?? [],
@@ -380,19 +391,39 @@ export function useAdminSources(session: AdminSession) {
           ...current.reviewItems.filter((item) => item.runId !== run.id),
         ],
       }));
-      await reload();
-      if (sessionKeyRef.current !== key) return;
-      const result = formatRefreshResult(run.status);
+    } catch (error) {
+      if (sessionKeyRef.current === key) {
+        reportActionFailure(error, "Refresh run failed");
+      }
+      return;
+    } finally {
+      refreshingRef.current = false;
+      setIsRefreshing(false);
+    }
+
+    // The run has landed and is on screen. A failed reload must not read as
+    // a failed run, or the maintainer would start another.
+    const reloadError = await reload().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    if (sessionKeyRef.current !== key) return;
+    const result = formatRefreshResult(completedRun.status);
+    if (reloadError === null) {
       if (result.failed) {
         fail(result.message);
       } else {
         announce(result.message);
       }
-    } catch (error) {
-      if (sessionKeyRef.current === key) {
-        reportActionFailure(error, "Refresh run failed");
-      }
+      return;
     }
+    const message = `${result.message.replace(/\.?$/, ".")} The review data could not be reloaded. Reload the page to see the latest.`;
+    reportActionFailure(
+      isUnauthorizedAdminError(reloadError)
+        ? new AdminRequestError(401, message)
+        : new Error(message),
+      message,
+    );
   }, [adminHeaders, announce, fail, reload, reportActionFailure]);
 
   const postReviewAction = useCallback(
@@ -526,6 +557,7 @@ export function useAdminSources(session: AdminSession) {
     sourcesLoaded,
     refreshLoaded,
     isRejectingExpired,
+    isRefreshing,
     readSources,
     readRefreshRuns,
     loadSources,

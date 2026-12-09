@@ -20,14 +20,25 @@ export function SourceHealth({
       <h3 className="font-display text-2xl uppercase leading-none text-ink">
         Source Health
       </h3>
-      <p className="mt-2 text-sm text-ink-dim">
+      <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-4">
+        {[
+          { label: "Last coverage", value: coverage },
+          { label: "Approval rate", value: approvalRate },
+        ].map((readout) => (
+          <div key={readout.label}>
+            <dt className="font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
+              {readout.label}
+            </dt>
+            <dd className="mt-1 font-mono text-2xl font-semibold leading-none tabular-nums text-ink">
+              {readout.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-4 max-w-2xl text-meta text-ink-dim">
         Operational health is derived from target outcomes and does not change
         enablement, trust, or confidence.
       </p>
-      <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 font-mono text-[0.68rem] uppercase tracking-[0.14em] text-ink-faint">
-        <span>Last coverage: {coverage}</span>
-        <span>Approval rate: {approvalRate}</span>
-      </div>
     </section>
   );
 }
