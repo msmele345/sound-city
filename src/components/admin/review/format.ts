@@ -1,4 +1,7 @@
-import { formatSourceDisplayName } from "@/components/ui/format";
+import {
+  formatChicagoDateTime,
+  formatSourceDisplayName,
+} from "@/components/ui/format";
 import { isHttpUrl } from "@/lib/http-url";
 import { isPastPublicStart, isUpcomingPublicStart } from "@/lib/public-events";
 
@@ -70,7 +73,7 @@ export function draftFieldLabel(key: string): string {
 }
 
 /** A draft value as text, or null when there is nothing to show. */
-export function formatDraftValue(value: unknown): string | null {
+function formatDraftValue(value: unknown): string | null {
   if (value === null || value === undefined || value === "") return null;
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean") {
@@ -85,20 +88,27 @@ export function formatDraftValue(value: unknown): string | null {
   return JSON.stringify(value);
 }
 
+const chicagoTimeDraftKeys = new Set(["startsAt", "endsAt"]);
+
+/** A draft field's value as text: times in Chicago, others as formatDraftValue. */
+export function formatDraftField(key: string, value: unknown): string | null {
+  if (chicagoTimeDraftKeys.has(key) && typeof value === "string") {
+    return formatChicagoDateTime(value) ?? formatDraftValue(value);
+  }
+  return formatDraftValue(value);
+}
+
 export type EvidenceEntry =
   | { kind: "link"; label: string; url: string }
   | { kind: "text"; value: string };
 
 /** Every source URL an item cites: http(s) ones as links, anything else as text. */
 export function evidenceEntries(item: ReviewItemRecord): EvidenceEntry[] {
-  const urls = item.evidence?.sourceUrls;
-  if (!Array.isArray(urls)) return [];
-  return urls.map((url): EvidenceEntry => {
-    const value = String(url);
-    return isHttpUrl(value)
-      ? { kind: "link", label: formatSourceDisplayName("", value) || value, url: value }
-      : { kind: "text", value };
-  });
+  return (item.evidence?.sourceUrls ?? []).map((url): EvidenceEntry =>
+    isHttpUrl(url)
+      ? { kind: "link", label: formatSourceDisplayName("", url) || url, url }
+      : { kind: "text", value: url },
+  );
 }
 
 export function draftTitle(item: ReviewItemRecord) {

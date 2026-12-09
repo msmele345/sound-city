@@ -9,7 +9,7 @@ import {
   draftFieldLabel,
   draftTitle,
   evidenceEntries,
-  formatDraftValue,
+  formatDraftField,
 } from "./format";
 import type { ApproveReviewItemOptions, ReviewItemRecord } from "./types";
 
@@ -87,7 +87,7 @@ function EditableDraft({
 
 function ReadOnlyDraft({ item }: { item: ReviewItemRecord }) {
   const rows = Object.entries(item.normalizedDraft).flatMap(([key, value]) => {
-    const text = formatDraftValue(value);
+    const text = formatDraftField(key, value);
     return text === null ? [] : [{ key, label: draftFieldLabel(key), text }];
   });
   return (
@@ -124,7 +124,7 @@ function FieldChanges({
       <ul className="mt-2 space-y-2">
         {diffs.map(([field, diff]) => {
           const label = draftFieldLabel(field);
-          const change = `${formatDraftValue(diff.current) ?? "None"} → ${formatDraftValue(diff.proposed) ?? "None"}`;
+          const change = `${formatDraftField(field, diff.current) ?? "None"} → ${formatDraftField(field, diff.proposed) ?? "None"}`;
           return (
             <li key={field} className="break-words text-meta text-ink-dim">
               {selectable ? (
@@ -171,7 +171,7 @@ function Evidence({ item }: { item: ReviewItemRecord }) {
                   title={entry.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="underline hover:text-signal"
+                  className="inline-flex items-center font-sans text-meta text-signal underline decoration-rule-strong underline-offset-4 transition-colors duration-150 hover:text-ink pointer-coarse:min-h-11"
                 >
                   {entry.label}
                 </a>

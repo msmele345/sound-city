@@ -129,7 +129,7 @@ export function ReviewLanePanel({
                           : undefined
                       }
                       onClick={() => toggleExpanded(item.id)}
-                      className="min-h-9 w-full break-words py-1 text-left font-sans! text-body! text-ink hover:text-signal pointer-coarse:min-h-11"
+                      className="pressable min-h-9 w-full break-words py-1 text-left font-sans! text-body! text-ink transition-colors duration-150 hover:text-signal pointer-coarse:min-h-11"
                     >
                       {draftTitle(item)}
                     </button>

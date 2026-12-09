@@ -293,6 +293,9 @@ describe("Review item draft", () => {
     expect(within(panel).getByText("Venue")).toBeInTheDocument();
     expect(within(panel).getByText("smartbar")).toBeInTheDocument();
     expect(within(panel).getByText("posthuman")).toBeInTheDocument();
+    expect(
+      within(panel).getByText("Sat, Jun 13, 2026 / 5:00 PM"),
+    ).toBeInTheDocument();
     expect(within(panel).queryByText("Notes")).not.toBeInTheDocument();
     expect(within(panel).queryByRole("textbox")).not.toBeInTheDocument();
     expect(
@@ -378,6 +381,11 @@ describe("Review item field changes", () => {
 
     const panel = details("Bunker Signal");
     expect(within(panel).getByText(/Styles:.*techno.*→.*techno, hard/)).toBeInTheDocument();
+    expect(
+      within(panel).getByText(
+        "Starts at: Fri, Jun 19, 2099 / 11:00 PM → Fri, Jun 19, 2099 / 10:30 PM",
+      ),
+    ).toBeInTheDocument();
     expect(within(panel).queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
