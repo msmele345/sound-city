@@ -225,3 +225,136 @@ describe("Field change chips", () => {
     ]);
   });
 });
+
+const showA = reviewItem({
+  id: "item_a",
+  normalizedDraft: { title: "Alpha Night", startsAt: "2099-06-13T17:00:00-05:00" },
+});
+const showB = reviewItem({
+  id: "item_b",
+  normalizedDraft: { title: "Bravo Night", startsAt: "2099-06-14T17:00:00-05:00" },
+});
+const showC = reviewItem({
+  id: "item_c",
+  normalizedDraft: { title: "Charlie Night", startsAt: "2099-06-15T17:00:00-05:00" },
+});
+
+function actionsFor(title: string) {
+  return screen.getByRole("group", { name: `Actions for ${title}` });
+}
+
+function expectPendingCountsDropTo(count: number, shown: number) {
+  expect(
+    screen.getByRole("link", {
+      name: `Review Queue, ${count} pending review${count === 1 ? "" : "s"}`,
+    }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("listitem", { name: `Pending reviews: ${count}` }),
+  ).toBeInTheDocument();
+  expect(
+    within(lane("New event")).getByText(`${shown} shown / ${count} pending`),
+  ).toBeInTheDocument();
+}
+
+describe("Approve", () => {
+  it("sends the approval, then the item leaves Pending and every pending count drops", async () => {
+    const user = userEvent.setup();
+    mockServer([showA, showB]);
+    renderQueue();
+    await screen.findByRole("button", { name: "Alpha Night" });
+    expectPendingCountsDropTo(2, 2);
+
+    await user.click(
+      within(actionsFor("Alpha Night")).getByRole("button", { name: "Approve" }),
+    );
+
+    await waitFor(() => expectPendingCountsDropTo(1, 1));
+    expect(reviewCalls()).toEqual([
+      { method: "POST", body: { action: "approve", id: "item_a" } },
+    ]);
+    expect(
+      screen.queryByRole("button", { name: "Alpha Night" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: /admin status/i })).toHaveTextContent(
+      "Review item approved",
+    );
+  });
+});
+
+describe("An action in progress", () => {
+  it("shows the pressed button as pending, disables that item's buttons, and sends one request", async () => {
+    const user = userEvent.setup();
+    mockServer([showA, showB]);
+    server.hold = true;
+    renderQueue();
+    await screen.findByRole("button", { name: "Alpha Night" });
+
+    await user.click(
+      within(actionsFor("Alpha Night")).getByRole("button", { name: "Approve" }),
+    );
+
+    const pending = within(actionsFor("Alpha Night"));
+    expect(pending.getByRole("button", { name: "Approving…" })).toBeDisabled();
+    expect(pending.getByRole("button", { name: "Reject" })).toBeDisabled();
+
+    await user.click(pending.getByRole("button", { name: "Approving…" }));
+    expect(reviewCalls()).toHaveLength(1);
+
+    const other = within(actionsFor("Bravo Night"));
+    expect(other.getByRole("button", { name: "Approve" })).toBeEnabled();
+    expect(other.getByRole("button", { name: "Reject" })).toBeEnabled();
+    await user.click(other.getByRole("button", { name: "Approve" }));
+    expect(reviewCalls().map((call) => call.body.id)).toEqual(["item_a", "item_b"]);
+
+    server.hold = false;
+    releaseHeld();
+    await waitFor(() => expectPendingCountsDropTo(0, 0));
+  });
+});
+
+describe("A failed action", () => {
+  it("is announced as an alert and can be sent again", async () => {
+    const user = userEvent.setup();
+    mockServer([showA]);
+    server.failWith = 500;
+    renderQueue();
+    await screen.findByRole("button", { name: "Alpha Night" });
+
+    const approve = () =>
+      within(actionsFor("Alpha Night")).getByRole("button", { name: "Approve" });
+    await user.click(approve());
+
+    expect(await screen.findByRole("alert", { name: /admin error/i })).toHaveTextContent(
+      "The review service is down",
+    );
+    expect(approve()).toBeEnabled();
+
+    server.failWith = null;
+    await user.click(approve());
+    await waitFor(() => expectPendingCountsDropTo(0, 0));
+    expect(reviewCalls()).toHaveLength(2);
+  });
+});
+
+describe("An action that landed but could not be reloaded", () => {
+  it("says it was saved and no longer offers the decision again", async () => {
+    const user = userEvent.setup();
+    mockServer([showA, showB]);
+    server.reloadFails = true;
+    renderQueue();
+    await screen.findByRole("button", { name: "Alpha Night" });
+
+    await user.click(
+      within(actionsFor("Alpha Night")).getByRole("button", { name: "Approve" }),
+    );
+
+    expect(await screen.findByRole("alert", { name: /admin error/i })).toHaveTextContent(
+      "Review item approved, but the list could not be reloaded. Reload the page to see the change.",
+    );
+    expect(
+      screen.queryByRole("group", { name: "Actions for Alpha Night" }),
+    ).not.toBeInTheDocument();
+    expect(reviewCalls()).toHaveLength(1);
+  });
+});

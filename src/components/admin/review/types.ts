@@ -69,10 +69,21 @@ export const reviewStatusFilters = [
 
 export type ReviewStatusFilter = (typeof reviewStatusFilters)[number]["value"];
 
-export type ApproveReviewItemOptions = {
-  acceptedFields?: string[];
-  editedDraft?: Record<string, unknown>;
-};
+/** What a maintainer asks of one review item. */
+export type ReviewItemRequest =
+  | { kind: "approve" }
+  | { kind: "accept-selected"; acceptedFields: string[] }
+  | { kind: "approve-with-edits"; editedDraft: Record<string, unknown> }
+  | { kind: "save-draft"; normalizedDraft: Record<string, unknown> }
+  | { kind: "reject"; reason: string; notes?: string };
+
+export type ReviewItemAction = ReviewItemRequest["kind"];
+
+/** Sends a request for one item. Resolves true once the change has landed. */
+export type ActOnReviewItem = (
+  itemId: string,
+  request: ReviewItemRequest,
+) => Promise<boolean>;
 
 export const reviewLanes: ReviewLane[] = [
   "new-event",

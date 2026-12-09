@@ -12,7 +12,11 @@ import {
   evidenceEntries,
   formatDraftField,
 } from "./format";
-import type { ApproveReviewItemOptions, ReviewItemRecord } from "./types";
+import type {
+  ReviewItemAction,
+  ReviewItemRecord,
+  ReviewItemRequest,
+} from "./types";
 
 const jsonDraftKeys = new Set(["styles", "artistSlugs"]);
 
@@ -48,16 +52,19 @@ const sectionLabelClass =
 
 function EditableDraft({
   item,
-  onApprove,
-  onUpdateDraft,
+  action,
+  onAct,
 }: {
   item: ReviewItemRecord;
-  onApprove(options: ApproveReviewItemOptions): void;
-  onUpdateDraft(draft: Record<string, unknown>): void;
+  action: ReviewItemAction | undefined;
+  onAct(request: ReviewItemRequest): Promise<boolean>;
 }) {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    onUpdateDraft(draftFromForm(new FormData(event.currentTarget)));
+    void onAct({
+      kind: "save-draft",
+      normalizedDraft: draftFromForm(new FormData(event.currentTarget)),
+    });
   }
 
   return (
@@ -75,15 +82,21 @@ function EditableDraft({
         ))}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button type="submit">Save draft</Button>
+        <Button type="submit" disabled={action !== undefined}>
+          {action === "save-draft" ? "Saving…" : "Save draft"}
+        </Button>
         <Button
+          disabled={action !== undefined}
           onClick={(event) => {
             const form = event.currentTarget.form;
             if (!form) return;
-            onApprove({ editedDraft: draftFromForm(new FormData(form)) });
+            void onAct({
+              kind: "approve-with-edits",
+              editedDraft: draftFromForm(new FormData(form)),
+            });
           }}
         >
-          Approve with edits
+          {action === "approve-with-edits" ? "Approving…" : "Approve with edits"}
         </Button>
       </div>
     </form>
@@ -197,15 +210,15 @@ export function ReviewItemDetail({
   item,
   selectedFields,
   onToggleField,
-  onApprove,
-  onUpdateDraft,
+  action,
+  onAct,
 }: {
   id: string;
   item: ReviewItemRecord;
   selectedFields: string[];
   onToggleField(field: string): void;
-  onApprove(options: ApproveReviewItemOptions): void;
-  onUpdateDraft(draft: Record<string, unknown>): void;
+  action: ReviewItemAction | undefined;
+  onAct(request: ReviewItemRequest): Promise<boolean>;
 }) {
   return (
     <div
@@ -215,11 +228,7 @@ export function ReviewItemDetail({
       className="mt-3 border-t border-rule pt-3"
     >
       {item.status === "pending" ? (
-        <EditableDraft
-          item={item}
-          onApprove={onApprove}
-          onUpdateDraft={onUpdateDraft}
-        />
+        <EditableDraft item={item} action={action} onAct={onAct} />
       ) : (
         <ReadOnlyDraft item={item} />
       )}

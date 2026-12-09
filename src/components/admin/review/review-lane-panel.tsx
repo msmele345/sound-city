@@ -16,7 +16,8 @@ import {
 import { RejectButton } from "./reject-form";
 import { ReviewItemDetail } from "./review-item-detail";
 import type {
-  ApproveReviewItemOptions,
+  ActOnReviewItem,
+  ReviewItemAction,
   ReviewItemRecord,
   ReviewLane,
 } from "./types";
@@ -65,18 +66,16 @@ export function ReviewLanePanel({
   pendingCount,
   emptyCopy,
   now,
-  onApprove,
-  onReject,
-  onUpdateDraft,
+  itemActions,
+  onAct,
 }: {
   lane: ReviewLane;
   items: ReviewItemRecord[];
   pendingCount: number;
   emptyCopy: string;
   now: Date;
-  onApprove(id: string, options?: ApproveReviewItemOptions): void;
-  onReject(id: string, reason: string, notes?: string): void;
-  onUpdateDraft(id: string, draft: Record<string, unknown>): void;
+  itemActions: Record<string, ReviewItemAction>;
+  onAct: ActOnReviewItem;
 }) {
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [selectedFields, setSelectedFields] = useState<
@@ -114,6 +113,7 @@ export function ReviewLanePanel({
             const formattedStart = startsAt
               ? formatReviewEventStart(startsAt)
               : null;
+            const action = itemActions[item.id];
             const pastPendingDraft =
               item.status === "pending" && isPastEventDraft(item, now);
             return (
@@ -154,26 +154,34 @@ export function ReviewLanePanel({
                     >
                       {item.lane === "proposed-update" && item.fieldDiffs ? (
                         <Button
-                          onClick={() => {
-                            const fields = selectedFields[item.id] ?? [];
-                            if (fields.length === 0) return;
-                            onApprove(item.id, { acceptedFields: fields });
-                          }}
+                          onClick={() =>
+                            onAct(item.id, {
+                              kind: "accept-selected",
+                              acceptedFields: selectedFields[item.id] ?? [],
+                            })
+                          }
                           disabled={
+                            action !== undefined ||
                             (selectedFields[item.id] ?? []).length === 0
                           }
                         >
-                          Accept selected (
-                          {(selectedFields[item.id] ?? []).length})
+                          {action === "accept-selected"
+                            ? "Accepting…"
+                            : `Accept selected (${(selectedFields[item.id] ?? []).length})`}
                         </Button>
                       ) : (
-                        <Button onClick={() => onApprove(item.id)}>
-                          Approve
+                        <Button
+                          disabled={action !== undefined}
+                          onClick={() => onAct(item.id, { kind: "approve" })}
+                        >
+                          {action === "approve" ? "Approving…" : "Approve"}
                         </Button>
                       )}
                       <RejectButton
+                        pending={action === "reject"}
+                        busy={action !== undefined}
                         onReject={(reason, notes) =>
-                          onReject(item.id, reason, notes)
+                          onAct(item.id, { kind: "reject", reason, notes })
                         }
                       />
                     </div>
@@ -186,8 +194,8 @@ export function ReviewLanePanel({
                     item={item}
                     selectedFields={selectedFields[item.id] ?? []}
                     onToggleField={(field) => toggleField(item.id, field)}
-                    onApprove={(options) => onApprove(item.id, options)}
-                    onUpdateDraft={(draft) => onUpdateDraft(item.id, draft)}
+                    action={action}
+                    onAct={(request) => onAct(item.id, request)}
                   />
                 ) : null}
               </li>

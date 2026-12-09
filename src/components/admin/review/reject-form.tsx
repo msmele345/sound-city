@@ -7,24 +7,32 @@ import { Button } from "@/components/ui/button";
 import { Field } from "../form-primitives";
 
 export function RejectButton({
+  pending,
+  busy,
   onReject,
 }: {
-  onReject(reason: string, notes?: string): void;
+  pending: boolean;
+  /** Another request for this item is in flight. */
+  busy: boolean;
+  onReject(reason: string, notes?: string): Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const reason = String(form.get("reason") ?? "").trim();
     const notes = String(form.get("notes") ?? "").trim();
     if (!reason) return;
-    onReject(reason, notes || undefined);
-    setOpen(false);
+    if (await onReject(reason, notes || undefined)) setOpen(false);
   }
 
   if (!open) {
-    return <Button onClick={() => setOpen(true)}>Reject</Button>;
+    return (
+      <Button disabled={busy} onClick={() => setOpen(true)}>
+        Reject
+      </Button>
+    );
   }
 
   return (
@@ -36,8 +44,12 @@ export function RejectButton({
       <Field label="Reason" name="reason" />
       <Field label="Notes" name="notes" required={false} />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit">Confirm</Button>
-        <Button onClick={() => setOpen(false)}>Cancel</Button>
+        <Button type="submit" disabled={busy}>
+          {pending ? "Rejecting…" : "Confirm"}
+        </Button>
+        <Button disabled={busy} onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
       </div>
     </form>
   );

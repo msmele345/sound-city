@@ -71,9 +71,8 @@ export function AdminReviewQueue() {
             reviewItems={sources.refreshSnapshot.reviewItems}
             isRejectingExpired={sources.isRejectingExpired}
             onRejectExpired={sources.rejectExpiredReviewItems}
-            onApprove={sources.approveReviewItem}
-            onReject={sources.rejectReviewItem}
-            onUpdateDraft={sources.updateReviewDraft}
+            itemActions={sources.reviewItemActions}
+            onAct={sources.actOnReviewItem}
           />
         </section>
       </div>
