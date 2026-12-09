@@ -3,6 +3,7 @@
 import type { FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 
 import { Field } from "../form-primitives";
 import {
@@ -37,6 +38,10 @@ function inputValue(value: unknown) {
   }
   return Array.isArray(value) ? JSON.stringify(value) : "";
 }
+
+// Values are prose, so they leave the chip's uppercase mono label style.
+const changeValueClass =
+  "mt-1 block font-sans text-meta normal-case tracking-normal text-ink";
 
 const sectionLabelClass =
   "font-mono text-label uppercase tracking-[0.14em] text-ink-faint";
@@ -124,24 +129,25 @@ function FieldChanges({
       <ul className="mt-2 space-y-2">
         {diffs.map(([field, diff]) => {
           const label = draftFieldLabel(field);
-          const change = `${formatDraftField(field, diff.current) ?? "None"} → ${formatDraftField(field, diff.proposed) ?? "None"}`;
+          const current = formatDraftField(field, diff.current) ?? "None";
+          const proposed = formatDraftField(field, diff.proposed) ?? "None";
           return (
             <li key={field} className="break-words text-meta text-ink-dim">
               {selectable ? (
-                <label className="flex min-h-9 items-center gap-2 pointer-coarse:min-h-11">
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(field)}
-                    onChange={() => onToggleField(field)}
-                    className="accent-signal"
-                  />
-                  <span>
-                    {label}: {change}
+                <Chip
+                  pressed={selected.includes(field)}
+                  checked={selected.includes(field)}
+                  onChange={() => onToggleField(field)}
+                >
+                  <span className="block">
+                    <span className="block">{label} </span>
+                    <span className={changeValueClass}>Now: {current} </span>
+                    <span className={changeValueClass}>Proposed: {proposed}</span>
                   </span>
-                </label>
+                </Chip>
               ) : (
                 <span>
-                  {label}: {change}
+                  {label}: {current} → {proposed}
                 </span>
               )}
             </li>

@@ -354,7 +354,7 @@ describe("Review item field changes", () => {
     const styles = within(panel).getByRole("checkbox", { name: /styles/i });
     expect(styles).toHaveAccessibleName(/techno, hard/);
     await user.click(styles);
-    await user.click(screen.getByRole("button", { name: "Accept selected" }));
+    await user.click(screen.getByRole("button", { name: "Accept selected (1)" }));
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/admin/review-items",
       expect.objectContaining({

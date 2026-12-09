@@ -83,7 +83,11 @@ function formatDraftValue(value: unknown): string | null {
       .filter((entry): entry is string => entry !== null);
     return parts.length > 0 ? parts.join(", ") : null;
   }
-  return JSON.stringify(value);
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length === 0) return null;
+  return entries
+    .map(([key, entry]) => `${draftFieldLabel(key)}: ${formatDraftValue(entry) ?? "None"}`)
+    .join(", ");
 }
 
 const chicagoTimeDraftKeys = new Set(["startsAt", "endsAt"]);

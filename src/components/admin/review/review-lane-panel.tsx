@@ -163,7 +163,8 @@ export function ReviewLanePanel({
                             (selectedFields[item.id] ?? []).length === 0
                           }
                         >
-                          Accept selected
+                          Accept selected (
+                          {(selectedFields[item.id] ?? []).length})
                         </Button>
                       ) : (
                         <Button onClick={() => onApprove(item.id)}>
