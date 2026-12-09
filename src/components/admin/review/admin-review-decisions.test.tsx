@@ -467,3 +467,123 @@ describe("Draft editor", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("Reject", () => {
+  async function startReject(user: ReturnType<typeof userEvent.setup>) {
+    mockServer([showA, showB]);
+    renderQueue();
+    await screen.findByRole("button", { name: "Alpha Night" });
+    await user.click(
+      within(actionsFor("Alpha Night")).getByRole("button", { name: "Reject" }),
+    );
+    return screen.getByRole("form", { name: "Reject review item" });
+  }
+
+  it("moves focus to Reason on open and back to Reject on Cancel", async () => {
+    const user = userEvent.setup();
+    const form = await startReject(user);
+
+    expect(within(form).getByLabelText("Reason")).toHaveFocus();
+
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+
+    expect(
+      within(actionsFor("Alpha Night")).getByRole("button", { name: "Reject" }),
+    ).toHaveFocus();
+    expect(reviewCalls()).toHaveLength(0);
+  });
+
+  it("refuses a reason of only spaces with an error and sends nothing", async () => {
+    const user = userEvent.setup();
+    const form = await startReject(user);
+
+    await user.type(within(form).getByLabelText("Reason"), "   ");
+    await user.click(within(form).getByRole("button", { name: "Confirm" }));
+
+    expect(within(form).getByLabelText("Reason")).toHaveAccessibleDescription(
+      "Enter a reason for rejecting this item.",
+    );
+    expect(within(form).getByLabelText("Reason")).toHaveFocus();
+    expect(reviewCalls()).toHaveLength(0);
+  });
+
+  it("sends the trimmed reason and notes, then the item leaves Pending", async () => {
+    const user = userEvent.setup();
+    const form = await startReject(user);
+
+    await user.type(within(form).getByLabelText("Reason"), "  Not a real show ");
+    await user.type(within(form).getByLabelText("Notes"), "Checked the venue calendar");
+    await user.click(within(form).getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() => expectPendingCountsDropTo(1, 1));
+    expect(reviewCalls()).toEqual([
+      {
+        method: "POST",
+        body: {
+          action: "reject",
+          id: "item_a",
+          reason: "Not a real show",
+          notes: "Checked the venue calendar",
+        },
+      },
+    ]);
+  });
+
+  it("leaves notes out when none are given", async () => {
+    const user = userEvent.setup();
+    const form = await startReject(user);
+
+    await user.type(within(form).getByLabelText("Reason"), "Duplicate");
+    await user.click(within(form).getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() => expect(reviewCalls()).toHaveLength(1));
+    expect(reviewCalls()[0].body).toEqual({
+      action: "reject",
+      id: "item_a",
+      reason: "Duplicate",
+    });
+  });
+
+  it("shows Rejecting… and blocks a second confirm while the request is open", async () => {
+    const user = userEvent.setup();
+    const form = await startReject(user);
+    server.hold = true;
+
+    await user.type(within(form).getByLabelText("Reason"), "Duplicate");
+    await user.click(within(form).getByRole("button", { name: "Confirm" }));
+
+    expect(within(form).getByRole("button", { name: "Rejecting…" })).toBeDisabled();
+    expect(within(form).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await user.click(within(form).getByRole("button", { name: "Rejecting…" }));
+    expect(reviewCalls()).toHaveLength(1);
+
+    server.hold = false;
+    releaseHeld();
+    await waitFor(() => expectPendingCountsDropTo(1, 1));
+  });
+
+  it("keeps the typed reason and notes when the request fails, and sends them again on retry", async () => {
+    const user = userEvent.setup();
+    const form = await startReject(user);
+    server.failWith = 500;
+
+    await user.type(within(form).getByLabelText("Reason"), "Duplicate");
+    await user.type(within(form).getByLabelText("Notes"), "See Bravo");
+    await user.click(within(form).getByRole("button", { name: "Confirm" }));
+
+    expect(await screen.findByRole("alert", { name: /admin error/i })).toHaveTextContent(
+      "The review service is down",
+    );
+    expect(within(form).getByLabelText("Reason")).toHaveValue("Duplicate");
+    expect(within(form).getByLabelText("Notes")).toHaveValue("See Bravo");
+
+    server.failWith = null;
+    await user.click(within(form).getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() => expectPendingCountsDropTo(1, 1));
+    expect(reviewCalls().map((call) => call.body)).toEqual([
+      { action: "reject", id: "item_a", reason: "Duplicate", notes: "See Bravo" },
+      { action: "reject", id: "item_a", reason: "Duplicate", notes: "See Bravo" },
+    ]);
+  });
+});
