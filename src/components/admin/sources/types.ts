@@ -69,6 +69,8 @@ export type SourceSnapshot = {
 
 export type SourceEntity = "sourceOwner" | "sourceTarget";
 
+export type SourceTargetToggleAction = "enable" | "disable";
+
 export type CreateSourceOwnerInput = {
   cityId: string;
   name: string;

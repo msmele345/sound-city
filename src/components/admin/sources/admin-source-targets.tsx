@@ -23,7 +23,7 @@ export function AdminSourceTargets({
         >
           Sources
         </h1>
-        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-ink-dim">
+        <p className="mt-4 max-w-2xl text-body text-ink-dim">
           Configure where Chicago refresh runs look for events. Targets are
           grouped under source owners — venues, artists, promoters, and listing
           platforms.
@@ -33,7 +33,7 @@ export function AdminSourceTargets({
       <div className="mt-10 grid gap-12 lg:grid-cols-[0.95fr_1.25fr]">
         <section
           aria-labelledby="admin-sources-create-heading"
-          className="space-y-8"
+          className="min-w-0 space-y-8"
         >
           <SectionHeading
             id="admin-sources-create-heading"
@@ -53,7 +53,7 @@ export function AdminSourceTargets({
 
         <section
           aria-labelledby="admin-sources-targets-heading"
-          className="space-y-10"
+          className="min-w-0 space-y-10"
         >
           <SectionHeading
             id="admin-sources-targets-heading"
@@ -65,6 +65,7 @@ export function AdminSourceTargets({
             owners={sources.snapshot.owners}
             targets={sources.snapshot.targets}
             healthByTarget={sources.snapshot.healthByTarget}
+            targetToggleActions={sources.targetToggleActions}
             allowDevParser={allowDevParser}
             onToggleEnabled={sources.setSourceTargetEnabled}
             onUpdateTarget={sources.updateSourceTarget}

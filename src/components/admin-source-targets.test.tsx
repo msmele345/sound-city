@@ -225,10 +225,13 @@ describe("AdminSourceTargets", () => {
       </AdminShell>,
     );
 
+    const row = await screen.findByRole("listitem", {
+      name: /smartbarchicago\.com\/calendar source target/i,
+    });
+    expect(within(row).getByText("Health warning")).toBeInTheDocument();
     expect(
-      await screen.findByRole("status", {
-        name: /smartbarchicago\.com\/calendar health warning/i,
-      }),
-    ).toHaveTextContent(/warning.*1 consecutive source failure/i);
+      within(row).getByText("1 consecutive source failure"),
+    ).toBeInTheDocument();
+    expect(within(row).queryByRole("status")).not.toBeInTheDocument();
   });
 });

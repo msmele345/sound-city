@@ -28,6 +28,7 @@ import type {
   SourceEntity,
   SourceSnapshot,
   SourceTargetRecord,
+  SourceTargetToggleAction,
   UpdateSourceTargetInput,
 } from "./types";
 
@@ -135,9 +136,14 @@ export function useAdminSources(session: AdminSession) {
   const [isRejectingExpired, setIsRejectingExpired] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const refreshingRef = useRef(false);
+  const targetTogglesInFlight = useRef(new Set<string>());
+  const [targetToggleActions, setTargetToggleActions] = useState<
+    Record<string, SourceTargetToggleAction>
+  >({});
   const sessionKeyRef = useRef(sessionKey);
   useEffect(() => {
     sessionKeyRef.current = sessionKey;
+    targetTogglesInFlight.current.clear();
   }, [sessionKey]);
 
   // Lock starts over: drop the old sources and review data during render so
@@ -149,6 +155,7 @@ export function useAdminSources(session: AdminSession) {
     setRefreshSnapshot(emptyRefreshSnapshot);
     setSourcesLoaded(false);
     setRefreshLoaded(false);
+    setTargetToggleActions({});
   }
 
   const readSources = useCallback(
@@ -298,6 +305,7 @@ export function useAdminSources(session: AdminSession) {
       input: unknown,
       id?: string,
       action: AdminChangeAction = method === "DELETE" ? "delete" : "save",
+      onWritten?: () => void,
     ) => {
       const change = formatAdminChange(entity, action);
       const key = sessionKeyRef.current;
@@ -317,6 +325,7 @@ export function useAdminSources(session: AdminSession) {
       if (!response.ok) {
         throw new AdminRequestError(response.status, body.error ?? change.failed);
       }
+      if (sessionKeyRef.current === key) onWritten?.();
       await reloadAfterChange(key, change.done);
     },
     [adminHeaders, announce, reloadAfterChange],
@@ -380,17 +389,49 @@ export function useAdminSources(session: AdminSession) {
   );
 
   const setSourceTargetEnabled = useCallback(
-    (target: SourceTargetRecord) =>
-      runMutation(
-        () =>
+    async (target: SourceTargetRecord): Promise<boolean> => {
+      if (targetTogglesInFlight.current.has(target.id)) return false;
+      const key = sessionKeyRef.current;
+      const nextEnabled = !target.enabled;
+      const action: SourceTargetToggleAction = target.enabled
+        ? "disable"
+        : "enable";
+      targetTogglesInFlight.current.add(target.id);
+      setTargetToggleActions((current) => ({
+        ...current,
+        [target.id]: action,
+      }));
+      try {
+        return await runMutation(() =>
           mutate(
             "PATCH",
             "sourceTarget",
-            { enabled: !target.enabled },
+            { enabled: nextEnabled },
             target.id,
-            target.enabled ? "disable" : "enable",
+            action,
+            () => {
+              setSnapshot((current) => ({
+                ...current,
+                targets: current.targets.map((candidate) =>
+                  candidate.id === target.id
+                    ? { ...candidate, enabled: nextEnabled }
+                    : candidate,
+                ),
+              }));
+            },
           ),
-      ),
+        );
+      } finally {
+        if (sessionKeyRef.current === key) {
+          targetTogglesInFlight.current.delete(target.id);
+          setTargetToggleActions((current) =>
+            Object.fromEntries(
+              Object.entries(current).filter(([id]) => id !== target.id),
+            ),
+          );
+        }
+      }
+    },
     [mutate, runMutation],
   );
 
@@ -606,6 +647,7 @@ export function useAdminSources(session: AdminSession) {
     updateSourceTarget,
     deleteSourceOwner,
     deleteSourceTarget,
+    targetToggleActions,
     setSourceTargetEnabled,
     runRefresh,
     reviewItemActions,
