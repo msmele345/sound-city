@@ -550,7 +550,11 @@ export function useAdminSources(session: AdminSession) {
         return false;
       } finally {
         itemsInFlight.current.delete(itemId);
-        setReviewItemActions(({ [itemId]: _done, ...rest }) => rest);
+        setReviewItemActions((current) =>
+          Object.fromEntries(
+            Object.entries(current).filter(([id]) => id !== itemId),
+          ),
+        );
       }
     },
     [announce, postReviewAction, reloadAfterChange, reportActionFailure],
