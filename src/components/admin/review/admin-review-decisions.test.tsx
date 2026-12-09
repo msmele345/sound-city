@@ -740,6 +740,22 @@ describe("After a decision", () => {
     );
   });
 
+  it("leaves focus where the maintainer moved it while the decision was in flight", async () => {
+    const user = userEvent.setup();
+    mockServer([showA, showB, showC]);
+    server.hold = true;
+    renderQueue();
+    await screen.findByRole("button", { name: "Alpha Night" });
+
+    await approve(user, "Alpha Night");
+    await user.click(screen.getByRole("button", { name: "Charlie Night" }));
+    server.hold = false;
+    releaseHeld();
+
+    await waitFor(() => expectPendingCountsDropTo(2, 2));
+    expect(screen.getByRole("button", { name: "Charlie Night" })).toHaveFocus();
+  });
+
   it("leaves focus alone when the decision fails", async () => {
     const user = userEvent.setup();
     mockServer([showA, showB]);

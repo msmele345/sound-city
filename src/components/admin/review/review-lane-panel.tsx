@@ -97,6 +97,10 @@ export function ReviewLanePanel({
     if (!gone) return;
     if (items.find((item) => item.id === gone.id)?.status === "pending") return;
     leaving.current = null;
+    // Only rescue focus the decision dropped; never take it from where the
+    // maintainer moved it while the request ran.
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
     const target = [gone.id, ...gone.neighbours]
       .map((id) => (id ? disclosures.current.get(id) : undefined))
       .find((button) => button !== undefined);
