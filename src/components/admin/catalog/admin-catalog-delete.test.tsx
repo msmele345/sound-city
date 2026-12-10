@@ -90,11 +90,7 @@ function makeSnapshot() {
         title: "Family Matters feat. Posthuman",
         slug: "family-matters-posthuman",
         startsAt: "2026-05-22T02:00:00.000Z",
-        venue: {
-          name: "smartbar",
-          slug: "smartbar",
-          neighborhood: "Wrigleyville",
-        },
+        venue: { name: "smartbar", slug: "smartbar", neighborhood: "Wrigleyville" },
         artists: [{ name: "Posthuman", slug: "posthuman" }],
         styles: ["techno", "acid"],
         source: provenance,
@@ -171,8 +167,7 @@ function deleteRequests() {
   );
 }
 
-const statusRegion = () =>
-  screen.getByRole("status", { name: /admin status/i });
+const statusRegion = () => screen.getByRole("status", { name: /admin status/i });
 const errorRegion = () => screen.getByRole("alert", { name: /admin error/i });
 
 function renderCatalog() {
@@ -204,19 +199,13 @@ describe("AdminCatalog inline delete", () => {
     const row = await screen.findByRole("listitem", {
       name: /^smartbar venue record$/i,
     });
-    await user.click(
-      within(row).getByRole("button", { name: "Delete smartbar" }),
-    );
+    await user.click(within(row).getByRole("button", { name: "Delete smartbar" }));
 
     const confirm = within(row).getByRole("button", {
       name: "Confirm delete smartbar",
     });
     expect(confirm).toHaveAccessibleDescription(/cannot be undone/i);
-    await waitFor(() =>
-      expect(
-        within(row).getByRole("button", { name: "Cancel deleting smartbar" }),
-      ).toHaveFocus(),
-    );
+    expect(within(row).getByRole("button", { name: "Cancel deleting smartbar" })).toHaveFocus();
     expect(
       within(row).queryByRole("button", { name: "Delete smartbar" }),
     ).not.toBeInTheDocument();
@@ -232,36 +221,24 @@ describe("AdminCatalog inline delete", () => {
     const row = await screen.findByRole("listitem", {
       name: /posthuman artist record/i,
     });
-    await user.click(
-      within(row).getByRole("button", { name: "Delete Posthuman" }),
-    );
+    await user.click(within(row).getByRole("button", { name: "Delete Posthuman" }));
     await user.click(
       within(row).getByRole("button", { name: "Cancel deleting Posthuman" }),
     );
 
-    await waitFor(() =>
-      expect(
-        within(row).getByRole("button", { name: "Delete Posthuman" }),
-      ).toHaveFocus(),
-    );
+    expect(within(row).getByRole("button", { name: "Delete Posthuman" })).toHaveFocus();
     expect(
       within(row).queryByRole("button", { name: "Confirm delete Posthuman" }),
     ).not.toBeInTheDocument();
 
     // Keyboard only: open with Enter, close with Escape.
     await user.keyboard("{Enter}");
-    await waitFor(() =>
-      expect(
-        within(row).getByRole("button", { name: "Cancel deleting Posthuman" }),
-      ).toHaveFocus(),
-    );
+    expect(
+      within(row).getByRole("button", { name: "Cancel deleting Posthuman" }),
+    ).toHaveFocus();
     await user.keyboard("{Escape}");
 
-    await waitFor(() =>
-      expect(
-        within(row).getByRole("button", { name: "Delete Posthuman" }),
-      ).toHaveFocus(),
-    );
+    expect(within(row).getByRole("button", { name: "Delete Posthuman" })).toHaveFocus();
     expect(
       within(row).queryByRole("button", { name: "Confirm delete Posthuman" }),
     ).not.toBeInTheDocument();
@@ -285,9 +262,7 @@ describe("AdminCatalog inline delete", () => {
       name: /family matters feat\. posthuman/i,
     });
     await user.click(
-      within(row).getByRole("button", {
-        name: "Delete Family Matters feat. Posthuman",
-      }),
+      within(row).getByRole("button", { name: "Delete Family Matters feat. Posthuman" }),
     );
     const confirm = within(row).getByRole("button", {
       name: "Confirm delete Family Matters feat. Posthuman",
@@ -314,9 +289,7 @@ describe("AdminCatalog inline delete", () => {
     finish(await reply({ ok: true }));
     await waitFor(() =>
       expect(
-        screen.queryByRole("listitem", {
-          name: /family matters feat\. posthuman/i,
-        }),
+        screen.queryByRole("listitem", { name: /family matters feat\. posthuman/i }),
       ).not.toBeInTheDocument(),
     );
   });
@@ -330,9 +303,7 @@ describe("AdminCatalog inline delete", () => {
       name: /resident advisor profile artist link record/i,
     });
     await user.click(
-      within(row).getByRole("button", {
-        name: "Delete Resident Advisor profile",
-      }),
+      within(row).getByRole("button", { name: "Delete Resident Advisor profile" }),
     );
     await user.click(
       within(row).getByRole("button", {
@@ -350,9 +321,7 @@ describe("AdminCatalog inline delete", () => {
       }),
     ).not.toBeInTheDocument();
     await waitFor(() =>
-      expect(
-        screen.getByRole("heading", { name: /^artist links$/i }),
-      ).toHaveFocus(),
+      expect(screen.getByRole("heading", { name: /^artist links$/i })).toHaveFocus(),
     );
   });
 
@@ -368,25 +337,19 @@ describe("AdminCatalog inline delete", () => {
     const row = await screen.findByRole("listitem", {
       name: /sound venue signal record/i,
     });
-    await user.click(
-      within(row).getByRole("button", { name: "Delete sound signal" }),
-    );
+    await user.click(within(row).getByRole("button", { name: "Delete sound signal" }));
     await user.click(
       within(row).getByRole("button", { name: "Confirm delete sound signal" }),
     );
 
-    expect(
-      await screen.findByText("Venue signal is locked"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Venue signal is locked")).toBeInTheDocument();
     expect(errorRegion()).toHaveTextContent("Venue signal is locked");
     expect(
       screen.getByRole("listitem", { name: /sound venue signal record/i }),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(
-        within(row).getByRole("button", {
-          name: "Confirm delete sound signal",
-        }),
+        within(row).getByRole("button", { name: "Confirm delete sound signal" }),
       ).toHaveFocus(),
     );
     expect(
@@ -403,9 +366,7 @@ describe("AdminCatalog inline delete", () => {
     const row = await screen.findByRole("listitem", {
       name: /the hideout venue record/i,
     });
-    await user.click(
-      within(row).getByRole("button", { name: "Delete The Hideout" }),
-    );
+    await user.click(within(row).getByRole("button", { name: "Delete The Hideout" }));
     await user.click(
       within(row).getByRole("button", { name: "Confirm delete The Hideout" }),
     );
