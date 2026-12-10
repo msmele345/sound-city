@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 
+import { groupByRun } from "./group-by-run";
 import type { RefreshStore } from "./refresh-store";
 import type {
   RefreshLeaseRecord,
@@ -19,7 +20,7 @@ import * as schema from "../db/schema";
 // ── Row types (from Drizzle) ──────────────────────────────────────
 
 type FindManyTable<Row> = {
-  findMany(): Promise<Row[]>;
+  findMany(config?: { where?: SQL }): Promise<Row[]>;
 };
 
 type SourceOwnerRow = {
@@ -624,6 +625,14 @@ export function createDrizzleRefreshStore(db: RefreshDb): RefreshStore {
         .map(toRefreshTargetOutcome);
     },
 
+    async listRefreshTargetOutcomesByRun(runIds) {
+      if (runIds.length === 0) return {};
+      const rows = await db.query.refreshTargetOutcomes.findMany({
+        where: inArray(schema.refreshTargetOutcomes.runId, [...runIds]),
+      });
+      return groupByRun(runIds, rows.map(toRefreshTargetOutcome));
+    },
+
     async listSourceTargetOutcomes(sourceTargetId) {
       const rows = await db.query.refreshTargetOutcomes.findMany();
       return rows
@@ -696,6 +705,14 @@ export function createDrizzleRefreshStore(db: RefreshDb): RefreshStore {
     async listRunLogs(runId) {
       const rows = await db.query.refreshRunLogs.findMany();
       return rows.filter((r) => r.runId === runId).map(toRunLog);
+    },
+
+    async listRunLogsByRun(runIds) {
+      if (runIds.length === 0) return {};
+      const rows = await db.query.refreshRunLogs.findMany({
+        where: inArray(schema.refreshRunLogs.runId, [...runIds]),
+      });
+      return groupByRun(runIds, rows.map(toRunLog));
     },
 
     async createRunLog(input) {

@@ -179,6 +179,35 @@ describe("refresh run store", () => {
     ]);
   });
 
+  it("lists target outcomes grouped by run for several runs at once", async () => {
+    await store.createRefreshTargetOutcome({
+      runId: "run_a",
+      sourceTargetId: "target_1",
+      startedAt: "2026-07-22T12:00:00.000Z",
+    });
+    await store.createRefreshTargetOutcome({
+      runId: "run_a",
+      sourceTargetId: "target_2",
+      startedAt: "2026-07-22T12:00:01.000Z",
+    });
+    await store.createRefreshTargetOutcome({
+      runId: "run_not_asked",
+      sourceTargetId: "target_1",
+      startedAt: "2026-07-22T12:00:02.000Z",
+    });
+
+    const outcomesByRun = await store.listRefreshTargetOutcomesByRun([
+      "run_a",
+      "run_empty",
+    ]);
+
+    expect(Object.keys(outcomesByRun).sort()).toEqual(["run_a", "run_empty"]);
+    expect(
+      outcomesByRun.run_a.map((outcome) => outcome.sourceTargetId),
+    ).toEqual(["target_1", "target_2"]);
+    expect(outcomesByRun.run_empty).toEqual([]);
+  });
+
   it("lists runs in order by createdAt descending", async () => {
     // Runs are stored in insertion order; latest first
     const first = await store.createRefreshRun(makeRun());

@@ -7,10 +7,6 @@ import {
   runManualRefresh,
 } from "@/server/refresh/engine";
 import { getRefreshStore } from "@/server/refresh/refresh-store";
-import type {
-  RefreshRunLogRecord,
-  RefreshTargetOutcomeRecord,
-} from "@/server/refresh/types";
 
 const adminSecretHeader = "x-sound-city-admin-secret";
 
@@ -44,37 +40,6 @@ function cityIdFromSlug(citySlug: string) {
   return `city_${citySlug.replaceAll("-", "_")}`;
 }
 
-async function logsByRunId(
-  store: ReturnType<typeof getRefreshStore>,
-  runIds: string[],
-) {
-  const entries = await Promise.all(
-    runIds.map(async (runId) => {
-      const logs = await store.listRunLogs(runId);
-      return [runId, logs] as const;
-    }),
-  );
-
-  return Object.fromEntries(entries) as Record<string, RefreshRunLogRecord[]>;
-}
-
-async function outcomesByRunId(
-  store: ReturnType<typeof getRefreshStore>,
-  runIds: string[],
-) {
-  const entries = await Promise.all(
-    runIds.map(async (runId) => {
-      const outcomes = await store.listRefreshTargetOutcomes(runId);
-      return [runId, outcomes] as const;
-    }),
-  );
-
-  return Object.fromEntries(entries) as Record<
-    string,
-    RefreshTargetOutcomeRecord[]
-  >;
-}
-
 export async function GET(request: NextRequest) {
   const protection = adminProtectionResponse(request);
   if (protection) {
@@ -88,8 +53,8 @@ export async function GET(request: NextRequest) {
   const reviewItems = await store.listReviewItems(cityId);
   const runIds = runs.map((run) => run.id);
   const [logs, outcomes] = await Promise.all([
-    logsByRunId(store, runIds),
-    outcomesByRunId(store, runIds),
+    store.listRunLogsByRun(runIds),
+    store.listRefreshTargetOutcomesByRun(runIds),
   ]);
 
   return NextResponse.json(

@@ -72,6 +72,10 @@ export type RefreshStore = {
   listRefreshTargetOutcomes(
     runId: string,
   ): Promise<RefreshTargetOutcomeRecord[]>;
+  /** Every requested run is a key; one read no matter how many runs. */
+  listRefreshTargetOutcomesByRun(
+    runIds: readonly string[],
+  ): Promise<Record<string, RefreshTargetOutcomeRecord[]>>;
   listSourceTargetOutcomes(
     sourceTargetId: string,
   ): Promise<RefreshTargetOutcomeRecord[]>;
@@ -85,6 +89,10 @@ export type RefreshStore = {
 
   // ── Run Logs ─────────────────────────────────────────────────
   listRunLogs(runId: string): Promise<RefreshRunLogRecord[]>;
+  /** Every requested run is a key; one read no matter how many runs. */
+  listRunLogsByRun(
+    runIds: readonly string[],
+  ): Promise<Record<string, RefreshRunLogRecord[]>>;
   createRunLog(log: Omit<RefreshRunLogRecord, "id" | "createdAt">): Promise<RefreshRunLogRecord>;
 
   // ── Review Items ─────────────────────────────────────────────
