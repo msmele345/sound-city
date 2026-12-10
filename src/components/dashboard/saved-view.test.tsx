@@ -19,7 +19,7 @@ beforeEach(() => {
 
 describe("Saved route", () => {
   it("shows Saved in the nav with a live count", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     window.localStorage.setItem(
       storageKey,
       JSON.stringify({
@@ -103,7 +103,7 @@ describe("Saved route", () => {
   });
 
   it("shows an id-only save that is not in the feed and removes it", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     window.localStorage.setItem(
       storageKey,
       JSON.stringify({
@@ -309,7 +309,7 @@ describe("Saved route", () => {
   });
 
   it("marks a past saved event attended and announces it once", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     window.localStorage.setItem(
       storageKey,
       JSON.stringify({
@@ -432,7 +432,7 @@ describe("Saved route", () => {
   });
 
   it("lists saved events from snapshots after they leave the catalog and groups past events", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     window.localStorage.setItem(
       storageKey,
       JSON.stringify({
@@ -507,7 +507,7 @@ describe("Saved route", () => {
   });
 
   it("lists attended events from snapshots and upcoming dismissed events from the catalog", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     window.localStorage.setItem(
       storageKey,
       JSON.stringify({

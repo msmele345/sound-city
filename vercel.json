@@ -1,6 +1,6 @@
 {
   "framework": "nextjs",
-  "buildCommand": "NODE_ENV=test npm test && npm run lint && npm run build && npm run typecheck",
+  "buildCommand": "NODE_ENV=test npm test -- --maxWorkers=2 && npm run lint && npm run build && npm run typecheck",
   "crons": [
     {
       "path": "/api/cron/refresh",

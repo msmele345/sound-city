@@ -130,7 +130,7 @@ describe("Venues route", () => {
   });
 
   it("collapses each venue's later events behind a disclosure", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const source = {
       title: "Listing",
       url: "https://example.com/event",
@@ -230,7 +230,7 @@ describe("Venues route", () => {
   });
 
   it("retries a failed venue directory", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let venueCalls = 0;
     fetchMock.mockImplementation((url: string) => {
       if (url === "/api/catalog/venues?city=chicago") {

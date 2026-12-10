@@ -168,7 +168,7 @@ afterEach(() => {
 
 describe("AdminCatalog relationship pickers", () => {
   it("creates an event from a chosen venue and artists, in the order clicked", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -187,7 +187,7 @@ describe("AdminCatalog relationship pickers", () => {
   });
 
   it("lists catalog artists as named checkboxes in catalog order", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -199,7 +199,7 @@ describe("AdminCatalog relationship pickers", () => {
   });
 
   it("starts the event editor on its venue and artists and saves them unchanged in stored order", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -217,7 +217,7 @@ describe("AdminCatalog relationship pickers", () => {
   });
 
   it("creates an artist link for the chosen artist", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -233,7 +233,7 @@ describe("AdminCatalog relationship pickers", () => {
   });
 
   it("creates a venue signal for the chosen venue", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -248,7 +248,7 @@ describe("AdminCatalog relationship pickers", () => {
   });
 
   it("shows an artist link's artist read-only and sends no artist slug on save", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -263,7 +263,7 @@ describe("AdminCatalog relationship pickers", () => {
   });
 
   it("shows a venue signal's venue read-only and sends no venue slug on save", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -314,7 +314,7 @@ describe("AdminCatalog relationship pickers", () => {
       message: "Create a venue before adding a venue signal.",
     },
   ])("says to create records first when the catalog has $case ($button)", async ({ catalog, button, form, message }) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(catalog);
     await renderCatalog();
 
@@ -326,7 +326,7 @@ describe("AdminCatalog relationship pickers", () => {
   });
 
   it("offers a newly created venue and artist in the pickers without a reload", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const catalog = fullCatalog();
     serve(catalog, () => {
       catalog.venues.push(venue("Admin Loft", "admin-loft"));
@@ -353,7 +353,7 @@ describe("AdminCatalog relationship pickers", () => {
   });
 
   it("asks for at least one artist and sends nothing when an event has none", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -374,7 +374,7 @@ describe("AdminCatalog relationship pickers", () => {
   });
 
   it("sends nothing when an event has no venue chosen", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -395,7 +395,7 @@ describe("AdminCatalog relationship pickers", () => {
     { button: "New artist link", name: "Create artist link", label: "Artist", message: "Choose an artist." },
     { button: "New venue signal", name: "Create venue signal", label: "Venue", message: "Choose a venue." },
   ])("says $message and sends nothing when $name has no $label chosen", async ({ button, name, label, message }) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -407,7 +407,7 @@ describe("AdminCatalog relationship pickers", () => {
   });
 
   it("puts the pickers back to unset after a successful create", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -426,7 +426,7 @@ describe("AdminCatalog relationship pickers", () => {
   });
 
   it("keeps the chosen venue and artists after a failed create", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog(), () => reply({ error: "Server refused it" }, false));
     await renderCatalog();
 

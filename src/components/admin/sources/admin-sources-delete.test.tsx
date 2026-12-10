@@ -132,7 +132,7 @@ afterEach(() => {
 
 describe("AdminSourceTargets inline delete", () => {
   it("deletes a source target after confirming and focuses its owner's heading", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const confirmSpy = vi.spyOn(window, "confirm");
     fetchMock.mockImplementation(sourcesApi());
     renderSources();
@@ -168,7 +168,7 @@ describe("AdminSourceTargets inline delete", () => {
   });
 
   it("keeps an owner that still has targets and alerts the server's reason", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(sourcesApi());
     renderSources();
 
@@ -201,7 +201,7 @@ describe("AdminSourceTargets inline delete", () => {
   });
 
   it("deletes an owner with no targets and focuses the Targets by Owner heading", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(sourcesApi());
     renderSources();
 
@@ -233,7 +233,7 @@ describe("AdminSourceTargets inline delete", () => {
   });
 
   it("says the target was deleted when only reloading the list fails", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(sourcesApi({ failReloadAfterDelete: true }));
     renderSources();
 
@@ -254,7 +254,7 @@ describe("AdminSourceTargets inline delete", () => {
   });
 
   it("cancels a target delete with Cancel or Escape and shows a sent delete as pending", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const api = sourcesApi();
     let finish: () => void = () => {};
     fetchMock.mockImplementation((url: string, init?: RequestInit) =>

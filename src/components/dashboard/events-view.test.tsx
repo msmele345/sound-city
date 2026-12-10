@@ -220,7 +220,7 @@ describe("Events route", () => {
   });
 
   it("writes the style filter into the url", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -278,7 +278,7 @@ describe("Events route", () => {
   });
 
   it("saves and unsaves an event from the feed", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -330,7 +330,7 @@ describe("Events route", () => {
   });
 
   it("keeps a dismissed event in the feed with restore and removes it from recommendations", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -394,7 +394,7 @@ describe("Events route", () => {
   });
 
   it("toggles attended on a feed row and removes it from recommendations while pressed", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -457,7 +457,7 @@ describe("Events route", () => {
   });
 
   it("announces each feed action in a polite status", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -511,7 +511,7 @@ describe("Events route", () => {
   });
 
   it("undoes a dismiss and restores the previous saved state until the next action or navigation", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -671,7 +671,7 @@ describe("Events route", () => {
   });
 
   it("retries a failed event feed", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let eventCalls = 0;
     fetchMock.mockImplementation((url: string) => {
       if (url === "/api/catalog/events?city=chicago") {

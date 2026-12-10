@@ -28,6 +28,21 @@ const eslintConfig = [
       ],
     },
   },
+  {
+    // user-event's default delay waits between every keystroke; on the 2-core
+    // Vercel build that pause dominated the admin form tests.
+    files: ["**/*.test.ts", "**/*.test.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.object.name='userEvent'][callee.property.name='setup'][arguments.length=0]",
+          message: "Use userEvent.setup({ delay: null }) so typing does not pause between keystrokes.",
+        },
+      ],
+    },
+  },
 ];
 
 export default eslintConfig;

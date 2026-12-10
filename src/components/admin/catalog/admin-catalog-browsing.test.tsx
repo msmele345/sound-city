@@ -168,7 +168,7 @@ describe("AdminCatalog browsing", () => {
   });
 
   it("stores the chosen section in the URL", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     navigationStub.pathname = "/admin";
     fetchMock.mockResolvedValue({ ok: true, json: async () => makeSnapshot() });
 
@@ -184,7 +184,7 @@ describe("AdminCatalog browsing", () => {
   });
 
   it("removes the section parameter for All while keeping other parameters", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     navigationStub.pathname = "/admin";
     navigationStub.search = "?section=venues&utm=x";
     fetchMock.mockResolvedValue({ ok: true, json: async () => makeSnapshot() });

@@ -139,7 +139,7 @@ describe("Review status filter", () => {
   });
 
   it("writes the selection to the URL and keeps other parameters", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     navigationStub.search = "?utm=x";
     mockQueue(allItems);
     renderQueue();
@@ -153,7 +153,7 @@ describe("Review status filter", () => {
   });
 
   it("removes the parameter when Pending is chosen", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     navigationStub.search = "?status=all&utm=x";
     mockQueue(allItems);
     renderQueue();
@@ -224,7 +224,7 @@ describe("Review item disclosure", () => {
     "An Extremely Long Warehouse Night Title That Would Once Have Been Cut Off With An Ellipsis Before Anyone Could Read It";
 
   it("opens and closes by keyboard under the item's full title", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockQueue([reviewItem({ id: "item_long", normalizedDraft: { title: longTitle } })]);
     renderQueue();
 
@@ -255,7 +255,7 @@ describe("Review item draft", () => {
   };
 
   it("labels pending draft fields in plain words and keeps them editable", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockQueue([reviewItem({ normalizedDraft: draft })]);
     renderQueue();
 
@@ -278,7 +278,7 @@ describe("Review item draft", () => {
   });
 
   it("shows an approved draft as read-only text with no form", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     navigationStub.search = "?status=approved";
     mockQueue([
       reviewItem({ status: "approved", normalizedDraft: draft }),
@@ -307,7 +307,7 @@ describe("Review item draft", () => {
   });
 
   it("shows a rejected draft as read-only text with no form", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     navigationStub.search = "?status=rejected";
     mockQueue([
       reviewItem({ status: "rejected", normalizedDraft: draft }),
@@ -337,7 +337,7 @@ describe("Review item field changes", () => {
   };
 
   it("offers readable checkboxes for a pending proposed update", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockQueue([
       reviewItem({
         lane: "proposed-update",
@@ -365,7 +365,7 @@ describe("Review item field changes", () => {
   });
 
   it("lists decided changes as read-only text", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     navigationStub.search = "?status=approved";
     mockQueue([
       reviewItem({
@@ -390,7 +390,7 @@ describe("Review item field changes", () => {
   });
 
   it("omits the section when an item has no changes", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockQueue([reviewItem({ normalizedDraft: { title: "Late Shift" }, fieldDiffs: null })]);
     renderQueue();
 
@@ -404,7 +404,7 @@ describe("Review item field changes", () => {
 
 describe("Review item evidence", () => {
   it("links every http source URL by site name with the full URL on inspection", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockQueue([
       reviewItem({
         normalizedDraft: { title: "Late Shift" },
@@ -438,7 +438,7 @@ describe("Review item evidence", () => {
   });
 
   it("shows a value that is not an http URL as plain text", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockQueue([
       reviewItem({
         normalizedDraft: { title: "Late Shift" },
@@ -460,7 +460,7 @@ describe("Review item evidence", () => {
   });
 
   it("says so when an item has no evidence", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockQueue([
       reviewItem({
         normalizedDraft: { title: "Late Shift" },

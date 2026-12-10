@@ -317,7 +317,7 @@ describe("AdminShell", () => {
   });
 
   it("unlocks once and keeps every admin route unlocked for the session", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(adminApi({ secret: "door-code" }));
     navigationStub.pathname = "/admin";
 
@@ -362,7 +362,7 @@ describe("AdminShell", () => {
   });
 
   it("checks a secret with the form disabled and lets a wrong one be retried", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const api = adminApi({ secret: "door-code" });
     const releaseChecks: (() => void)[] = [];
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
@@ -415,7 +415,7 @@ describe("AdminShell", () => {
   });
 
   it("locks a protected session from the footer and asks for the secret again", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     window.sessionStorage.setItem(adminSecretStorageKey, "door-code");
     fetchMock.mockImplementation(adminApi({ secret: "door-code" }));
     navigationStub.pathname = "/admin";
@@ -455,7 +455,7 @@ describe("AdminShell", () => {
   });
 
   it("reloads an unprotected deployment normally after Lock", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     window.sessionStorage.setItem(adminSecretStorageKey, "door-code");
     fetchMock.mockImplementation(adminApi());
     navigationStub.pathname = "/admin";
@@ -483,7 +483,7 @@ describe("AdminShell", () => {
 
 
   it("loads counts on unlock and hides them on Lock", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(adminApi({ secret: "door-code" }));
     navigationStub.pathname = "/admin";
 
@@ -881,7 +881,7 @@ describe("AdminShell", () => {
   });
 
   it("updates the pending count when a review decision lands", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let approved = false;
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (url.startsWith("/api/admin/catalog")) {
@@ -982,7 +982,7 @@ describe("AdminShell", () => {
   });
 
   it("updates the catalog record count after a catalog change", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let linkDeleted = false;
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (url.startsWith("/api/admin/catalog")) {
@@ -1037,7 +1037,7 @@ describe("AdminShell", () => {
   });
 
   it("updates the enabled source count after a target toggle", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let disabled = false;
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (url.startsWith("/api/admin/catalog")) {
@@ -1090,7 +1090,7 @@ describe("AdminShell", () => {
   });
 
   it("updates the pending count after a refresh run", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let refreshed = false;
     const run = {
       id: "refresh_run_new_items",
@@ -1175,7 +1175,7 @@ describe("AdminShell", () => {
     }
 
     it("announces routine changes politely, naming the record and action", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       fetchMock.mockImplementation(
         adminApi({
           overrides: {
@@ -1216,7 +1216,7 @@ describe("AdminShell", () => {
     });
 
     it("alerts on a failed action and clears it when the next action starts", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       let patches = 0;
       fetchMock.mockImplementation(
         adminApi({
@@ -1248,7 +1248,7 @@ describe("AdminShell", () => {
     });
 
     it("clears old messages when the route changes", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       fetchMock.mockImplementation(
         adminApi({
           overrides: {
@@ -1285,7 +1285,7 @@ describe("AdminShell", () => {
     });
 
     it("reports a 401 during an action as an alert and shows the unlock form", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       fetchMock.mockImplementation(
         adminApi({
           overrides: {
@@ -1321,7 +1321,7 @@ describe("AdminShell", () => {
 
   describe("session edge cases", () => {
     it("accepts a correct secret even when one admin read fails for another reason", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       fetchMock.mockImplementation(
         adminApi({
           secret: "door-code",
@@ -1357,7 +1357,7 @@ describe("AdminShell", () => {
     });
 
     it("does not submit a blank secret", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       fetchMock.mockImplementation(adminApi({ secret: "door-code" }));
       navigationStub.pathname = "/admin";
 
@@ -1379,7 +1379,7 @@ describe("AdminShell", () => {
     });
 
     it("keeps the session locked when Lock is pressed during an unlock check", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       window.sessionStorage.setItem(adminSecretStorageKey, "old-code");
       const api = adminApi({ secret: "door-code" });
       let releaseCheck: () => void = () => {};
@@ -1420,7 +1420,7 @@ describe("AdminShell", () => {
     });
 
     it("does not announce a save that finishes after Lock", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       window.sessionStorage.setItem(adminSecretStorageKey, "door-code");
       const api = adminApi({
         overrides: { "PATCH /api/admin/catalog": () => ({ body: { ok: true } }) },

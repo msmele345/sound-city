@@ -114,7 +114,7 @@ describe("AdminCatalog event start times", () => {
   });
 
   it("prefills the edit form with the Chicago date and time shown in the list", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog("2026-05-22T02:00:00.000Z");
     renderCatalog();
 
@@ -126,7 +126,7 @@ describe("AdminCatalog event start times", () => {
   });
 
   it("creates an event with its Chicago start time sent as a UTC timestamp", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog("2026-05-22T02:00:00.000Z");
     renderCatalog();
 
@@ -141,7 +141,7 @@ describe("AdminCatalog event start times", () => {
   });
 
   it("keeps a stored Postgres start time at the same moment when saved unchanged", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog("2026-05-22 02:00:45+00");
     renderCatalog();
 
@@ -159,7 +159,7 @@ describe("AdminCatalog event start times", () => {
   });
 
   it("sends a changed start time as a UTC timestamp", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog("2026-05-22T02:00:00.000Z");
     renderCatalog();
 
@@ -175,7 +175,7 @@ describe("AdminCatalog event start times", () => {
   });
 
   it("refuses a start time Chicago skips when clocks spring forward", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog("2026-05-22T02:00:00.000Z");
     renderCatalog();
 

@@ -205,7 +205,7 @@ describe("source owner and target disclosures", () => {
   });
 
   it("explains an owner is needed first, then offers the target form once one is created, with no reload", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(sourcesApi({ owners: [], targets: [] }));
     await renderSources();
 
@@ -240,7 +240,7 @@ describe("source owner and target disclosures", () => {
 
 describe("create source target", () => {
   it("sends the same payload as before, with daily cadence, healthy status and enabled on", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(sourcesApi());
     await renderSources();
 
@@ -275,7 +275,7 @@ describe("create source target", () => {
   });
 
   it("sends enabled false when the Enabled chip is switched off", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(sourcesApi());
     await renderSources();
 
@@ -290,7 +290,7 @@ describe("create source target", () => {
   });
 
   it("shows readable labels and sends the raw values", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(sourcesApi());
     await renderSources();
 
@@ -333,7 +333,7 @@ describe("create source target", () => {
   });
 
   it("hides the dev-static parser when it is not allowed", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(sourcesApi());
     await renderSources(false);
     const form = await openCreateTarget(user);
@@ -346,7 +346,7 @@ describe("create source target", () => {
   });
 
   it("offers the dev-static parser, with a readable label, when allowed", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(sourcesApi());
     await renderSources(true);
     const form = await openCreateTarget(user);
@@ -359,7 +359,7 @@ describe("create source target", () => {
 
 describe("edit source target", () => {
   it("fills the form with the target's current values, including health status", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(
       sourcesApi({
         targets: [
@@ -396,7 +396,7 @@ describe("edit source target", () => {
   });
 
   it("keeps an existing dev-static parser selectable and saved when the parser is gated off", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(
       sourcesApi({ targets: [makeTarget({ parserStrategy: "dev-static" })] }),
     );
@@ -422,7 +422,7 @@ describe("edit source target", () => {
   });
 
   it("shows a custom cadence as an extra selected option and keeps it unless changed", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(
       sourcesApi({ targets: [makeTarget({ refreshCadence: "weekly" })] }),
     );
@@ -462,7 +462,7 @@ describe("edit source target", () => {
 
 describe("saving source forms", () => {
   it("disables the submit button while saving and sends one request", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const api = sourcesApi({}, { hold: true });
     fetchMock.mockImplementation(api);
     await renderSources();
@@ -481,7 +481,7 @@ describe("saving source forms", () => {
   });
 
   it("resets and closes a saved create form, refocuses its button and announces", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(sourcesApi());
     await renderSources();
 
@@ -506,7 +506,7 @@ describe("saving source forms", () => {
   });
 
   it("closes a saved edit and refocuses the Edit button", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(sourcesApi());
     await renderSources();
 
@@ -524,7 +524,7 @@ describe("saving source forms", () => {
   });
 
   it("keeps the form open with its inputs and alerts when a save fails", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(sourcesApi({}, { failSave: true }));
     await renderSources();
 
@@ -546,7 +546,7 @@ describe("saving source forms", () => {
   });
 
   it("says the target was saved when only reloading the list fails", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(sourcesApi({}, { failLoadsAfterSave: true }));
     await renderSources();
 
@@ -564,7 +564,7 @@ describe("saving source forms", () => {
 
 describe("several open forms", () => {
   it("work independently and keep every document id unique", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(
       sourcesApi({
         targets: [

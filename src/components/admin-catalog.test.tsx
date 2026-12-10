@@ -156,7 +156,7 @@ describe("AdminCatalog", () => {
   });
 
   it("unlocks protected admin catalog requests with a maintainer secret", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       const headers = new Headers(init?.headers);
 
@@ -211,7 +211,7 @@ describe("AdminCatalog", () => {
   });
 
   it("supports quick scanning, creation, validation feedback, and confirmed deletion", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (!init?.method) {
         return Promise.resolve({

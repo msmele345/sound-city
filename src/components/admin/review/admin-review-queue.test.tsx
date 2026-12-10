@@ -56,7 +56,7 @@ afterEach(() => {
 
 describe("AdminReviewQueue", () => {
   it("runs a manual refresh and shows run logs with review lanes", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const refreshBody = {
       runs: [
         {
@@ -189,7 +189,7 @@ describe("AdminReviewQueue", () => {
   });
 
   it("sends one refresh and keeps Run refresh pending until it answers, even after leaving the view", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let answerRefresh: (value: unknown) => void = () => {};
     const run = {
       id: "refresh_run_pending_click",
@@ -286,7 +286,7 @@ describe("AdminReviewQueue", () => {
   });
 
   it("identifies the active run when a manual refresh overlaps", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
 
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (url === "/api/admin/catalog?city=chicago") {
@@ -561,7 +561,7 @@ describe("AdminReviewQueue", () => {
   });
 
   it("shows target outcomes immediately after a manual refresh", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let refreshHistoryReads = 0;
     const run = {
       id: "refresh_run_manual_partial",
@@ -750,7 +750,7 @@ describe("AdminReviewQueue", () => {
   });
 
   it("opens one run's logs without opening another's", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const run = (id: string) => ({
       id,
       status: "succeeded",
@@ -921,7 +921,7 @@ describe("AdminReviewQueue", () => {
   });
 
   it("approves edits from the current draft form values", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const reviewItem = {
       id: "review_item_edit",
       runId: "refresh_run_city_chicago_1",
@@ -1003,7 +1003,7 @@ describe("AdminReviewQueue", () => {
   });
 
   it("announces review decisions in plain words", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const pendingItem = (id: string, title: string) => ({
       id,
       runId: "refresh_run_city_chicago_1",
@@ -1176,7 +1176,7 @@ describe("AdminReviewQueue", () => {
   });
 
   it("offers a one-click Reject expired action for past pending event items and reloads the queue", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const upcomingStart = new Date(Date.now() + 5 * 86_400_000).toISOString();
     let expiredCleared = false;
 

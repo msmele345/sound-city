@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import { StrictMode, createElement, type ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react";
 
