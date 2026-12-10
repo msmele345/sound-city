@@ -48,6 +48,58 @@ describe("catalog server operations", () => {
     );
   });
 
+  const source = {
+    title: "Official calendar",
+    url: "https://example.com/calendar",
+    lastVerifiedAt: "2026-05-15",
+  };
+
+  it.each(["Radius", "radius chicago", "radius_chicago"])(
+    "refuses the slug %j for a new venue, artist, or event",
+    async (slug) => {
+      const store = createSeedCatalogStore();
+      const message = /slug must use lowercase letters, numbers, and hyphens/i;
+
+      await expect(
+        createVenue(store, {
+          citySlug: "chicago",
+          name: "Radius",
+          slug,
+          neighborhood: "Chinatown",
+          address: "640 W Cermak Rd",
+          capacity: 1000,
+          source,
+        }),
+      ).rejects.toThrow(message);
+      await expect(
+        createArtist(store, {
+          citySlug: "chicago",
+          name: "Radius Resident",
+          slug,
+          bio: "",
+          styles: [],
+          showcase: false,
+          source,
+        }),
+      ).rejects.toThrow(message);
+      await expect(
+        createEvent(store, {
+          citySlug: "chicago",
+          title: "Radius Night",
+          slug,
+          startsAt: "2027-01-15T04:00:00.000Z",
+          venueSlug: "smartbar",
+          artistSlugs: [],
+          styles: [],
+          source,
+        }),
+      ).rejects.toThrow(message);
+      await expect(store.listVenues("chicago")).resolves.not.toContainEqual(
+        expect.objectContaining({ slug }),
+      );
+    },
+  );
+
   it("creates artists and events with required source metadata", async () => {
     const store = createSeedCatalogStore();
     const artist = await createArtist(store, {

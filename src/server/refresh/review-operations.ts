@@ -185,28 +185,29 @@ async function ensureVenue(
   sourceUrl: string,
   citySlug: string,
 ): Promise<{ venueSlug: string; created: boolean }> {
-  // First check if the venue is referenced by slug in the draft
-  if (draft.venueSlug) {
-    const venues = await catalogStore.listVenues(citySlug);
-    const existing = venues.find((v) => v.slug === draft.venueSlug);
-    if (existing) {
-      return { venueSlug: draft.venueSlug, created: false };
-    }
-  }
-
-  // Check linked drafts for a venue
+  const venues = await catalogStore.listVenues(citySlug);
   const venueDraft = linked.find((l) => l.type === "venue");
   const venueName = draft.venueName ?? venueDraft?.name;
+
+  // Drafts name venues loosely ("radius" from an RSS source owner), so a
+  // venue counts as the same one when its slug or name normalizes the same.
+  const keys = new Set(
+    [draft.venueSlug, venueDraft?.slug, venueName]
+      .filter((value): value is string => Boolean(value))
+      .map(slugFromText),
+  );
+  const existing = venues.find(
+    (v) => keys.has(slugFromText(v.slug)) || keys.has(slugFromText(v.name)),
+  );
+  if (existing) {
+    return { venueSlug: existing.slug, created: false };
+  }
+
   if (!venueName) {
     throw new Error("Review item normalizedDraft is missing venue name");
   }
 
   const venueSlug = venueDraft?.slug ?? slugFromText(venueName);
-  const venues = await catalogStore.listVenues(citySlug);
-  const existing = venues.find((v) => v.slug === venueSlug);
-  if (existing) {
-    return { venueSlug, created: false };
-  }
 
   // Create the venue
   await CatalogOps.createVenue(catalogStore, {
@@ -242,9 +243,14 @@ async function ensureArtists(
 
   for (const artistDraft of artistDrafts) {
     const slug = artistDraft.slug ?? slugFromText(artistDraft.name);
-    const existing = existingArtists.find((a) => a.slug === slug);
+    // Same loose matching as venues: a case-only or name-only difference is
+    // still the same artist.
+    const keys = new Set([slug, artistDraft.name].map(slugFromText));
+    const existing = existingArtists.find(
+      (a) => keys.has(slugFromText(a.slug)) || keys.has(slugFromText(a.name)),
+    );
     if (existing) {
-      slugs.push(slug);
+      slugs.push(existing.slug);
       continue;
     }
 

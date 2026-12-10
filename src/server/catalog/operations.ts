@@ -27,6 +27,15 @@ function assertPresent(value: string, field: string) {
   }
 }
 
+// Slugs are matched exactly, so a mixed-case slug ("Radius") sits beside the
+// lowercase one refresh derives ("radius") as a second record.
+function assertSlug(value: string, label: string) {
+  assertPresent(value, label);
+  if (!/^[a-z0-9-]+$/.test(value)) {
+    throw new Error(`${label} must use lowercase letters, numbers, and hyphens`);
+  }
+}
+
 function slugFromText(value: string) {
   return value
     .toLowerCase()
@@ -93,7 +102,7 @@ export async function createVenue(
 ): Promise<VenueRecord> {
   assertPresent(input.citySlug, "city slug");
   assertPresent(input.name, "venue name");
-  assertPresent(input.slug, "venue slug");
+  assertSlug(input.slug, "venue slug");
   assertPresent(input.neighborhood, "venue neighborhood");
   assertPresent(input.address, "venue address");
 
@@ -137,7 +146,7 @@ export async function createArtist(
 ): Promise<ArtistRecord> {
   assertPresent(input.citySlug, "city slug");
   assertPresent(input.name, "artist name");
-  assertPresent(input.slug, "artist slug");
+  assertSlug(input.slug, "artist slug");
 
   const artist: ArtistRecord = {
     ...input,
@@ -242,7 +251,7 @@ export async function createEvent(
 ): Promise<EventRecord> {
   assertPresent(input.citySlug, "city slug");
   assertPresent(input.title, "event title");
-  assertPresent(input.slug, "event slug");
+  assertSlug(input.slug, "event slug");
   assertPresent(input.startsAt, "event start date");
 
   const [venues, artists] = await Promise.all([

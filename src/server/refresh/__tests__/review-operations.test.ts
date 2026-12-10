@@ -290,6 +290,100 @@ describe("review-operations", () => {
       expect(created!.venue.slug).toBe("smartbar");
     });
 
+    it.each([
+      ["a slug that differs only in case", "Radius"],
+      ["a different slug but the same name", "radius-chicago"],
+    ])(
+      "reuses an existing venue with %s instead of creating a duplicate",
+      async (_case, existingSlug) => {
+        await catalogStore.createVenue({
+          id: `venue_${existingSlug}`,
+          citySlug: "chicago",
+          name: "Radius",
+          slug: existingSlug,
+          neighborhood: "Chinatown",
+          address: "640 W Cermak Rd",
+          capacity: 1000,
+          source: {
+            id: `source_venue_${existingSlug}`,
+            title: "Radius",
+            url: "https://www.radius-chicago.com",
+            lastVerifiedAt: new Date().toISOString(),
+          },
+          signals: [],
+        });
+
+        // The RSS parser names the venue after its source owner, with no slug.
+        const item = await refreshStore.createReviewItem(
+          makeItem({
+            normalizedDraft: {
+              title: "Radius Night",
+              venueName: "radius",
+              startsAt: new Date().toISOString(),
+              styles: ["techno"],
+            },
+            linkedDrafts: [{ type: "venue", name: "radius" }],
+          }),
+        );
+
+        const result = await approveReviewItem(
+          refreshStore,
+          catalogStore,
+          item.id,
+          "admin-secret",
+        );
+
+        const events = await catalogStore.listEvents("chicago");
+        const published = events.find((e) => e.id === result.publishedEntityId);
+        expect(published!.venue.slug).toBe(existingSlug);
+        const venues = await catalogStore.listVenues("chicago");
+        expect(
+          venues.filter((venue) => venue.name.toLowerCase() === "radius"),
+        ).toHaveLength(1);
+      },
+    );
+
+    it("reuses an existing artist whose slug differs only in case", async () => {
+      await catalogStore.createArtist({
+        id: "artist_GhostSample",
+        citySlug: "chicago",
+        name: "Ghost Sample",
+        slug: "Ghost-Sample",
+        bio: "",
+        showcase: false,
+        styles: ["techno"],
+        source: {
+          id: "source_artist_GhostSample",
+          title: "RA",
+          url: "https://ra.co/dj/ghostsample",
+          lastVerifiedAt: new Date().toISOString(),
+        },
+        links: [],
+      });
+      const item = await refreshStore.createReviewItem(
+        makeItem({
+          linkedDrafts: [{ type: "artist", name: "ghost sample" }],
+        }),
+      );
+
+      const result = await approveReviewItem(
+        refreshStore,
+        catalogStore,
+        item.id,
+        "admin-secret",
+      );
+
+      const events = await catalogStore.listEvents("chicago");
+      const published = events.find((e) => e.id === result.publishedEntityId);
+      expect(published!.artists.map((artist) => artist.slug)).toEqual([
+        "Ghost-Sample",
+      ]);
+      const artists = await catalogStore.listArtists("chicago");
+      expect(
+        artists.filter((artist) => artist.name.toLowerCase() === "ghost sample"),
+      ).toHaveLength(1);
+    });
+
     it("reuses existing artist instead of creating a duplicate", async () => {
       await catalogStore.createArtist({
         id: "artist_existing_dj",
