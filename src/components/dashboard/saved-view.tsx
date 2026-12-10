@@ -87,6 +87,7 @@ export function SavedView() {
               snapshot={snapshot}
               attended={attendedIds.has(snapshot.id)}
               onSave={() => eventActions.save(eventFromSnapshot(snapshot))}
+              onAttend={() => eventActions.attend(eventFromSnapshot(snapshot))}
             />
           ))}
         </ol>
@@ -194,7 +195,7 @@ function SavedEventRow({
   snapshot: EventSnapshot;
   attended?: boolean;
   onSave(): void;
-  onAttend?: () => void;
+  onAttend(): void;
 }) {
   return (
     <EventRow

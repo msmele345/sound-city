@@ -8,10 +8,8 @@ import { useEventActions } from "./event-actions";
 import { NextUp } from "./next-up";
 import { usePersonalizationData } from "./personalization-context";
 import { RecommendedEvents } from "./recommended-events";
-import { useStyleFilter } from "./style-filter-context";
 
 export function HomeView() {
-  const { activeStyle } = useStyleFilter();
   const { feed, showcase, retryFeed, retryShowcase } = useCatalogData();
   const { profile, setProfile, resetProfile } = usePersonalizationData();
   const eventActions = useEventActions();
@@ -51,7 +49,6 @@ export function HomeView() {
           <ArtistShowcase
             showcase={showcase}
             feed={feed}
-            activeStyle={activeStyle}
             onRetry={retryShowcase}
           />
         </section>

@@ -7,12 +7,13 @@ import type { EventFeedState, ShowcaseState } from "./types";
 export function ArtistShowcase({
   showcase,
   feed,
-  activeStyle,
+  activeStyle = "all",
   onRetry,
 }: {
   showcase: ShowcaseState;
   feed: EventFeedState;
-  activeStyle: string;
+  /** Set only where the style filter is visible (Artists). */
+  activeStyle?: string;
   onRetry(): void;
 }) {
   if (showcase.status === "loading") {

@@ -129,6 +129,78 @@ describe("Venues route", () => {
     ).toHaveAttribute("href", "https://example.com/event");
   });
 
+  it("shows each venue's provenance as a source trust line", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-15T16:00:00.000Z"));
+    const venue = (id: string, name: string, source: Record<string, string>) => ({
+      id,
+      citySlug: "chicago",
+      name,
+      slug: id,
+      neighborhood: "Wrigleyville",
+      address: "3730 N Clark St",
+      capacity: 400,
+      source,
+      signals: [],
+    });
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/catalog/venues?city=chicago") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            venues: [
+              venue("venue_smartbar", "smartbar", {
+                title: "Smartbar Chicago venue page",
+                url: "https://www.smartbarchicago.com/about",
+                lastVerifiedAt: "2026-05-15",
+              }),
+              venue("venue_unsafe", "Unsafe Room", {
+                title: "Back Door listing",
+                url: "javascript:alert(1)",
+                lastVerifiedAt: "2025-03-02",
+              }),
+            ],
+          }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({ events: [] }) });
+    });
+
+    try {
+      render(
+        <PublicShell>
+          <VenuesPage />
+        </PublicShell>,
+      );
+
+      const venues = screen.getByRole("region", { name: /venue signals/i });
+      const smartbar = (
+        await within(venues).findByRole("heading", { name: /^smartbar$/i })
+      ).closest("li");
+      expect(smartbar).not.toBeNull();
+      expect(within(smartbar!).getByText(/^verified may 15$/i)).toBeInTheDocument();
+      const link = within(smartbar!).getByRole("link", { name: "Smartbar" });
+      expect(link).toHaveAttribute("href", "https://www.smartbarchicago.com/about");
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noreferrer");
+      expect(link.className).toContain("min-h-9");
+      expect(link.className).toContain("pointer-coarse:min-h-11");
+      expect(
+        within(smartbar!).queryByRole("link", { name: /venue page/i }),
+      ).not.toBeInTheDocument();
+
+      const unsafe = within(venues)
+        .getByRole("heading", { name: /^unsafe room$/i })
+        .closest("li");
+      expect(unsafe).not.toBeNull();
+      expect(within(unsafe!).getByText(/^verified mar 2, 2025$/i)).toBeInTheDocument();
+      expect(within(unsafe!).getByText("Back Door")).not.toHaveAttribute("href");
+      expect(within(unsafe!).queryByRole("link")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("collapses each venue's later events behind a disclosure", async () => {
     const user = userEvent.setup({ delay: null });
     const source = {

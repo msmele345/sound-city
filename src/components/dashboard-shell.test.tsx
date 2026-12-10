@@ -134,6 +134,41 @@ describe("public home", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("links next-up event titles to their provenance pages in a new tab", async () => {
+    const event = (id: string, title: string, url: string, startsAt: string) => ({
+      id,
+      title,
+      startsAt,
+      venue: { name: "smartbar", neighborhood: "Wrigleyville" },
+      artists: [],
+      styles: ["techno"],
+      source: { title: "Listing", url, lastVerifiedAt: "2026-05-15" },
+    });
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        events: [
+          event("event_linked", "Linked Night", "https://ra.co/events/1", "2026-05-22T02:00:00.000Z"),
+          event("event_unsafe", "Unsafe Night", "javascript:alert(1)", "2026-05-23T02:00:00.000Z"),
+          event("event_blank", "Blank Night", "", "2026-05-24T02:00:00.000Z"),
+        ],
+      }),
+    });
+
+    renderHome();
+
+    const nextUp = screen.getByRole("region", { name: /next up/i });
+    const linked = await within(nextUp).findByRole("link", { name: /^linked night$/i });
+    expect(linked).toHaveAttribute("href", "https://ra.co/events/1");
+    expect(linked).toHaveAttribute("target", "_blank");
+    expect(linked).toHaveAttribute("rel", "noreferrer");
+    expect(linked.closest("h3")).not.toBeNull();
+    for (const name of [/^unsafe night$/i, /^blank night$/i]) {
+      expect(within(nextUp).getByRole("heading", { name })).toBeInTheDocument();
+      expect(within(nextUp).queryByRole("link", { name })).not.toBeInTheDocument();
+    }
+  });
+
   it("says nothing is on tonight and links to the next date with events", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-05-21T18:00:00.000Z"));
@@ -913,6 +948,52 @@ describe("public home", () => {
       expect(within(eventRow!).queryByText(/parser/i)).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("keeps the weekly artist feature on For You when the url carries a style", async () => {
+    navigationStub.pathname = "/";
+    navigationStub.search = "style=hard";
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/catalog/showcase?city=chicago") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            artist: {
+              id: "artist_melodic",
+              citySlug: "chicago",
+              name: "Melodic Artist",
+              slug: "melodic-artist",
+              bio: "Melodic techno from Chicago.",
+              styles: ["melodic"],
+              showcase: true,
+              source: {
+                title: "Artist source",
+                url: "https://example.com/artist",
+                lastVerifiedAt: "2026-06-20",
+              },
+              links: [],
+            },
+          }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({ events: [] }) });
+    });
+
+    renderHome();
+
+    const showcase = screen.getByRole("region", { name: /artist showcase/i });
+    expect(
+      await within(showcase).findByRole("heading", { name: /^melodic artist$/i }),
+    ).toBeInTheDocument();
+    expect(showcase).not.toHaveTextContent(/no featured artist matches/i);
+    const nav = screen.getByRole("navigation", { name: /primary navigation/i });
+    for (const [name, href] of [
+      [/for you/i, "/"],
+      [/events/i, "/events"],
+      [/artists/i, "/artists"],
+    ] as const) {
+      expect(within(nav).getByRole("link", { name })).toHaveAttribute("href", href);
     }
   });
 

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { formatSignalCategory } from "@/components/ui/format";
 import { LoadError } from "@/components/ui/load-error";
 import { LoadingRows } from "@/components/ui/loading-rows";
+import { SourceTrustLine } from "@/components/ui/source-trust-line";
 
 import { EventRow } from "./event-row";
 import type { CatalogEvent, EventFeedState, VenueDirectoryState } from "./types";
@@ -133,6 +134,7 @@ export function VenueDirectory({
             <p className="mt-3 text-body text-ink-dim">
               {venue.address}
             </p>
+            <SourceTrustLine source={venue.source} />
 
             {venue.signals.length > 0 ? (
               <dl className="mt-4">
@@ -153,15 +155,6 @@ export function VenueDirectory({
             ) : null}
 
             <VenueUpcoming events={upcomingEvents} feedStatus={feed.status} />
-
-            <a
-              href={venue.source.url}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-4 inline-flex font-sans text-body text-signal underline decoration-rule-strong underline-offset-4 transition-colors duration-150 hover:text-ink"
-            >
-              {venue.source.title}
-            </a>
           </li>
         );
       })}

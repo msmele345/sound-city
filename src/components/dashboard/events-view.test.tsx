@@ -217,6 +217,20 @@ describe("Events route", () => {
     expect(
       within(latestEvents).getByRole("button", { name: /^techno$/i }),
     ).toHaveAttribute("aria-pressed", "true");
+
+    const nav = screen.getByRole("navigation", { name: /primary navigation/i });
+    expect(within(nav).getByRole("link", { name: /for you/i })).toHaveAttribute(
+      "href",
+      "/",
+    );
+    expect(within(nav).getByRole("link", { name: /events/i })).toHaveAttribute(
+      "href",
+      "/events?style=techno",
+    );
+    expect(within(nav).getByRole("link", { name: /artists/i })).toHaveAttribute(
+      "href",
+      "/artists?style=techno",
+    );
   });
 
   it("writes the style filter into the url", async () => {

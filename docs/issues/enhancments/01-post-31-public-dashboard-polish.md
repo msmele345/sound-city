@@ -10,12 +10,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Upcoming saved event rows on `/saved` render an **Attended** toggle button with `aria-pressed` state; activating it moves the event into the Attended state, clears it from Saved (matching existing personalization rules), and announces the action in the polite live status region.
-- [ ] Each venue in the Venues directory displays its venue-level provenance using the shared source trust line format (`Verified <date> · <short site name>`), safely ignores non-HTTP URLs, and meets the 36px pointer / 44px touch target floor.
-- [ ] Event titles in **Next up** on `/` render as external links (`target="_blank"`, `rel="noreferrer"`) to valid HTTP/HTTPS event source URLs and fall back to plain text when a source URL is invalid or absent.
-- [ ] Navigating from a style-filtered `/events?style=...` or `/artists?style=...` route to **For You** (`/`) links to `/` without `?style=...`, and visiting `/?style=...` directly does not silently hide the weekly Artist Showcase on `/`.
-- [ ] Navigation between `/events` and `/artists` continues to carry the active `?style=` query parameter cleanly.
-- [ ] A warehouse-styled app icon is present so loading the public views produces zero missing-favicon 404 console errors.
-- [ ] All behavior changes are covered by automated tests written test-first; test, typecheck, lint, and production build pass, with visual checks on desktop and phone widths.
+- [x] Upcoming saved event rows on `/saved` render an **Attended** toggle button with `aria-pressed` state; activating it moves the event into the Attended state, clears it from Saved (matching existing personalization rules), and announces the action in the polite live status region.
+- [x] Each venue in the Venues directory displays its venue-level provenance using the shared source trust line format (`Verified <date> · <short site name>`), safely ignores non-HTTP URLs, and meets the 36px pointer / 44px touch target floor.
+- [x] Event titles in **Next up** on `/` render as external links (`target="_blank"`, `rel="noreferrer"`) to valid HTTP/HTTPS event source URLs and fall back to plain text when a source URL is invalid or absent.
+- [x] Navigating from a style-filtered `/events?style=...` or `/artists?style=...` route to **For You** (`/`) links to `/` without `?style=...`, and visiting `/?style=...` directly does not silently hide the weekly Artist Showcase on `/`.
+- [x] Navigation between `/events` and `/artists` continues to carry the active `?style=` query parameter cleanly.
+- [x] A warehouse-styled app icon is present so loading the public views produces zero missing-favicon 404 console errors.
+- [x] All behavior changes are covered by automated tests written test-first; test, typecheck, lint, and production build pass, with visual checks on desktop and phone widths.
