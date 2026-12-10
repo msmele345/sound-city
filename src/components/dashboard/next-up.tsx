@@ -9,6 +9,7 @@ import { LoadError } from "@/components/ui/load-error";
 import { LoadingRows } from "@/components/ui/loading-rows";
 import { SectionMark } from "@/components/ui/section-mark";
 
+import { EventTitle } from "./event-row";
 import type { EventFeedState } from "./types";
 
 export function NextUp({
@@ -46,9 +47,11 @@ export function NextUp({
         <ol className="mt-1">
           {events.map((event) => (
             <li key={event.id} className="border-b border-rule py-4">
-              <h3 className="font-display text-2xl uppercase leading-none text-ink">
-                {event.title}
-              </h3>
+              <EventTitle
+                event={event}
+                heading="h3"
+                className="font-display text-2xl uppercase leading-none text-ink"
+              />
               <p className="mt-2 font-mono text-meta uppercase tracking-[0.12em] text-ink-dim">
                 {formatEventDate(event.startsAt)}
                 <span className="text-ink-faint"> / </span>

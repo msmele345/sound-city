@@ -11,7 +11,7 @@ import { SourceTrustLine } from "@/components/ui/source-trust-line";
 import { MatchMeter } from "./match-meter";
 import type { CatalogEvent } from "./types";
 
-function EventTitle({
+export function EventTitle({
   event,
   className,
   heading: Heading,

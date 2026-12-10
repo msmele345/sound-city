@@ -192,13 +192,16 @@ function isCurrentPath(pathname: string, href: string) {
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
-function hrefWithStyle(href: string, activeStyle: string) {
+/** The style filter is only visible on these views, so only they carry it. */
+const styleFilterRoutes = ["/events", "/artists"];
+
+function hrefWithStyle(href: string, pathname: string, activeStyle: string) {
   if (
     activeStyle !== "all" &&
-    (href === "/" || href === "/events" || href === "/artists")
+    styleFilterRoutes.includes(pathname) &&
+    styleFilterRoutes.includes(href)
   ) {
-    const query = new URLSearchParams({ style: activeStyle }).toString();
-    return href === "/" ? `/?${query}` : `${href}?${query}`;
+    return `${href}?${new URLSearchParams({ style: activeStyle })}`;
   }
   return href;
 }
@@ -218,7 +221,7 @@ function NavLinks({ activeStyle }: { activeStyle: string }) {
         style={{ animationDelay: "70ms" }}
       >
         {nav.map((item, i) => {
-          const href = hrefWithStyle(item.href, activeStyle);
+          const href = hrefWithStyle(item.href, pathname, activeStyle);
           const current = isCurrentPath(pathname, href);
           return (
             <Link

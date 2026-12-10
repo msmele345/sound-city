@@ -304,8 +304,66 @@ describe("Saved route", () => {
     const upcoming = within(saved).getByRole("heading", { name: /^lemtom$/i }).closest("li");
     expect(upcoming).not.toBeNull();
     expect(
-      within(upcoming!).queryByRole("button", { name: /^attended$/i }),
-    ).not.toBeInTheDocument();
+      within(upcoming!).getByRole("button", { name: /^attended$/i }),
+    ).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("marks an upcoming saved event attended, clears it from Saved, and announces it", async () => {
+    const user = userEvent.setup({ delay: null });
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        actions: {
+          savedEventIds: ["event_future"],
+          dismissedEventIds: [],
+          attendedEventIds: [],
+          savedSnapshots: [
+            {
+              id: "event_future",
+              title: "Lemtom",
+              startsAt: "2030-05-24T03:00:00.000Z",
+              venueName: "smartbar",
+              neighborhood: "Wrigleyville",
+              sourceUrl: "https://example.com/lemtom",
+            },
+          ],
+        },
+      }),
+    );
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ events: [] }),
+    });
+
+    render(
+      <PublicShell>
+        <SavedPage />
+      </PublicShell>,
+    );
+
+    const saved = await screen.findByRole("region", { name: /^saved$/i });
+    const upcoming = (
+      await within(saved).findByRole("heading", { name: /^lemtom$/i })
+    ).closest("li");
+    expect(upcoming).not.toBeNull();
+    const attend = within(upcoming!).getByRole("button", { name: /^attended$/i });
+    expect(attend).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(attend);
+
+    expect(screen.getByRole("status")).toHaveTextContent("Attended Lemtom at smartbar");
+    const nav = screen.getByRole("navigation", { name: /primary navigation/i });
+    expect(within(nav).getByRole("link", { name: /saved/i })).toHaveTextContent("00");
+    expect(within(saved).getByText(/nothing saved yet/i)).toBeInTheDocument();
+    const attendedEvent = within(saved).getByRole("heading", { name: /^lemtom$/i });
+    expect(
+      within(saved)
+        .getByRole("heading", { name: /^attended$/i })
+        .compareDocumentPosition(attendedEvent) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      within(attendedEvent.closest("li")!).getByRole("button", { name: /^attended$/i }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
   it("marks a past saved event attended and announces it once", async () => {
@@ -357,9 +415,6 @@ describe("Saved route", () => {
     const pastRow = pastEvent.closest("li");
     expect(upcoming).not.toBeNull();
     expect(pastRow).not.toBeNull();
-    expect(
-      within(upcoming!).queryByRole("button", { name: /^attended$/i }),
-    ).not.toBeInTheDocument();
     expect(within(pastRow!).getByRole("button", { name: /^saved$/i })).toBeInTheDocument();
 
     await user.click(within(pastRow!).getByRole("button", { name: /^attended$/i }));
