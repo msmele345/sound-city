@@ -8,7 +8,7 @@
     "screenshots:pr": "tsx scripts/screenshots/pr.ts",
     "build": "next build",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint",
+    "lint": "eslint --cache --cache-location .next/cache/eslint/",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
