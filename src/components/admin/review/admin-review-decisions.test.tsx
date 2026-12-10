@@ -50,8 +50,10 @@ function mockServer(items: Item[]) {
   let decided = false;
 
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+    // A copy, as a real response is: the client must never hold the objects
+    // the fake server later marks approved or rejected.
     const ok = (body: unknown) =>
-      Promise.resolve({ ok: true, json: async () => body });
+      Promise.resolve({ ok: true, json: async () => structuredClone(body) });
     if (url === "/api/admin/catalog?city=chicago") {
       return ok({ venues: [], artists: [], events: [], sources: [] });
     }
@@ -167,7 +169,7 @@ const update = reviewItem({
 
 describe("Field change chips", () => {
   it("name the field with its current and proposed values, readable when empty, a list, or an object", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([update]);
     renderQueue();
     const panel = await open(user, "Bunker Signal");
@@ -190,7 +192,7 @@ describe("Field change chips", () => {
   });
 
   it("count the chosen fields on Accept selected, which is disabled at none and sends only those fields", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([update]);
     renderQueue();
     const panel = await open(user, "Bunker Signal");
@@ -252,7 +254,7 @@ function expectPendingCountsDropTo(count: number, shown: number) {
 
 describe("Approve", () => {
   it("sends the approval, then the item leaves Pending and every pending count drops", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([showA, showB]);
     renderQueue();
     await screen.findByRole("button", { name: "Alpha Night" });
@@ -277,7 +279,7 @@ describe("Approve", () => {
 
 describe("An action in progress", () => {
   it("shows the pressed button as pending, disables that item's buttons, and sends one request", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([showA, showB]);
     server.hold = true;
     renderQueue();
@@ -308,7 +310,7 @@ describe("An action in progress", () => {
 
 describe("A failed action", () => {
   it("is announced as an alert and can be sent again", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([showA]);
     server.failWith = 500;
     renderQueue();
@@ -332,7 +334,7 @@ describe("A failed action", () => {
 
 describe("An action that landed but could not be reloaded", () => {
   it("says it was saved and no longer offers the decision again", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([showA, showB]);
     server.reloadFails = true;
     renderQueue();
@@ -374,7 +376,7 @@ describe("Draft editor", () => {
   }
 
   it("labels every field in plain words, one list entry per line, and the start in Chicago time", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const form = await openEditor(user);
 
     expect(within(form).getByLabelText("Title")).toHaveValue("Original Warehouse Night");
@@ -389,7 +391,7 @@ describe("Draft editor", () => {
   });
 
   it("saves an untouched draft exactly as stored, start offset and key names included", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const form = await openEditor(user);
 
     await user.click(within(form).getByRole("button", { name: "Save draft" }));
@@ -405,7 +407,7 @@ describe("Draft editor", () => {
   });
 
   it("saves the current form values: a changed Chicago start goes out as UTC and lists as arrays", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const form = await openEditor(user);
 
     fireEvent.change(within(form).getByLabelText("Starts at (Chicago time)"), {
@@ -434,7 +436,7 @@ describe("Draft editor", () => {
   });
 
   it("approves with the current form values and clears the item from Pending", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const form = await openEditor(user);
 
     await user.clear(within(form).getByLabelText("Title"));
@@ -473,7 +475,7 @@ describe("Reject", () => {
   }
 
   it("moves focus to Reason on open and back to Reject on Cancel", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const form = await startReject(user);
 
     expect(within(form).getByLabelText("Reason")).toHaveFocus();
@@ -487,7 +489,7 @@ describe("Reject", () => {
   });
 
   it("refuses a reason of only spaces with an error and sends nothing", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const form = await startReject(user);
 
     await user.type(within(form).getByLabelText("Reason"), "   ");
@@ -501,7 +503,7 @@ describe("Reject", () => {
   });
 
   it("sends the trimmed reason and notes, then the item leaves Pending", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const form = await startReject(user);
 
     await user.type(within(form).getByLabelText("Reason"), "  Not a real show ");
@@ -523,7 +525,7 @@ describe("Reject", () => {
   });
 
   it("leaves notes out when none are given", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const form = await startReject(user);
 
     await user.type(within(form).getByLabelText("Reason"), "Duplicate");
@@ -538,7 +540,7 @@ describe("Reject", () => {
   });
 
   it("shows Rejecting… and blocks a second confirm while the request is open", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const form = await startReject(user);
     server.hold = true;
 
@@ -556,7 +558,7 @@ describe("Reject", () => {
   });
 
   it("keeps the typed reason and notes when the request fails, and sends them again on retry", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const form = await startReject(user);
     server.failWith = 500;
 
@@ -583,7 +585,7 @@ describe("Reject", () => {
 
 describe("A failed action keeps the maintainer's work", () => {
   it("keeps draft edits when Save draft fails, and a retry sends them again", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([reviewItem({ id: "item_draft", normalizedDraft: { title: "Draft Night", styles: ["house"] } })]);
     server.failWith = 500;
     renderQueue();
@@ -615,7 +617,7 @@ describe("A failed action keeps the maintainer's work", () => {
   });
 
   it("keeps the checked fields when Accept selected fails", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([update]);
     server.failWith = 500;
     renderQueue();
@@ -634,7 +636,7 @@ describe("A failed action keeps the maintainer's work", () => {
   });
 
   it("keeps the focus on Approve with edits after a failure", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([reviewItem({ id: "item_draft", normalizedDraft: { title: "Draft Night" } })]);
     server.failWith = 500;
     renderQueue();
@@ -651,7 +653,7 @@ describe("A failed action keeps the maintainer's work", () => {
 
 describe("A start time that cannot be sent", () => {
   it("shows the problem on the field, focuses it, and sends nothing", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([
       reviewItem({
         id: "item_draft",
@@ -679,7 +681,7 @@ describe("After a decision", () => {
   }
 
   it("moves focus to the next item when the decided one leaves Pending", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([showA, showB, showC]);
     renderQueue();
     await screen.findByRole("button", { name: "Alpha Night" });
@@ -692,7 +694,7 @@ describe("After a decision", () => {
   });
 
   it("moves focus to the previous item when the last one is decided", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([showA, showB, showC]);
     renderQueue();
     await screen.findByRole("button", { name: "Alpha Night" });
@@ -705,7 +707,7 @@ describe("After a decision", () => {
   });
 
   it("moves focus to the lane heading when the lane is empty", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([showA]);
     renderQueue();
     await screen.findByRole("button", { name: "Alpha Night" });
@@ -720,7 +722,7 @@ describe("After a decision", () => {
   });
 
   it("keeps focus on the decided item's own button while it stays listed under All", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     navigationStub.search = "?status=all";
     mockServer([showA, showB]);
     renderQueue();
@@ -734,7 +736,7 @@ describe("After a decision", () => {
   });
 
   it("leaves focus where the maintainer moved it while the decision was in flight", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([showA, showB, showC]);
     server.hold = true;
     renderQueue();
@@ -750,7 +752,7 @@ describe("After a decision", () => {
   });
 
   it("still moves focus when a second click on the pending button left it on the page", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([showA, showB]);
     server.hold = true;
     renderQueue();
@@ -768,7 +770,7 @@ describe("After a decision", () => {
   });
 
   it("leaves focus alone when the decision fails", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([showA, showB]);
     server.failWith = 500;
     renderQueue();
@@ -784,7 +786,7 @@ describe("After a decision", () => {
 
 describe("Accept selected", () => {
   it("takes the item out of Pending and drops the pending counts once it lands", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mockServer([update, showA]);
     renderQueue();
     const panel = await open(user, "Bunker Signal");

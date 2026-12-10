@@ -180,7 +180,7 @@ afterEach(() => {
 
 describe("AdminCatalog inline delete", () => {
   it("asks in place before deleting, warns it cannot be undone, and sends nothing yet", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const confirmSpy = vi.spyOn(window, "confirm");
     fetchMock.mockImplementation(catalogApi());
     renderCatalog();
@@ -203,7 +203,7 @@ describe("AdminCatalog inline delete", () => {
   });
 
   it("closes on Cancel or Escape, returns focus to Delete, and sends nothing", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(catalogApi());
     renderCatalog();
 
@@ -235,7 +235,7 @@ describe("AdminCatalog inline delete", () => {
   });
 
   it("shows the delete as pending and sends it only once", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let finish: (response: unknown) => void = () => {};
     fetchMock.mockImplementation(
       catalogApi({
@@ -284,7 +284,7 @@ describe("AdminCatalog inline delete", () => {
   });
 
   it("removes the row, announces it politely, and moves focus to the list heading", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(catalogApi());
     renderCatalog();
 
@@ -315,7 +315,7 @@ describe("AdminCatalog inline delete", () => {
   });
 
   it("keeps the record and focus on a failed delete, and alerts the error", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(
       catalogApi({
         onDelete: () => reply({ error: "Venue signal is locked" }, 400),
@@ -348,7 +348,7 @@ describe("AdminCatalog inline delete", () => {
   });
 
   it("says the record was deleted when only reloading the list fails", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation(catalogApi({ failReloadAfterDelete: true }));
     renderCatalog();
 

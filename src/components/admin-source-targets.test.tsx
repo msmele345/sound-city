@@ -83,7 +83,7 @@ describe("AdminSourceTargets", () => {
   });
 
   it("unlocks protected refresh source requests with a maintainer secret", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       const headers = new Headers(init?.headers);
       if (headers.get("x-sound-city-admin-secret") !== "phase-two-secret") {
@@ -153,7 +153,7 @@ describe("AdminSourceTargets", () => {
   });
 
   it("toggles a target's enabled state", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       if (!init?.method) {
         return Promise.resolve({ ok: true, json: async () => refreshSnapshot });

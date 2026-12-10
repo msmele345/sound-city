@@ -89,7 +89,7 @@ describe("taste profile panel", () => {
   });
 
   it("checks a default style when saved styles are empty", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     window.localStorage.setItem(
       "sound-city.local-profile.v1",
       JSON.stringify({ profile: { styles: [] } }),
@@ -107,7 +107,7 @@ describe("taste profile panel", () => {
   });
 
   it("checks a default style when every saved style is invalid", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     window.localStorage.setItem(
       "sound-city.local-profile.v1",
       JSON.stringify({ profile: { styles: ["not-a-style"] } }),
@@ -124,7 +124,7 @@ describe("taste profile panel", () => {
   });
 
   it("selects the default option when a saved vibe, venue size, or start time is unknown", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     window.localStorage.setItem(
       "sound-city.local-profile.v1",
       JSON.stringify({
@@ -148,7 +148,7 @@ describe("taste profile panel", () => {
   });
 
   it("summarizes styles, vibe, venue size, start time, and discovery level above the recommendations", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderQueue();
 
     const summary = screen.getByText(
@@ -171,7 +171,7 @@ describe("taste profile panel", () => {
   });
 
   it("keeps the taste controls behind Tune until it is opened", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderQueue();
 
     const tune = screen.getByRole("button", { name: /^tune$/i });
@@ -193,7 +193,7 @@ describe("taste profile panel", () => {
   });
 
   it("chooses a vibe from a segmented control", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderQueue();
     await user.click(screen.getByRole("button", { name: /^tune$/i }));
 
@@ -213,7 +213,7 @@ describe("taste profile panel", () => {
   });
 
   it("chooses a venue size from a segmented control", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderQueue();
     await user.click(screen.getByRole("button", { name: /^tune$/i }));
 
@@ -238,7 +238,7 @@ describe("taste profile panel", () => {
   });
 
   it("chooses a start time from a segmented control", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderQueue();
     await user.click(screen.getByRole("button", { name: /^tune$/i }));
 
@@ -263,7 +263,7 @@ describe("taste profile panel", () => {
   });
 
   it("labels the discovery slider from mainstream to underground", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderQueue();
     await user.click(screen.getByRole("button", { name: /^tune$/i }));
 
@@ -291,7 +291,7 @@ describe("taste profile panel", () => {
   });
 
   it("resets the taste profile to the defaults", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<StoredQueue />);
     await user.click(screen.getByRole("button", { name: /^tune$/i }));
     await user.click(screen.getByRole("radio", { name: /^deep$/i }));
