@@ -6,6 +6,17 @@ import { navigationStub } from "@/test/navigation-stub";
 import { AdminCatalog } from "./admin/catalog/admin-catalog";
 import { AdminShell } from "./admin/admin-shell";
 
+// Event fixtures are dated in 2026; hold the clock before all of them so the
+// catalog lists them under Upcoming, its default.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-01T18:00:00.000Z"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const fetchMock = vi.fn();
 
 const adminSnapshot = {

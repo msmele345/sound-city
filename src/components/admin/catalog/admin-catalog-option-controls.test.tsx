@@ -4,6 +4,17 @@ import userEvent from "@testing-library/user-event";
 import { AdminShell } from "../admin-shell";
 import { AdminCatalog } from "./admin-catalog";
 
+// Event fixtures are dated in 2026; hold the clock before all of them so the
+// catalog lists them under Upcoming, its default.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-01T18:00:00.000Z"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const fetchMock = vi.fn();
 
 type User = ReturnType<typeof userEvent.setup>;

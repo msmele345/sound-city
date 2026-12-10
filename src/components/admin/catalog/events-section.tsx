@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { CreateRecordForm, EditRecordForm } from "../record-form";
 import {
@@ -11,12 +11,16 @@ import {
   SelectField,
 } from "../form-primitives";
 import { formatChicagoDateTime } from "@/components/ui/format";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SourceTrustLine } from "@/components/ui/source-trust-line";
 import {
   chicagoInputValue,
   chicagoStartToUtc,
   parseStartsAt,
 } from "@/lib/chicago-time";
+import { isPastPublicStart } from "@/lib/public-events";
+
+import { useQueryChoice } from "../use-query-choice";
 
 import { ArtistPicker, useArtistSlugs } from "./artist-picker";
 import {
@@ -92,6 +96,41 @@ export function CreateEventForm({
   );
 }
 
+const eventTimeframes = [
+  { value: "upcoming", label: "Upcoming" },
+  { value: "past", label: "Past" },
+  { value: "all", label: "All" },
+] as const;
+
+type EventTimeframe = (typeof eventTimeframes)[number]["value"];
+
+const emptyTimeframeCopy: Record<EventTimeframe, string> = {
+  upcoming: "No upcoming events.",
+  past: "No past events.",
+  all: "No events yet.",
+};
+
+function startTime(event: EventRecord) {
+  return parseStartsAt(event.startsAt)?.getTime() ?? Number.POSITIVE_INFINITY;
+}
+
+/**
+ * Past uses the public feed's cutoff, so an event leaves Upcoming here when it
+ * leaves the public dashboard. An event without a readable start stays in
+ * Upcoming, where it still needs attention.
+ */
+function eventsByTimeframe(events: readonly EventRecord[], now: Date) {
+  const byStart = [...events].sort((a, b) => startTime(a) - startTime(b));
+  const upcoming: EventRecord[] = [];
+  const past: EventRecord[] = [];
+  for (const event of byStart) {
+    const isPast = isPastPublicStart(event.startsAt, now, "America/Chicago");
+    (isPast ? past : upcoming).push(event);
+  }
+  // Most recent first: the shows a maintainer is most likely to clean up.
+  return { upcoming, past: past.reverse(), all: byStart };
+}
+
 export function EventsList({
   events,
   venues,
@@ -107,6 +146,14 @@ export function EventsList({
   onUpdate: (id: string, input: UpdateEventInput) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 }) {
+  const [timeframe, setTimeframe] = useQueryChoice(
+    "events",
+    eventTimeframes,
+    "upcoming",
+  );
+  const grouped = useMemo(() => eventsByTimeframe(events, new Date()), [events]);
+  const shown = grouped[timeframe];
+
   return (
     <section aria-labelledby="events-heading">
       <h2
@@ -116,11 +163,27 @@ export function EventsList({
       >
         Events
       </h2>
-      {loaded && events.length === 0 ? (
-        <p className="mt-2 text-body text-ink-dim">No events yet.</p>
+      <div className="mt-3">
+        <SegmentedControl
+          label="Show events"
+          name="event-timeframe"
+          value={timeframe}
+          options={eventTimeframes.map((option) => ({
+            value: option.value,
+            label: loaded
+              ? `${option.label} (${grouped[option.value].length})`
+              : option.label,
+          }))}
+          onChange={setTimeframe}
+        />
+      </div>
+      {loaded && shown.length === 0 ? (
+        <p className="mt-2 text-body text-ink-dim">
+          {events.length === 0 ? "No events yet." : emptyTimeframeCopy[timeframe]}
+        </p>
       ) : null}
       <ol className="mt-2">
-        {events.map((event) => (
+        {shown.map((event) => (
           <EventRecordRow
             key={event.id}
             event={event}
