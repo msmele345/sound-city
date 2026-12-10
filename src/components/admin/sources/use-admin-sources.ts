@@ -146,6 +146,7 @@ export function useAdminSources(session: AdminSession) {
   const retryingSourcesRef = useRef(false);
   const retryingRefreshRef = useRef(false);
   const [isRejectingExpired, setIsRejectingExpired] = useState(false);
+  const rejectingExpiredRef = useRef(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const refreshingRef = useRef(false);
   const targetTogglesInFlight = useRef(new Set<string>());
@@ -164,6 +165,7 @@ export function useAdminSources(session: AdminSession) {
     targetTogglesInFlight.current.clear();
     retryingSourcesRef.current = false;
     retryingRefreshRef.current = false;
+    rejectingExpiredRef.current = false;
   }, [sessionKey]);
 
   // Lock starts over: drop the old sources and review data during render so
@@ -786,10 +788,11 @@ export function useAdminSources(session: AdminSession) {
     ],
   );
 
-  const rejectExpiredReviewItems = useCallback(async () => {
-    if (isRejectingExpired) {
-      return;
+  const rejectExpiredReviewItems = useCallback(async (): Promise<boolean> => {
+    if (rejectingExpiredRef.current) {
+      return false;
     }
+    rejectingExpiredRef.current = true;
     setIsRejectingExpired(true);
     const key = sessionKeyRef.current;
     try {
@@ -807,16 +810,18 @@ export function useAdminSources(session: AdminSession) {
         `Rejected ${count} expired review item${count === 1 ? "" : "s"}`,
         loadRefreshRuns,
       );
+      return true;
     } catch (error) {
       if (sessionKeyRef.current === key) {
         reportActionFailure(error, "Failed to reject expired review items");
       }
+      return false;
     } finally {
+      rejectingExpiredRef.current = false;
       setIsRejectingExpired(false);
     }
   }, [
     announce,
-    isRejectingExpired,
     loadRefreshRuns,
     postReviewAction,
     reloadAfterChange,

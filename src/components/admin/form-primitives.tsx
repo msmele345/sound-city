@@ -5,7 +5,6 @@ import {
   useId,
   useRef,
   useState,
-  type FormEvent,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
@@ -24,21 +23,11 @@ export function formNumber(form: FormData, name: string) {
   return value ? Number(value) : null;
 }
 
-export function handleFormSubmit(
-  handler: (form: FormData) => Promise<unknown> | void,
-) {
-  return async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    await handler(form);
-  };
-}
-
 // Unlayered `font: inherit` on form controls beats layered utilities, so the
 // value's family and size are marked important: values read as sentence-case
 // sans at 16px (no zoom on phones), never the label's uppercase mono.
 const controlClass =
-  "mt-2 block min-h-9 w-full border border-rule bg-bg px-3 py-2 font-sans! text-body! normal-case tracking-normal text-ink pointer-coarse:min-h-11 aria-invalid:border-rule-strong";
+  "mt-2 block min-h-9 w-full border border-rule bg-bg px-3 py-2 font-sans! text-body! normal-case tracking-normal text-ink pointer-coarse:min-h-11 disabled:border-dashed disabled:text-ink-faint aria-invalid:border-rule-strong";
 
 const labelClass =
   "block font-mono text-label uppercase tracking-[0.16em] text-ink-faint";
@@ -88,6 +77,7 @@ export function Field({
   defaultValue,
   required = true,
   type = "text",
+  autoComplete,
   error,
   inputRef,
   onInput,
@@ -97,7 +87,8 @@ export function Field({
   name: string;
   defaultValue?: string | number;
   required?: boolean;
-  type?: "text" | "number" | "date" | "datetime-local";
+  type?: "text" | "number" | "date" | "datetime-local" | "password";
+  autoComplete?: string;
   error?: string | null;
   inputRef?: Ref<HTMLInputElement>;
   onInput?(): void;
@@ -112,6 +103,7 @@ export function Field({
           name={name}
           required={required}
           type={type}
+          autoComplete={autoComplete}
           defaultValue={defaultValue}
           onInput={onInput}
           onKeyDown={onKeyDown}
@@ -453,31 +445,6 @@ export function DeleteConfirm({
       >
         Cancel
       </Button>
-    </div>
-  );
-}
-
-export function SectionHeading({
-  title,
-  index,
-  id,
-}: {
-  title: string;
-  index: string;
-  id?: string;
-}) {
-  return (
-    <div className="flex items-end justify-between gap-4 border-b-2 border-rule-strong pb-2">
-      <h2
-        id={id}
-        tabIndex={-1}
-        className="scroll-mt-24 font-display text-2xl uppercase leading-none text-ink sm:text-3xl"
-      >
-        {title}
-      </h2>
-      <span className="font-mono text-label uppercase tracking-[0.18em] text-ink-faint">
-        {index}
-      </span>
     </div>
   );
 }

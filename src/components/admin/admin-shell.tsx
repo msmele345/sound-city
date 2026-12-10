@@ -17,8 +17,8 @@ import {
   useAdminCounts,
   useAdminLoadStatus,
 } from "./admin-data";
+import { Field } from "./form-primitives";
 import {
-  AdminSessionContext,
   useAdminSessionState,
   type AdminSession,
 } from "./use-admin-session";
@@ -40,7 +40,25 @@ function isCurrentPath(pathname: string, href: string) {
 function focusViewHeading() {
   const headings = document.querySelectorAll<HTMLElement>("#content h1");
   const visible = [...headings].find((heading) => !heading.closest("[hidden]"));
-  visible?.focus();
+  if (!visible) return false;
+  visible.focus();
+  return true;
+}
+
+function focusViewHeadingWhenReady() {
+  if (focusViewHeading()) return () => {};
+  const content = document.getElementById("content");
+  if (!content) return () => {};
+  const observer = new MutationObserver(() => {
+    if (focusViewHeading()) observer.disconnect();
+  });
+  observer.observe(content, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["hidden"],
+  });
+  return () => observer.disconnect();
 }
 
 export function AdminShell({ children }: { children: ReactNode }) {
@@ -55,21 +73,19 @@ export function AdminShell({ children }: { children: ReactNode }) {
     }
     if (seenPath.current === pathname) return;
     seenPath.current = pathname;
-    focusViewHeading();
+    return focusViewHeadingWhenReady();
   }, [pathname]);
 
   useEffect(() => {
-    if (session.focusRequest > 0) focusViewHeading();
+    if (session.focusRequest > 0) return focusViewHeadingWhenReady();
   }, [session.focusRequest]);
 
   return (
-    <AdminSessionContext.Provider value={session}>
-      <AdminDataProvider session={session}>
-        <AdminFrame pathname={pathname} session={session}>
-          {children}
-        </AdminFrame>
-      </AdminDataProvider>
-    </AdminSessionContext.Provider>
+    <AdminDataProvider session={session}>
+      <AdminFrame pathname={pathname} session={session}>
+        {children}
+      </AdminFrame>
+    </AdminDataProvider>
   );
 }
 
@@ -298,17 +314,13 @@ function AdminUnlock({ session }: { session: AdminSession }) {
         onSubmit={submit}
       >
         <fieldset disabled={checking} className="min-w-0">
-          <label className="block font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
-            Admin secret
-            <input
-              ref={inputRef}
-              name="adminSecret"
-              required
-              type="password"
-              autoComplete="current-password"
-              className="mt-2 block min-h-11 w-full border border-rule-strong bg-bg px-3 py-2 font-sans text-body normal-case tracking-normal text-ink disabled:border-dashed disabled:text-ink-faint"
-            />
-          </label>
+          <Field
+            label="Admin secret"
+            name="adminSecret"
+            type="password"
+            autoComplete="current-password"
+            inputRef={inputRef}
+          />
           <div className="mt-4">
             <Button type="submit">Unlock admin</Button>
           </div>

@@ -167,7 +167,11 @@ export function ReviewLanePanel({
             const pastPendingDraft =
               item.status === "pending" && isPastEventDraft(item, now);
             return (
-              <li key={item.id} className="border-t border-rule py-2">
+              <li
+                key={item.id}
+                aria-label={`${draftTitle(item)} review item`}
+                className="border-t border-rule py-2"
+              >
                 <div className="grid gap-2">
                   <div className="min-w-0 flex-1">
                     <button

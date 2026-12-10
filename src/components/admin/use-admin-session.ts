@@ -2,9 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -96,45 +94,6 @@ export type AdminSession = {
   lock: () => void;
 };
 
-export const AdminSessionContext = createContext<AdminSession | null>(null);
-
-/**
- * The session as a view sees it. Messages from a view that has gone (after
- * Lock or a route change) are dropped, so a late reply can't speak for it.
- */
-export function useAdminSession(): AdminSession {
-  const session = useContext(AdminSessionContext);
-  if (!session) {
-    throw new Error("Admin views must render inside AdminShell");
-  }
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  const { announce, fail, reportLoadFailure, reportActionFailure } = session;
-  const messages = useMemo(() => {
-    function whileMounted<Args extends unknown[]>(
-      report: (...args: Args) => void,
-    ) {
-      return (...args: Args) => {
-        if (mounted.current) report(...args);
-      };
-    }
-    return {
-      announce: whileMounted(announce),
-      fail: whileMounted(fail),
-      reportLoadFailure: whileMounted(reportLoadFailure),
-      reportActionFailure: whileMounted(reportActionFailure),
-    };
-  }, [announce, fail, reportActionFailure, reportLoadFailure]);
-
-  return { ...session, ...messages };
-}
-
 export function useAdminSessionState(): AdminSession {
   const pathname = usePathname();
   const storedSecret = useSyncExternalStore(
@@ -151,6 +110,11 @@ export function useAdminSessionState(): AdminSession {
   const loaders = useRef(new Set<AdminLoader>());
   // Bumped by Lock so an unlock check that is still running can't undo it.
   const lockCount = useRef(0);
+  const pendingLockFocus = useRef(false);
+
+  useEffect(() => {
+    pendingLockFocus.current = false;
+  }, [pathname]);
 
   // Old messages belong to the previous route. Clearing during render (not in
   // an effect) lets the new view's own load message survive.
@@ -179,6 +143,10 @@ export function useAdminSessionState(): AdminSession {
         // The unlock form explains itself, so a locked load is not an alarm.
         setLocked(true);
         announce("Admin secret required");
+        if (pendingLockFocus.current) {
+          pendingLockFocus.current = false;
+          setFocusRequest((request) => request + 1);
+        }
       }
       // Non-401 load failures are announced once by the region that needs the
       // data, not duplicated in the shell error bar.
@@ -189,7 +157,9 @@ export function useAdminSessionState(): AdminSession {
   const reportActionFailure = useCallback(
     (error: unknown, fallback: string) => {
       if (isUnauthorizedAdminError(error)) {
+        pendingLockFocus.current = false;
         setLocked(true);
+        setFocusRequest((request) => request + 1);
       }
       fail(errorMessage(error, fallback));
     },
@@ -228,6 +198,7 @@ export function useAdminSessionState(): AdminSession {
 
         // Any other failure still means the secret got past the gate. Each
         // dataset's own region announces its load failure with Retry.
+        pendingLockFocus.current = false;
         writeStoredSecret(secret);
         setLocked(false);
         setFocusRequest((request) => request + 1);
@@ -242,6 +213,7 @@ export function useAdminSessionState(): AdminSession {
 
   const lock = useCallback(() => {
     lockCount.current += 1;
+    pendingLockFocus.current = true;
     writeStoredSecret(null);
     setLocked(false);
     setSessionKey((key) => key + 1);

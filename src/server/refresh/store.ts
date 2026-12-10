@@ -1,5 +1,6 @@
 import type { RefreshStore } from "./refresh-store";
 import type { RefreshSnapshot } from "./types";
+import { groupByRun } from "./group-by-run";
 
 function cloneSnapshot(snapshot: RefreshSnapshot): RefreshSnapshot {
   return structuredClone(snapshot);
@@ -239,6 +240,10 @@ export function createSeedRefreshStore(
       );
     },
 
+    async listRefreshTargetOutcomesByRun(runIds) {
+      return groupByRun(runIds, snapshot.refreshTargetOutcomes);
+    },
+
     async listSourceTargetOutcomes(sourceTargetId) {
       return snapshot.refreshTargetOutcomes.filter(
         (outcome) => outcome.sourceTargetId === sourceTargetId,
@@ -291,6 +296,10 @@ export function createSeedRefreshStore(
     // ── Run Logs ───────────────────────────────────────────────
     async listRunLogs(runId) {
       return snapshot.runLogs.filter((l) => l.runId === runId);
+    },
+
+    async listRunLogsByRun(runIds) {
+      return groupByRun(runIds, snapshot.runLogs);
     },
 
     async createRunLog(input) {

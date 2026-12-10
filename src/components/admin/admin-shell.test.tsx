@@ -268,6 +268,36 @@ describe("AdminShell", () => {
     ).toHaveFocus();
   });
 
+  it("moves focus to the new view heading even when it mounts after a fallback", async () => {
+    navigationStub.pathname = "/admin";
+    const { rerender } = render(
+      <AdminShell>
+        <h1 tabIndex={-1}>Admin Catalog</h1>
+      </AdminShell>,
+    );
+
+    await screen.findByRole("listitem", { name: /pending reviews: 0/i });
+
+    navigationStub.pathname = "/admin/review";
+    rerender(
+      <AdminShell>
+        <p role="status">Loading review queue</p>
+      </AdminShell>,
+    );
+
+    rerender(
+      <AdminShell>
+        <h1 tabIndex={-1}>Review Queue</h1>
+      </AdminShell>,
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: /^review queue$/i }),
+      ).toHaveFocus(),
+    );
+  });
+
   it("keeps a locked view's unlock form inside the main landmark", async () => {
     navigationStub.pathname = "/admin";
     fetchMock.mockResolvedValue({
@@ -412,6 +442,9 @@ describe("AdminShell", () => {
         name: /^unlock admin$/i,
       }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /admin locked/i }),
+    ).toHaveFocus();
     expect(requestsTo("/api/admin/catalog").map(secretSentWith)).toEqual([
       "door-code",
       null,
@@ -1280,6 +1313,9 @@ describe("AdminShell", () => {
       expect(
         within(screen.getByRole("main")).getByRole("form", { name: /^unlock admin$/i }),
       ).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /admin locked/i }),
+      ).toHaveFocus();
     });
   });
 

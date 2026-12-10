@@ -53,6 +53,24 @@ describe("run log store", () => {
     expect(logs[1].message).toBe("Second");
   });
 
+  it("lists run logs grouped by run for several runs at once", async () => {
+    const firstRun = await setupRun(store);
+    const quietRun = await setupRun(store);
+    const otherRun = await setupRun(store);
+    await store.createRunLog(makeLog({ runId: firstRun, message: "First" }));
+    await store.createRunLog(makeLog({ runId: firstRun, message: "Second" }));
+    await store.createRunLog(makeLog({ runId: otherRun, message: "Not asked for" }));
+
+    const logsByRun = await store.listRunLogsByRun([firstRun, quietRun]);
+
+    expect(Object.keys(logsByRun).sort()).toEqual([firstRun, quietRun].sort());
+    expect(logsByRun[firstRun].map((log) => log.message)).toEqual([
+      "First",
+      "Second",
+    ]);
+    expect(logsByRun[quietRun]).toEqual([]);
+  });
+
   it("logs can have warning and error levels", async () => {
     const runId = await setupRun(store);
     await store.createRunLog(makeLog({ runId, level: "warning", message: "Slow response" }));

@@ -207,6 +207,58 @@ describe("drizzle refresh store", () => {
     });
   });
 
+  describe("refresh target outcomes", () => {
+    it("lists outcomes for many runs with a single read of the outcome table", async () => {
+      const outcomeRow = (id: string, runId: string) => ({
+        id,
+        runId,
+        sourceTargetId: `target_${id}`,
+        status: "succeeded",
+        startedAt: "2026-07-26T12:00:00.000Z",
+        finishedAt: "2026-07-26T12:00:01.000Z",
+        candidateCount: 0,
+        createdCount: 0,
+        updatedCount: 0,
+        unchangedCount: 0,
+        warningCount: 0,
+        errorDetails: null,
+        requestDurationMs: 100,
+        responseStatus: 200,
+        responseSizeBytes: 0,
+        retryCount: 0,
+        finalUrl: null,
+      });
+      let reads = 0;
+      const db = createMockDb() as unknown as {
+        query: Record<string, { findMany(): Promise<unknown[]> }>;
+      };
+      db.query.refreshTargetOutcomes = {
+        async findMany() {
+          reads += 1;
+          return [
+            outcomeRow("outcome_1", "run_1"),
+            outcomeRow("outcome_2", "run_other"),
+          ];
+        },
+      };
+      const outcomeStore = createDrizzleRefreshStore(
+        db as unknown as Parameters<typeof createDrizzleRefreshStore>[0],
+      );
+
+      const outcomesByRun = await outcomeStore.listRefreshTargetOutcomesByRun([
+        "run_1",
+        "run_2",
+      ]);
+
+      expect(reads).toBe(1);
+      expect(outcomesByRun.run_1.map((outcome) => outcome.id)).toEqual([
+        "outcome_1",
+      ]);
+      expect(outcomesByRun.run_2).toEqual([]);
+      expect(outcomesByRun.run_other).toBeUndefined();
+    });
+  });
+
   describe("run logs", () => {
     it("creates a run log entry", async () => {
       const log = await store.createRunLog({
@@ -219,6 +271,47 @@ describe("drizzle refresh store", () => {
 
       expect(log.runId).toBe("run_1");
       expect(log.level).toBe("info");
+    });
+
+    it("lists logs for many runs with a single read of the log table", async () => {
+      const logRow = (id: string, runId: string) => ({
+        id,
+        runId,
+        sourceTargetId: null,
+        level: "info",
+        message: `Log ${id}`,
+        metadata: null,
+        createdAt: "2026-07-26T12:00:00.000Z",
+      });
+      let reads = 0;
+      const db = createMockDb() as unknown as {
+        query: Record<string, { findMany(): Promise<unknown[]> }>;
+      };
+      db.query.refreshRunLogs = {
+        async findMany() {
+          reads += 1;
+          return [
+            logRow("log_1", "run_1"),
+            logRow("log_2", "run_2"),
+            logRow("log_3", "run_other"),
+          ];
+        },
+      };
+      const logStore = createDrizzleRefreshStore(
+        db as unknown as Parameters<typeof createDrizzleRefreshStore>[0],
+      );
+
+      const logsByRun = await logStore.listRunLogsByRun([
+        "run_1",
+        "run_2",
+        "run_3",
+      ]);
+
+      expect(reads).toBe(1);
+      expect(logsByRun.run_1.map((log) => log.id)).toEqual(["log_1"]);
+      expect(logsByRun.run_2.map((log) => log.id)).toEqual(["log_2"]);
+      expect(logsByRun.run_3).toEqual([]);
+      expect(logsByRun.run_other).toBeUndefined();
     });
   });
 

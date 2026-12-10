@@ -15,7 +15,8 @@ export function SourceProvenanceList({
     <section aria-labelledby="sources-heading">
       <h2
         id="sources-heading"
-        className="font-display text-2xl uppercase leading-none text-ink"
+        tabIndex={-1}
+        className="scroll-mt-24 font-display text-2xl uppercase leading-none text-ink"
       >
         Source Provenance
       </h2>

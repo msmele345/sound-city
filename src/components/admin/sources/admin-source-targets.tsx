@@ -2,9 +2,9 @@
 
 import { LoadError } from "@/components/ui/load-error";
 import { LoadingRows } from "@/components/ui/loading-rows";
+import { SectionMark } from "@/components/ui/section-mark";
 
 import { useAdminSourcesData } from "../admin-data";
-import { SectionHeading } from "../form-primitives";
 import { CreateSourceOwnerForm } from "./create-source-owner-form";
 import { CreateSourceTargetForm } from "./create-source-target-form";
 import { TargetsByOwner } from "./targets-by-owner";
@@ -46,7 +46,7 @@ export function AdminSourceTargets({
           aria-labelledby="admin-sources-create-heading"
           className="min-w-0 space-y-8"
         >
-          <SectionHeading
+          <SectionMark
             id="admin-sources-create-heading"
             title="Configure"
             index="Sources / 01"
@@ -67,7 +67,7 @@ export function AdminSourceTargets({
           aria-labelledby="admin-sources-targets-heading"
           className="min-w-0 space-y-10"
         >
-          <SectionHeading
+          <SectionMark
             id="admin-sources-targets-heading"
             title="Targets by Owner"
             index="Sources / 02"

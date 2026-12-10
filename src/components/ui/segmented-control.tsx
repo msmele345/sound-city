@@ -26,14 +26,14 @@ export function SegmentedControl<Value extends string>({
       <div
         role="radiogroup"
         aria-labelledby={labelId}
-        className="mt-2 flex min-w-0 flex-col border border-rule sm:flex-row"
+        className="mt-2 grid min-w-0 grid-cols-1 border border-rule sm:auto-cols-fr sm:grid-flow-col"
       >
         {options.map((option, index) => {
           const selected = option.value === value;
           return (
             <label
               key={option.value}
-              className={`pressable relative min-h-9 min-w-9 pointer-coarse:min-h-11 pointer-coarse:min-w-11 flex min-w-0 flex-1 cursor-pointer items-center border-rule px-3 py-2 font-mono text-label uppercase tracking-[0.14em] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-signal ${
+              className={`pressable relative min-h-9 min-w-9 pointer-coarse:min-h-11 pointer-coarse:min-w-11 flex cursor-pointer items-center whitespace-nowrap border-rule px-3 py-2 font-mono text-label uppercase tracking-[0.14em] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-signal ${
                 index > 0 ? "border-t sm:border-t-0 sm:border-l" : ""
               } ${selected ? "bg-panel text-signal" : "text-ink-dim hover:bg-panel"}`}
             >

@@ -30,7 +30,7 @@ function FailedTarget({ target }: { target: FailedTargetName }) {
           title={target.url}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center break-all font-sans text-meta text-signal underline pointer-coarse:min-h-11 decoration-rule-strong underline-offset-4 transition-colors duration-150 hover:text-ink"
+          className="inline-flex min-h-9 min-w-9 max-w-full items-center break-all font-sans text-meta text-signal underline decoration-rule-strong underline-offset-4 transition-colors duration-150 pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-ink"
         >
           {target.label}
         </a>

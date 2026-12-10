@@ -85,7 +85,7 @@ function SourceTargetRow({
               title={target.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-9 max-w-full items-center font-sans text-body text-signal underline decoration-rule-strong underline-offset-4 transition-colors duration-150 hover:text-ink pointer-coarse:min-h-11"
+              className="inline-flex min-h-9 min-w-9 max-w-full items-center font-sans text-body text-signal underline decoration-rule-strong underline-offset-4 transition-colors duration-150 pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-ink"
             >
               <span className="min-w-0 break-words [overflow-wrap:anywhere]">
                 {formattedUrl}

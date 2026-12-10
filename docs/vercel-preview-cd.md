@@ -66,9 +66,11 @@ catalog store, which is useful locally but should not be the deployed preview
 baseline.
 
 `ADMIN_SECRET` should be a high-entropy maintainer secret. When it is present,
-`/admin` unlocks only after the maintainer enters the secret, and
-`/api/admin/catalog` requires the `x-sound-city-admin-secret` header or a Bearer
-token with the same value. Keep Vercel Deployment Protection enabled for
+`/admin`, `/admin/review`, and `/admin/sources` unlock only after the
+maintainer enters the secret in the shared unlock form, and `/api/admin/*`
+(`/api/admin/catalog`, `/api/admin/source-targets`, `/api/admin/refresh-runs`,
+`/api/admin/review-items`) requires the `x-sound-city-admin-secret` header or a
+Bearer token with the same value. Keep Vercel Deployment Protection enabled for
 previews as an outer protection layer.
 
 ## Preview Validation
@@ -83,8 +85,10 @@ After a feature branch is pushed or a pull request is opened:
 5. Check `/api/catalog/artists?city=chicago`.
 6. Check `/api/catalog/showcase?city=chicago`.
 7. Confirm event data comes from Neon, not the local seed fallback.
-8. Open `/admin`, confirm the secret gate appears, unlock with `ADMIN_SECRET`,
-   and verify catalog lists load.
+8. Open `/admin`, confirm the shared secret gate appears inside `<main>`,
+   unlock with `ADMIN_SECRET`, verify Catalog lists load, navigate to
+   `/admin/review` and `/admin/sources` without re-entering the secret, and
+   verify the footer `Lock` control clears the session.
 
 ## Responsive And Accessibility QA
 
@@ -94,14 +98,15 @@ For desktop and mobile widths:
    Recommended Tonight, Latest Events, Artist Showcase, and Venue Signals
    without text overlap.
 2. Use only the keyboard to tab through primary navigation, taste controls,
-   event filters, recommendation actions, source links, and the Admin unlock
-   form. Focus rings should be visible and labels should announce the control
-   purpose.
-3. Confirm loading, empty, and error states remain legible for event feed,
-   recommendation queue, artist showcase, venue directory, and Admin catalog
-   requests.
-4. Confirm destructive Admin actions still show a browser confirmation before
-   the delete request is sent.
+   event filters, recommendation actions, provenance links, and across `/admin`,
+   `/admin/review`, and `/admin/sources` (skip link, route heading focus,
+   unlock/Lock, disclosures, pickers). Focus rings should be visible and labels
+   should announce the control purpose.
+3. Confirm loading skeletons, empty states, and `Retry` error states remain
+   legible for the event feed, recommendation queue, artist showcase, venue
+   directory, and all three Admin views.
+4. Confirm destructive Admin actions use the two-step inline confirmation
+   (`Delete` -> `Confirm delete` + `Cancel`) before the delete request is sent.
 
 ## First Validated Preview
 

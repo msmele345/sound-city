@@ -493,8 +493,9 @@ describe("Review history", () => {
     ]);
     renderQueue();
 
-    const item = await screen.findByRole("button", { name: "Basement Mixer" });
-    const entry = item.closest("li")!;
+    const entry = await screen.findByRole("listitem", {
+      name: /^basement mixer review item$/i,
+    });
     expect(within(entry).getByText(/Rejected/)).toBeInTheDocument();
     expect(
       within(entry).getByText(/Reviewed Fri, Jun 12, 2026 \/ 10:30 AM/),
@@ -512,12 +513,41 @@ describe("Review history", () => {
     mockQueue([reviewItem({ normalizedDraft: { title: "Late Shift" } })]);
     renderQueue();
 
-    const entry = (
-      await screen.findByRole("button", { name: "Late Shift" })
-    ).closest("li")!;
+    const entry = await screen.findByRole("listitem", {
+      name: /^late shift review item$/i,
+    });
     expect(within(entry).getByText(/Pending/)).toBeInTheDocument();
     expect(within(entry).queryByText(/reviewed/i)).not.toBeInTheDocument();
     expect(within(entry).queryByText(/reason/i)).not.toBeInTheDocument();
     expect(within(entry).queryByText(/published/i)).not.toBeInTheDocument();
+  });
+});
+
+describe("Review Queue section landmarks and index markers", () => {
+  it("points every section label at a real heading and renders unique ordered index markers", async () => {
+    mockQueue([pendingNewEvent]);
+    renderQueue();
+
+    await screen.findByRole("button", { name: "Late Shift Control Room" });
+
+    const headingsById = new Map(
+      screen
+        .getAllByRole("heading")
+        .filter((heading) => heading.id)
+        .map((heading) => [heading.id, heading]),
+    );
+    const labelledSections = Array.from(
+      document.querySelectorAll("section[aria-labelledby]"),
+    );
+    expect(labelledSections.length).toBeGreaterThanOrEqual(2);
+    for (const section of labelledSections) {
+      const headingId = section.getAttribute("aria-labelledby");
+      expect(headingId).toBeTruthy();
+      expect(headingId ? headingsById.has(headingId) : false).toBe(true);
+    }
+
+    expect(
+      screen.getAllByText(/^Review \/ 0\d$/i).map((marker) => marker.textContent),
+    ).toEqual(["Review / 01", "Review / 02"]);
   });
 });
