@@ -102,7 +102,7 @@ describe("AdminCatalog loading and retry", () => {
   });
 
   it("shows one error and Retry on a failed catalog load, retries only catalog, updates counts, and moves focus", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let catalogAttempt = 0;
     let releaseRetry: () => void = () => {};
 
@@ -172,7 +172,7 @@ describe("AdminCatalog loading and retry", () => {
   });
 
   it("opens the shared unlock form on a 401 instead of a Retry error and loads after unlock", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       const secret = new Headers(init?.headers).get(adminSecretHeader);
       if (secret !== "door-code") {
@@ -203,7 +203,7 @@ describe("AdminCatalog loading and retry", () => {
   });
 
   it("keeps the last loaded catalog visible and shows the saved message if reload fails after a change", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let catalogGets = 0;
 
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {

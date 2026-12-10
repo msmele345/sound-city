@@ -175,7 +175,7 @@ describe("public home", () => {
   });
 
   it("retries a failed recommendation feed", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let eventCalls = 0;
     fetchMock.mockImplementation((url: string) => {
       if (url === "/api/catalog/events?city=chicago") {
@@ -517,7 +517,7 @@ describe("public home", () => {
 
 
   it("filters events and the featured artist by canonical techno sub-genre", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation((url: string) => {
       if (url === "/api/catalog/events?city=chicago") {
         return Promise.resolve({
@@ -767,7 +767,7 @@ describe("public home", () => {
 
 
   it("persists local taste preferences and recommendation actions", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({

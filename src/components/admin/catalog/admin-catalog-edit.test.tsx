@@ -160,7 +160,7 @@ describe("AdminCatalog edit forms", () => {
   });
 
   it("opens and closes each editor from the keyboard", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog();
     await renderCatalog();
 
@@ -241,7 +241,7 @@ describe("AdminCatalog edit forms", () => {
       checked: { Sound: true },
     },
   ])("prefills $editor.form with the record's current values and no $ownSlug field", async ({ editor, ownSlug, values, checked }) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog();
     await renderCatalog();
 
@@ -261,7 +261,7 @@ describe("AdminCatalog edit forms", () => {
     { stored: "2026-05-15T00:00:00.000Z", shown: "2026-05-15" },
     { stored: "2026-05-15 23:30:00", shown: "2026-05-15" },
   ])("shows a Last verified of $stored as the saved date $shown", async ({ stored, shown }) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog(makeSnapshot({ lastVerifiedAt: stored }));
     await renderCatalog();
 
@@ -270,7 +270,7 @@ describe("AdminCatalog edit forms", () => {
   });
 
   it("sends one save while it is pending, and shows only that record as saving", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let land: (value: unknown) => void = () => {};
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       if (!init?.method) return reply(makeSnapshot());
@@ -301,7 +301,7 @@ describe("AdminCatalog edit forms", () => {
   });
 
   it("closes the editor after a save, updates the row, and reopens with the saved values", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let venueName = "smartbar";
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       if (!init?.method) return reply(makeSnapshot({ venueName }));
@@ -337,7 +337,7 @@ describe("AdminCatalog edit forms", () => {
   });
 
   it("reopens an event editor with its saved start time", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let startsAt = "2026-05-22T02:00:00.000Z";
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       if (!init?.method) {
@@ -383,7 +383,7 @@ describe("AdminCatalog edit forms", () => {
       message: /venue could not be saved/i,
     },
   ])("keeps the editor open with its changes when $failure, and can be sent again", async ({ fail, message }) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let patches = 0;
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       if (!init?.method) return reply(makeSnapshot());
@@ -424,7 +424,7 @@ describe("AdminCatalog edit forms", () => {
   });
 
   it("keeps the event editor open with its changes when the start time cannot be used", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog();
     await renderCatalog();
 
@@ -452,7 +452,7 @@ describe("AdminCatalog edit forms", () => {
   });
 
   it("closes the editor and says the venue was saved when only the list reload fails", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let saved = false;
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       if (init?.method) {
@@ -569,7 +569,7 @@ describe("AdminCatalog edit forms", () => {
       },
     },
   ])("sends $editor.form unchanged as its current update payload", async ({ editor, sent }) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog();
     await renderCatalog();
 
@@ -580,7 +580,7 @@ describe("AdminCatalog edit forms", () => {
   });
 
   it("sends a timestamp Last verified back as its saved date", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog(makeSnapshot({ lastVerifiedAt: "2026-05-15 00:00:00" }));
     await renderCatalog();
 

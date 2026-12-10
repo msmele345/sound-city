@@ -179,7 +179,7 @@ describe("AdminReviewQueue loading and retry", () => {
   });
 
   it("shows one error and one Retry when refresh data fails, retries only refresh, updates counts, and moves focus", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let refreshAttempt = 0;
     let releaseRetry: () => void = () => {};
 
@@ -253,7 +253,7 @@ describe("AdminReviewQueue loading and retry", () => {
   });
 
   it("keeps runs and lanes working when source targets fail, shows fallback names and '—' coverage with Retry for source targets", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let sourceTargetAttempt = 0;
 
     fetchMock.mockImplementation((url: string) => {
@@ -335,7 +335,7 @@ describe("AdminReviewQueue loading and retry", () => {
   });
 
   it("opens the shared unlock form on a 401 instead of a Retry error and loads after unlock", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       const secret = new Headers(init?.headers).get(adminSecretHeader);
       if (secret !== "door-code") {
@@ -368,7 +368,7 @@ describe("AdminReviewQueue loading and retry", () => {
   });
 
   it("keeps the last loaded review data visible and shows the saved message if reload fails after a decision", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let refreshGets = 0;
 
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {

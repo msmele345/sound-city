@@ -154,7 +154,7 @@ function radioNames(group: HTMLElement) {
 
 describe("catalog segmented controls", () => {
   it("creates an artist link with the chosen kind, defaulting to official", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -183,7 +183,7 @@ describe("catalog segmented controls", () => {
   });
 
   it("starts the link editor on its kind and saves it unchanged", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -195,7 +195,7 @@ describe("catalog segmented controls", () => {
   });
 
   it("creates a venue signal with the chosen category, defaulting to sound", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -212,7 +212,7 @@ describe("catalog segmented controls", () => {
   });
 
   it("starts the signal editor on its category and saves it unchanged", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -224,7 +224,7 @@ describe("catalog segmented controls", () => {
   });
 
   it("keeps each open Kind group independent, with unique ids in the document", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const catalog = fullCatalog();
     catalog.artists = [
       artist("Posthuman", "posthuman", [link, { ...link, id: "link_two", label: "Other link", kind: "official" }]),
@@ -247,7 +247,7 @@ describe("catalog segmented controls", () => {
   });
 
   it("keeps the chosen kind after a failed create", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog(), () => reply({ error: "Server refused it" }, false));
     await renderCatalog();
 
@@ -273,7 +273,7 @@ describe("catalog showcase chip", () => {
   }
 
   it("sends showcase false until the chip is checked, then true", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -294,7 +294,7 @@ describe("catalog showcase chip", () => {
   });
 
   it("starts the editor on the record's showcase and sends it unchanged", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const catalog = fullCatalog();
     catalog.artists = [{ ...artist("Posthuman", "posthuman"), showcase: true }];
     serve(catalog);
@@ -308,7 +308,7 @@ describe("catalog showcase chip", () => {
   });
 
   it("resets to unchecked after a create and keeps the choice after a failed one", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let ok = false;
     serve(fullCatalog(), () => reply(ok ? { ok: true } : { error: "No" }, ok));
     await renderCatalog();
@@ -370,7 +370,7 @@ const createForms = [
 
 describe.each(createForms)("catalog style picker on $form", (kind) => {
   it("sends chosen Chicago styles then a custom style in the order chosen", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -391,7 +391,7 @@ describe.each(createForms)("catalog style picker on $form", (kind) => {
   });
 
   it("does not send duplicates", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -411,7 +411,7 @@ describe.each(createForms)("catalog style picker on $form", (kind) => {
   });
 
   it("adds a custom style on Enter without sending the form", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -424,7 +424,7 @@ describe.each(createForms)("catalog style picker on $form", (kind) => {
   });
 
   it("sends custom text that was typed but not added", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serve(fullCatalog());
     await renderCatalog();
 
@@ -439,7 +439,7 @@ describe.each(createForms)("catalog style picker on $form", (kind) => {
   });
 
   it("resets the chosen styles after a create and keeps them after a failed one", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let ok = false;
     serve(fullCatalog(), () => reply(ok ? { ok: true } : { error: "No" }, ok));
     await renderCatalog();
@@ -473,7 +473,7 @@ describe("catalog style picker on edit", () => {
     { row: "Posthuman artist record", button: "Edit Posthuman" },
     { row: "Family Matters event record", button: "Edit Family Matters" },
   ])("keeps stored styles and order on an unchanged save of $button", async ({ row, button }) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const catalog = fullCatalog();
     catalog.artists = [{ ...artist("Posthuman", "posthuman"), styles: stored }];
     catalog.events = [{ ...storedEvent, styles: stored }];
@@ -506,7 +506,7 @@ describe("catalog style picker on edit", () => {
     }
 
     it("sends them exactly as stored on an unchanged save", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       const form = await openMessyEditor(user);
 
       expect(styleGroup(form).getByRole("checkbox", { name: "techno" })).toBeChecked();
@@ -515,7 +515,7 @@ describe("catalog style picker on edit", () => {
     });
 
     it("keeps them as stored when another style is chosen", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       const form = await openMessyEditor(user);
 
       await user.click(styleGroup(form).getByRole("checkbox", { name: "house" }));
@@ -523,7 +523,7 @@ describe("catalog style picker on edit", () => {
     });
 
     it("does not send an added or typed style that is already stored", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       const form = await openMessyEditor(user);
 
       await addCustom(user, form, "TECHNO");
@@ -533,7 +533,7 @@ describe("catalog style picker on edit", () => {
   });
 
   it("drops a custom style the maintainer unchecks and lets them check it again", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const catalog = fullCatalog();
     catalog.artists = [{ ...artist("Posthuman", "posthuman"), styles: stored }];
     serve(catalog);
@@ -548,7 +548,7 @@ describe("catalog style picker on edit", () => {
   });
 
   it("does not send a stored style twice when it is added again", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const catalog = fullCatalog();
     catalog.artists = [{ ...artist("Posthuman", "posthuman"), styles: stored }];
     serve(catalog);

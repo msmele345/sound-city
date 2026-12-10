@@ -141,7 +141,7 @@ describe("AdminCatalog workflows", () => {
   });
 
   it("edits a venue with the expected PATCH payload and reloads updated catalog data", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let currentVenueName = "smartbar";
 
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {

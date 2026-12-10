@@ -63,7 +63,7 @@ describe("Artists route", () => {
   });
 
   it("retries a failed artist showcase and directory", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let showcaseCalls = 0;
     let artistCalls = 0;
     fetchMock.mockImplementation((url: string) => {
@@ -200,7 +200,7 @@ describe("Artists route", () => {
   });
 
   it("shares the style filter with events and carries it in the nav", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     navigationStub.pathname = "/artists";
     navigationStub.search = "style=hard";
     fetchMock.mockImplementation((url: string) => {

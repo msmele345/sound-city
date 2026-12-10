@@ -381,7 +381,7 @@ describe("Target spec-sheet readout", () => {
 
 describe("Enable and Disable target actions", () => {
   it("names the target on its Enable/Disable button, shows a pending state while running, and sends one request while leaving other targets clickable", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const owner = makeOwner("owner_smartbar", "smartbar", "venue");
     const firstUrl = "https://smartbarchicago.com/calendar";
     const secondUrl = "https://ra.co/clubs/smartbar/events";
@@ -441,7 +441,7 @@ describe("Enable and Disable target actions", () => {
   });
 
   it("updates the target state and masthead enabled count on disable and re-enable", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const owner = makeOwner("owner_smartbar", "smartbar", "venue");
     const targetUrl = "https://smartbarchicago.com/calendar";
     mockDirectoryApi({
@@ -495,7 +495,7 @@ describe("Enable and Disable target actions", () => {
   });
 
   it("keeps the previous state and alerts when toggling fails", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const owner = makeOwner("owner_smartbar", "smartbar", "venue");
     const targetUrl = "https://smartbarchicago.com/calendar";
     mockDirectoryApi(
@@ -538,7 +538,7 @@ describe("Enable and Disable target actions", () => {
   });
 
   it("reports that the toggle was saved and flips the button when reloading fails afterwards", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const owner = makeOwner("owner_smartbar", "smartbar", "venue");
     const targetUrl = "https://smartbarchicago.com/calendar";
     mockDirectoryApi(

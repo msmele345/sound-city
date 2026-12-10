@@ -118,7 +118,7 @@ describe("AdminCatalog create forms", () => {
   });
 
   it("opens and closes each create form from the keyboard", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog();
     renderCatalog();
     await screen.findByRole("heading", { name: /^venues$/i });
@@ -137,7 +137,7 @@ describe("AdminCatalog create forms", () => {
   });
 
   it("clears and closes the form after a venue is created, and lists the venue", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const venues: unknown[] = [smartbar];
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       if (!init?.method) return reply(makeSnapshot([...venues]));
@@ -199,7 +199,7 @@ describe("AdminCatalog create forms", () => {
       message: /venue could not be saved/i,
     },
   ])("keeps everything entered when $failure, and can be sent again", async ({ fail, message }) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let posts = 0;
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       if (!init?.method) return reply(makeSnapshot());
@@ -233,7 +233,7 @@ describe("AdminCatalog create forms", () => {
   });
 
   it("sends one create while it is pending, however often it is submitted", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let land: (value: unknown) => void = () => {};
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       if (!init?.method) return reply(makeSnapshot());
@@ -271,7 +271,7 @@ describe("AdminCatalog create forms", () => {
   });
 
   it("closes the form and says the venue was saved when only the list reload fails", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let saved = false;
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       if (init?.method) {
@@ -300,7 +300,7 @@ describe("AdminCatalog create forms", () => {
   });
 
   it("groups each create form's provenance fields under one label", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog();
     renderCatalog();
     await screen.findByRole("heading", { name: /^venues$/i });
@@ -318,7 +318,7 @@ describe("AdminCatalog create forms", () => {
   });
 
   it("asks for the secret again when the reload after a save is refused, saying the venue was saved", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let saved = false;
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       if (init?.method) {
@@ -345,7 +345,7 @@ describe("AdminCatalog create forms", () => {
   });
 
   it("keeps unsaved input when a form is closed and opened again", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog();
     renderCatalog();
     await screen.findByRole("heading", { name: /^venues$/i });
@@ -474,7 +474,7 @@ describe("AdminCatalog create forms", () => {
       },
     },
   ])("sends the values entered in $form as its create payload", async ({ button, form: name, fill, sent }) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveCatalog();
     renderCatalog();
     await screen.findByRole("heading", { name: /^venues$/i });
