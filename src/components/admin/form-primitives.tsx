@@ -360,18 +360,19 @@ export function DeleteConfirm({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   // Focus moves only when the maintainer opened or closed the confirmation,
-  // never on first render.
-  const moveFocusRef = useRef(false);
+  // never on first render. The request names the state it is for: a press
+  // that lands before the row's mount effect has run must not be spent there.
+  const focusForRef = useRef<boolean | null>(null);
 
   useEffect(() => {
-    if (!moveFocusRef.current) return;
-    moveFocusRef.current = false;
+    if (focusForRef.current !== confirming) return;
+    focusForRef.current = null;
     (confirming ? cancelRef : deleteRef).current?.focus();
   }, [confirming]);
 
   function toggle(next: boolean) {
     if (pendingRef.current) return;
-    moveFocusRef.current = true;
+    focusForRef.current = next;
     setConfirming(next);
   }
 
