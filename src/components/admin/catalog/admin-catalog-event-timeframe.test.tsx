@@ -90,7 +90,7 @@ describe("AdminCatalog event timeframe", () => {
   });
 
   it("counts each timeframe and stores the chosen one in the URL", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     serveEvents([
       eventRecord("may-show", "May Show", "2026-05-22T02:00:00.000Z"),
       eventRecord("lemtom", "Lemtom at Spybar", "2026-12-12T04:00:00.000Z"),

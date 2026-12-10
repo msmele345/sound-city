@@ -1301,7 +1301,7 @@ describe("AdminReviewQueue", () => {
   });
 
   it("disables Reject expired while rejecting, sends one request, and keeps focus on failure", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let releaseReject: (value: unknown) => void = () => {};
     let postCount = 0;
 
