@@ -13,9 +13,18 @@ async function settle(page: Page) {
   }
 }
 
+/**
+ * Shots at one width share a page, so the stored choice carries over: only
+ * click when Lights is still on. Moving the pointer away drops the hover
+ * style, which matches the pressed style and would hide the off state.
+ */
 async function turnLightsOff(page: Page) {
   await settle(page);
-  await page.getByRole("button", { name: "Lights" }).click();
+  const lights = page.getByRole("button", { name: "Lights", pressed: true });
+  if (await lights.count()) await lights.click();
+  await page.mouse.move(0, 0);
+  // Let the button's 150 ms color transition finish.
+  await page.waitForTimeout(300);
 }
 
 export const shots: readonly Shot[] = [
