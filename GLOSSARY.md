@@ -69,3 +69,25 @@ _Avoid_: Stat tile, KPI card, metric card
 **Quiet button**:
 The default button style: low emphasis, square, ruled.
 _Avoid_: Secondary button, ghost button
+
+**Rig**:
+The live light show behind the For You view (overhead frame, edge LED bars, and beams in haze), drawn behind the interface and capped so it never costs legibility. The one sanctioned exception to the no-glow rule. The invariants are in [docs/ux-redesign.md](docs/ux-redesign.md).
+_Avoid_: Visualizer, background animation, effects
+
+**Look**:
+One of the rig's four named color states: Red room, Violet haze, Split and Cold. A look holds for three minutes and crossfades to the next.
+_Avoid_: Theme, scene, palette
+
+**Broadcast program**:
+The rig's fixed 12-minute program, a pure function of wall-clock time, so every listener sees the same look at the same moment.
+
+**Fly space**:
+The headroom above the For You masthead where the overhead frame hangs.
+_Avoid_: Hero, banner
+
+**Floor**:
+The zone behind the content column where rig light may only tint the concrete.
+_Avoid_: Scrim, overlay, panel
+
+**House lights**:
+The rig's parked, dim state when Lights is off.

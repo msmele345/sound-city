@@ -61,12 +61,13 @@ body {
   
 }
 
-/* Printed-concrete grain — tactile, kept under 4% so it never costs legibility. */
+/* Printed-concrete grain — tactile, kept under 4% so it never costs legibility.
+   It sits over the rig (z-index 0) so the grain textures the light too. */
 body::before {
   content: "";
   position: fixed;
   inset: 0;
-  z-index: 0;
+  z-index: 1;
   pointer-events: none;
   opacity: 0.035;
   mix-blend-mode: overlay;
@@ -155,7 +156,25 @@ a.sr-only:focus {
   animation: rise 0.62s var(--ease-expo) both;
 }
 
+/* The rig rises out of a dark room on arrival: ease-out, so it never dips. */
+@keyframes rig-arrive {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.rig-arrive {
+  animation: rig-arrive 2.4s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .rig-arrive {
+    animation: none;
+  }
+
   .rise {
     opacity: 1;
     animation: none;
