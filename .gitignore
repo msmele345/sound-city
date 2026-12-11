@@ -12,3 +12,7 @@ coverage
 
 plans/admin-crud-guide.md
 .env*
+
+# Playwright
+/test-results/
+/playwright-report/
