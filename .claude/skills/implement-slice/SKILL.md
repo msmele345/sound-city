@@ -10,7 +10,7 @@ Input `$ARGUMENTS`
 # Implement Slice
 
 ## 1. Determine Input Type
-* **If Input is empty (or literally `$ARGUMENTS`):** Look for `SPEC.md` in the root directory or ask the user what to build.
+* **If Input is empty (or literally `$ARGUMENTS`):** Look for a spec file in the `docs/specs` directory that  the branch name or ask the user what to build.
 * **If Input looks like a file path** (e.g., ends in `.md`/`.txt` or resolves to an existing file): Read the file and treat its contents as the specification.
 * **Otherwise:** Treat `$ARGUMENTS` directly as an inline spec description.
 
@@ -22,6 +22,8 @@ Input `$ARGUMENTS`
  - Call the Skill tool with `tdd` where possible, at pre-agreed seams. Delegate the TDD work to the `@implementer`subagent. If this sub agent isnt available, implement the work yourself.
  - Call the Skill tool with `two-axis-review` before committing.
  - Commit your work to the current branch.
+ - Call the Skill tool with `pr`
+
 
 ## 4. Screenshots
 Do this step when the slice changes anything a user sees (`src/app/`, `src/components/`, `globals.css`) or the ticket asks for before-and-after screenshots. Skip it otherwise.
