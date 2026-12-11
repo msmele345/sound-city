@@ -11,7 +11,7 @@ export function chicagoDayKey(instant: Date) {
   }).format(instant);
 }
 
-function shiftDayKey(dayKey: string, days: number) {
+export function shiftDayKey(dayKey: string, days: number) {
   const [year, month, day] = dayKey.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }

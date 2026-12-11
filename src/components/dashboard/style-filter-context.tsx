@@ -3,6 +3,8 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
 
+import { hrefWithParam } from "./query-href";
+
 type StyleFilterValue = {
   activeStyle: string;
   setActiveStyle: (style: string) => void;
@@ -18,14 +20,10 @@ export function StyleFilterProvider({ children }: { children: ReactNode }) {
   const activeStyle = style && style !== "all" ? style : "all";
 
   function setActiveStyle(next: string) {
-    const params = new URLSearchParams(searchParams.toString());
-    if (next === "all") {
-      params.delete("style");
-    } else {
-      params.set("style", next);
-    }
-    const query = params.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    router.replace(
+      hrefWithParam(pathname, searchParams, "style", next === "all" ? null : next),
+      { scroll: false },
+    );
   }
 
   return (

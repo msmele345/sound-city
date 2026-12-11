@@ -6,12 +6,15 @@ export function SegmentedControl<Value extends string>({
   value,
   options,
   onChange,
+  phoneColumns = 1,
 }: {
   label: string;
   name: string;
   value: Value;
   options: readonly { value: Value; label: string }[];
   onChange(value: Value): void;
+  /** Two columns keep a short option list compact on phones. */
+  phoneColumns?: 1 | 2;
 }) {
   const labelId = useId();
 
@@ -26,7 +29,9 @@ export function SegmentedControl<Value extends string>({
       <div
         role="radiogroup"
         aria-labelledby={labelId}
-        className="mt-2 grid min-w-0 grid-cols-1 border border-rule sm:auto-cols-fr sm:grid-flow-col"
+        className={`mt-2 grid min-w-0 border border-rule sm:auto-cols-fr sm:grid-flow-col ${
+          phoneColumns === 2 ? "grid-cols-2 sm:grid-cols-none" : "grid-cols-1"
+        }`}
       >
         {options.map((option, index) => {
           const selected = option.value === value;
@@ -34,7 +39,7 @@ export function SegmentedControl<Value extends string>({
             <label
               key={option.value}
               className={`pressable relative min-h-9 min-w-9 pointer-coarse:min-h-11 pointer-coarse:min-w-11 flex cursor-pointer items-center whitespace-nowrap border-rule px-3 py-2 font-mono text-label uppercase tracking-[0.14em] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-signal ${
-                index > 0 ? "border-t sm:border-t-0 sm:border-l" : ""
+                phoneColumns === 2 ? twoColumnRules(index) : stackedRules(index)
               } ${selected ? "bg-panel text-signal" : "text-ink-dim hover:bg-panel"}`}
             >
               <input
@@ -52,4 +57,17 @@ export function SegmentedControl<Value extends string>({
       </div>
     </div>
   );
+}
+
+function stackedRules(index: number) {
+  return index > 0 ? "border-t sm:border-t-0 sm:border-l" : "";
+}
+
+/** Rules for a two-column phone grid that becomes one row from `sm` up. */
+function twoColumnRules(index: number) {
+  return [
+    index % 2 === 1 ? "border-l" : "",
+    index >= 2 ? "border-t sm:border-t-0" : "",
+    index > 0 ? "sm:border-l" : "",
+  ].join(" ");
 }

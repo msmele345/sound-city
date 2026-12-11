@@ -735,3 +735,202 @@ describe("Events route", () => {
     expect(eventCalls).toBe(2);
   });
 });
+
+describe("Events time window", () => {
+  // Thu, May 21 2026, 1:00 PM in Chicago.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-05-21T18:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function catalogEvent(id: string, title: string, startsAt: string, styles: string[]) {
+    return {
+      id,
+      title,
+      startsAt,
+      venue: { name: "smartbar", neighborhood: "Wrigleyville" },
+      artists: [],
+      styles,
+      source: {
+        title: "Listing",
+        url: `https://example.com/${id}`,
+        lastVerifiedAt: "2026-05-15",
+      },
+    };
+  }
+
+  function serveEvents(events: ReturnType<typeof catalogEvent>[]) {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ city: { slug: "chicago" }, events }),
+    });
+  }
+
+  const thursdayTechno = catalogEvent(
+    "event_thursday",
+    "Thursday Techno",
+    "2026-05-22T03:00:00.000Z",
+    ["techno"],
+  );
+  const saturdayTechno = catalogEvent(
+    "event_saturday_techno",
+    "Saturday Techno",
+    "2026-05-24T03:00:00.000Z",
+    ["techno"],
+  );
+  const saturdayHouse = catalogEvent(
+    "event_saturday_house",
+    "Saturday House",
+    "2026-05-24T02:00:00.000Z",
+    ["house"],
+  );
+  const nextFridayTechno = catalogEvent(
+    "event_next_friday",
+    "Next Friday Techno",
+    "2026-05-30T03:00:00.000Z",
+    ["techno"],
+  );
+
+  it("offers all, tonight, weekend and next 7 days, starting on all", async () => {
+    serveEvents([thursdayTechno, saturdayTechno]);
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    const when = await within(feed).findByRole("radiogroup", { name: /^when$/i });
+    expect(
+      within(when).getAllByRole("radio").map((radio) => radio.closest("label")?.textContent),
+    ).toEqual(["All", "Tonight", "Weekend", "Next 7 days"]);
+    expect(within(when).getByRole("radio", { name: /^all$/i })).toBeChecked();
+    expect(within(feed).getByRole("heading", { name: /^thursday techno$/i })).toBeInTheDocument();
+    expect(within(feed).getByRole("heading", { name: /^saturday techno$/i })).toBeInTheDocument();
+  });
+
+  it("opens the window named in the url, composed with the style filter, grouped by day", async () => {
+    navigationStub.search = "style=techno&when=weekend";
+    serveEvents([thursdayTechno, saturdayTechno, saturdayHouse, nextFridayTechno]);
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    expect(
+      await within(feed).findByRole("heading", { name: /^saturday techno$/i }),
+    ).toBeInTheDocument();
+    expect(within(feed).getByRole("radio", { name: /^weekend$/i })).toBeChecked();
+    expect(within(feed).getByRole("button", { name: /^techno$/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(feed).getByRole("heading", { name: /^sat, may 23$/i })).toBeInTheDocument();
+    expect(within(feed).queryByRole("heading", { name: /^thursday techno$/i })).toBeNull();
+    expect(within(feed).queryByRole("heading", { name: /^saturday house$/i })).toBeNull();
+    expect(within(feed).queryByRole("heading", { name: /^next friday techno$/i })).toBeNull();
+    expect(within(feed).queryByText(/nothing on tonight/i)).toBeNull();
+  });
+
+  it("falls back to all for an unknown window in the url", async () => {
+    navigationStub.search = "when=someday";
+    serveEvents([thursdayTechno, nextFridayTechno]);
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    expect(
+      await within(feed).findByRole("heading", { name: /^next friday techno$/i }),
+    ).toBeInTheDocument();
+    expect(within(feed).getByRole("heading", { name: /^thursday techno$/i })).toBeInTheDocument();
+    expect(within(feed).getByRole("radio", { name: /^all$/i })).toBeChecked();
+  });
+
+  it("writes the window into the url and keeps the active style", async () => {
+    const user = userEvent.setup({ delay: null });
+    navigationStub.search = "style=techno";
+    serveEvents([thursdayTechno, saturdayTechno]);
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    await user.click(await within(feed).findByRole("radio", { name: /^tonight$/i }));
+
+    expect(navigationStub.replace).toHaveBeenCalledWith(
+      "/events?style=techno&when=tonight",
+      { scroll: false },
+    );
+  });
+
+  it("drops the window from the url for all and keeps it when the style changes", async () => {
+    const user = userEvent.setup({ delay: null });
+    navigationStub.search = "style=techno&when=week";
+    serveEvents([thursdayTechno, saturdayHouse]);
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    await user.click(await within(feed).findByRole("radio", { name: /^all$/i }));
+    expect(navigationStub.replace).toHaveBeenLastCalledWith("/events?style=techno", {
+      scroll: false,
+    });
+
+    await user.click(within(feed).getByRole("button", { name: /^house$/i }));
+    expect(navigationStub.replace).toHaveBeenLastCalledWith(
+      "/events?style=house&when=week",
+      { scroll: false },
+    );
+  });
+
+  it("says nothing matches the window and resets back to all upcoming events", async () => {
+    const user = userEvent.setup({ delay: null });
+    navigationStub.search = "style=techno&when=weekend";
+    serveEvents([thursdayTechno, saturdayHouse, nextFridayTechno]);
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    expect(
+      await within(feed).findByText(/^no verified techno events this weekend\.$/i),
+    ).toBeInTheDocument();
+    expect(within(feed).queryAllByRole("listitem")).toHaveLength(0);
+
+    await user.click(
+      within(feed).getByRole("button", { name: /^show all upcoming events$/i }),
+    );
+    expect(navigationStub.replace).toHaveBeenCalledWith("/events?style=techno", {
+      scroll: false,
+    });
+  });
+
+  it("links an empty tonight to the next date with events, outside the window", async () => {
+    navigationStub.search = "style=techno&when=tonight";
+    serveEvents([saturdayHouse, nextFridayTechno]);
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    expect(
+      await within(feed).findByText(/^no verified techno events tonight\.$/i),
+    ).toBeInTheDocument();
+    expect(within(feed).getByRole("link", { name: /^next is fri, may 29$/i })).toHaveAttribute(
+      "href",
+      "/events?style=techno#day-2026-05-29",
+    );
+  });
+
+  it("keeps the window when linking past an empty tonight to the next date", async () => {
+    navigationStub.search = "when=week";
+    serveEvents([saturdayHouse, nextFridayTechno]);
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    expect(await within(feed).findByText(/nothing on tonight/i)).toBeInTheDocument();
+    expect(within(feed).getByRole("link", { name: /^next is sat, may 23$/i })).toHaveAttribute(
+      "href",
+      "/events?when=week#day-2026-05-23",
+    );
+    expect(within(feed).queryByRole("heading", { name: /^next friday techno$/i })).toBeNull();
+  });
+});
