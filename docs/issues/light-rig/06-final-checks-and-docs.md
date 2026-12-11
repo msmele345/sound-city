@@ -4,7 +4,7 @@
 
 **Spec:** [Light Rig](../../light-rig-spec.md) (user stories 3, 6)
 
-**Blocked by:** 05 (Phones and performance budget)
+**Blocked by:** 03a (Floor light falloff), 05 (Phones and performance budget)
 
 **Status:** ready-for-agent
 
