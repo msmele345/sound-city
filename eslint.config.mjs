@@ -1,9 +1,24 @@
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+// Rig colors are data in the rig module, not theme tokens. Interface code must
+// not import them or the math that turns them into pixels.
+const rigColorImports = {
+  group: ["**/rig/looks", "**/rig/color", "**/rig/webgl-renderer"],
+  message:
+    "Rig colors stay in src/components/dashboard/rig. Interface elements use the warehouse tokens.",
+};
+
 const eslintConfig = [
   ...nextVitals,
   ...nextTs,
+  {
+    files: ["src/**"],
+    ignores: ["src/components/dashboard/rig/**"],
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [rigColorImports] }],
+    },
+  },
   {
     // The shared warehouse primitives serve public and admin views alike, so
     // they must not reach back into either view layer.
@@ -13,6 +28,7 @@ const eslintConfig = [
         "error",
         {
           patterns: [
+            rigColorImports,
             {
               group: [
                 "@/components/*",

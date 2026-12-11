@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingRows } from "@/components/ui/loading-rows";
 
 import { CatalogProvider, useCatalogData } from "./catalog-context";
+import { LightRig } from "./rig/light-rig";
 import {
   PersonalizationProvider,
   usePersonalizationData,
@@ -267,14 +268,29 @@ export function PublicShell({ children }: { children: ReactNode }) {
     if (heading instanceof HTMLElement) heading.focus();
   }, [pathname]);
 
+  const isForYou = pathname === "/";
+
   return (
     <CatalogProvider>
       <PersonalizationProvider>
+        {isForYou ? <LightRig /> : null}
         <div className="relative z-10 mx-auto w-full max-w-[78rem] px-5 py-8 sm:px-8 lg:px-12">
           <a href="#content" className="sr-only">
             Skip to content
           </a>
-          {pathname === "/" ? <LargeMasthead /> : <CompactMasthead />}
+          {isForYou ? (
+            <>
+              {/* Fly space: headroom where the rig hangs, on first paint so hydration never shifts layout. */}
+              <div
+                aria-hidden
+                data-rig-zone="open"
+                className="h-[min(22vh,180px)] lg:h-[min(30vh,260px)]"
+              />
+              <LargeMasthead />
+            </>
+          ) : (
+            <CompactMasthead />
+          )}
 
           <Suspense fallback={<NavLinks activeStyle="all" />}>
             <StyleFilterProvider>

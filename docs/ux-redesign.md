@@ -118,6 +118,53 @@ nested cards · the hero-metric stat-grid template · generic drop shadows ·
 glassmorphism · gradient text · decorative rainbow gradients · eyebrow kickers
 that merely restate the heading.
 
+The bans on glow, gradients, and neon accents apply to the **interface**: every
+element a listener reads or uses. The rig (below) is the only place light is
+drawn, and it never lends its color or glow to an interface element.
+
+## The rig (sanctioned exception)
+
+The **rig** is a light show drawn behind the For You view (`/`): an overhead
+frame in the **fly space** above the masthead, LED bars in the gutters, and
+beams in haze. It is the one sanctioned exception to the no-glow rule. The full
+design is in [`docs/light-rig-spec.md`](light-rig-spec.md), and the code lives
+in `src/components/dashboard/rig/`. These invariants hold:
+
+1. **Scope.** The rig renders on `/` only. It is `aria-hidden`, has
+   `pointer-events: none`, takes no tab stops, and sits under the grain and the
+   content. Layer order: body background, the rig (`fixed`, `z-index: 0`), the
+   concrete grain (`body::before`, `z-index: 1`), then content (`z-10`).
+2. **Rig color stays in the rig.** Rig colors exist only as data in the rig
+   module. They are not Tailwind tokens, and no interface element uses them.
+   No interface element gets glow, a text shadow, or a gradient because of the
+   rig. Lint blocks imports of `rig/looks`, `rig/color`, and
+   `rig/webgl-renderer` from outside the rig folder.
+3. **Zone ceilings.** The background behind interface elements never exceeds
+   its zone's luminance ceiling: none in the open zones (the fly space and the
+   gutters), 0.231 behind the wordmark, 0.110 behind the hazard stripe, and
+   0.0083 on the **floor** (everything else inside the content column), which
+   keeps `ink-faint` at 4.5:1. Soft edges fall inside the zone with the higher
+   ceiling. The CSS still paints open zones only, so it holds the floor by
+   construction.
+4. **Amber exclusion.** No rig color has a hue from 39° to 89° (signal hue 64°,
+   ±25°) at OKLCH chroma 0.03 or more, including every crossfade frame. Signal
+   amber stays the only interface accent.
+5. **Motion caps.** No cuts. No fixture brightness reverses within 1 second.
+   Looks crossfade over 10 seconds and hold for 3 minutes. Beam pan and tilt
+   stay at or under 12° per second. No strobes, blinders, or beat pulses. The
+   first paint is the dark room, and the rig fades up over 2.4 s (ease-out).
+6. **Listener control.** Reduce motion gets a still frame with no fade. The
+   Lights button gets **house lights**. Both react live, with no reload.
+7. **Cost.** Render at half resolution, at most 30 fps. Pause when the tab is
+   hidden. On phones, stop once the stage scrolls away. The renderer is
+   lazy-loaded.
+
+The fly space (`min(30vh, 260px)` at `lg` and up, `min(22vh, 180px)` below) is
+part of the layout on first paint, so the rig arriving never shifts anything.
+Events, Artists, Venues, and Saved have no rig and no fly space.
+`?rig-at=<seconds>` pins the **broadcast program** time outside production
+(`?rig-at=200` shows Violet haze).
+
 ## What changed after the first redesign
 
 The optional follow-ups from the first pass are done. The list below is the
