@@ -33,18 +33,33 @@ Confirm this in Vercel:
 
 ## Build Validation
 
-`vercel.json` overrides the deployment build command so each preview deployment
-must pass:
+Checks run in GitHub Actions (`.github/workflows/ci.yml`) on every pull request
+and on pushes to `develop` and `main`. Four jobs run in parallel:
+
+- **Unit tests**: `npm test`
+- **Lint**: `npm run lint`
+- **Typecheck**: `npx next typegen && npm run typecheck`
+- **Build and e2e**: `npm run build`, then `npm run test:e2e` (Playwright,
+  Chromium) against `next start` with no database
+
+Run the e2e suite locally with:
 
 ```bash
-NODE_ENV=test npm test
-npm run lint
-npm run build
-npm run typecheck
+npm run build && npm run test:e2e
 ```
 
-This mirrors the local verification cadence and prevents previews from building
-when tests, TypeScript, linting, or the Next.js build fail.
+The suite starts its own server on port 3100 with an empty `DATABASE_URL`, so
+it never touches Neon.
+
+`vercel.json` keeps Vercel fast:
+
+- Preview deployments run only `npm run build`. The GitHub Actions checks
+  are the merge gate.
+- Production deployments also run lint, typecheck, and unit tests after the
+  build, so a merge with failing checks cannot reach production.
+- `ignoreCommand` skips a deployment when nothing outside `docs/`, `plans/`,
+  and Markdown files changed since the last deployment of that branch. If
+  Vercel has no previous deployment SHA for the branch, it builds.
 
 Vercel runs custom build commands in a production deployment environment, so the
 test step explicitly sets `NODE_ENV=test`. React Testing Library needs React's

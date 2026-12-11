@@ -1,6 +1,7 @@
 {
   "framework": "nextjs",
-  "buildCommand": "NODE_ENV=test npm test -- --maxWorkers=2 && npm run lint && npm run build && npm run typecheck",
+  "buildCommand": "npm run build && if [ \"$VERCEL_ENV\" = production ]; then npm run lint && npm run typecheck && NODE_ENV=test npm test -- --maxWorkers=2; fi",
+  "ignoreCommand": "[ -n \"$VERCEL_GIT_PREVIOUS_SHA\" ] && git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- . ':!docs' ':!plans' ':!*.md'",
   "crons": [
     {
       "path": "/api/cron/refresh",
