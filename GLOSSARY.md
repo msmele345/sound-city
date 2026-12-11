@@ -89,5 +89,9 @@ _Avoid_: Hero, banner
 The zone behind the content column where rig light may only tint the concrete.
 _Avoid_: Scrim, overlay, panel
 
+**Lights**:
+The listener's switch for the rig: a toggle in the For You masthead, on by default and remembered in the browser (`sound-city.lights.v1`). Off drops the rig to house lights.
+_Avoid_: Light show toggle, effects switch
+
 **House lights**:
-The rig's parked, dim state when Lights is off.
+The rig's parked, dim state when Lights is off: the overhead frame at 15% in cold white, with no bars, beams or haze.

@@ -20,6 +20,9 @@ const magenta: Oklch = { l: 0.6, c: 0.26, h: 330 };
 const deepBlue: Oklch = { l: 0.45, c: 0.2, h: 265 };
 const coldWhite: Oklch = { l: 0.95, c: 0.02, h: 250 };
 
+/** House lights keep the overhead frame in cold white. */
+export const houseFrameColor: Oklch = coldWhite;
+
 /** Broadcast order: look n owns the nth 3-minute window of the cycle. */
 export const looks: readonly Look[] = [
   {

@@ -1,4 +1,5 @@
-import { lookAt, pinnedEpochMs } from "./program";
+import { looks } from "./looks";
+import { lookAt, pinnedEpochMs, rigStateAt } from "./program";
 
 const second = 1000;
 const minute = 60 * second;
@@ -47,5 +48,37 @@ describe("pinned program time", () => {
     expect(pinnedEpochMs("?rig-at=", "development")).toBeNull();
     expect(pinnedEpochMs("?rig-at=soon", "development")).toBeNull();
     expect(pinnedEpochMs("?rig-at=-5", "development")).toBeNull();
+  });
+});
+
+describe("rig state", () => {
+  it("lights the full show in the broadcast look's colors", () => {
+    const now = 200 * second;
+    const state = rigStateAt(now, "show");
+
+    expect(state.look).toEqual(lookAt(now));
+    expect(state.colors).toEqual(lookAt(now).colors);
+    expect(state.frame.intensity).toBe(1);
+    expect(state.bars.intensity).toBe(1);
+    expect(state.beams.intensity).toBe(1);
+    expect(state.haze.density).toBe(1);
+  });
+
+  it("parks house lights: the frame at 15% in cold white, with no beams, bars or haze", () => {
+    for (const look of looks) {
+      const now = looks.indexOf(look) * 3 * minute + second;
+      const state = rigStateAt(now, "house");
+
+      expect(state.look.id).toBe(look.id);
+      // Cold white: near-white, barely tinted, on the cool side of the wheel.
+      expect(state.colors.frame.l).toBeGreaterThan(0.9);
+      expect(state.colors.frame.c).toBeLessThan(0.03);
+      expect(state.colors.frame.h).toBeGreaterThan(180);
+      expect(state.colors.frame.h).toBeLessThan(270);
+      expect(state.frame.intensity).toBe(0.15);
+      expect(state.bars.intensity).toBe(0);
+      expect(state.beams.intensity).toBe(0);
+      expect(state.haze.density).toBe(0);
+    }
   });
 });

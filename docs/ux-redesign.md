@@ -165,6 +165,15 @@ Events, Artists, Venues, and Saved have no rig and no fly space.
 `?rig-at=<seconds>` pins the **broadcast program** time outside production
 (`?rig-at=200` shows Violet haze).
 
+The **Lights** button sits in the large masthead next to the manifest readout.
+It is the shared `Button`, `pressed` when on and `quiet` when off, always named
+Lights, with `aria-pressed` for the state. The choice lives in localStorage
+under `sound-city.lights.v1` (`rig/use-lights.ts`), read before the rig lights,
+so a listener who turned it off never sees the show. Turning it back on fades
+the show up as on arrival. Shots at one width share a page in
+`screenshots:pr`, so a shot list that toggles Lights must check the current
+state before clicking.
+
 ## What changed after the first redesign
 
 The optional follow-ups from the first pass are done. The list below is the

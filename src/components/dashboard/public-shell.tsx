@@ -9,6 +9,7 @@ import { LoadingRows } from "@/components/ui/loading-rows";
 
 import { CatalogProvider, useCatalogData } from "./catalog-context";
 import { LightRig } from "./rig/light-rig";
+import { useLights } from "./rig/use-lights";
 import {
   PersonalizationProvider,
   usePersonalizationData,
@@ -91,6 +92,19 @@ function ManifestReadout({
   );
 }
 
+function LightsButton() {
+  const { on, setOn } = useLights();
+  return (
+    <Button
+      variant={on ? "pressed" : "quiet"}
+      aria-pressed={on}
+      onClick={() => setOn(!on)}
+    >
+      Lights
+    </Button>
+  );
+}
+
 function LargeMasthead() {
   return (
     <header id="dashboard" className="rise scroll-mt-6 border-b-2 border-rule-strong pb-7">
@@ -103,7 +117,10 @@ function LargeMasthead() {
             Sound City
           </h1>
         </div>
-        <ManifestReadout align="end" />
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-4 lg:justify-end">
+          <LightsButton />
+          <ManifestReadout align="end" />
+        </div>
       </div>
       {/* Hazard-tape mark — one deliberate brand stripe, not decoration. */}
       <div

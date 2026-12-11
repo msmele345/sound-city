@@ -4,7 +4,19 @@
     {
       "name": "sound-city-dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "sound-city-fixture",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:screenshots"
+      ],
       "port": 3000
     }
   ]
