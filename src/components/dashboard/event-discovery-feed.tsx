@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 
 import { compareStartsAt } from "@/lib/starts-at";
+import { Button } from "@/components/ui/button";
 import { LoadError } from "@/components/ui/load-error";
 import { LoadingRows } from "@/components/ui/loading-rows";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 import { chicagoDayKey, dayHeading, nextDateAfterTonight } from "./chicago-day";
 import { useEventActions } from "./event-actions";
@@ -12,27 +14,45 @@ import { EventRow } from "./event-row";
 import { groupFeedRows } from "./feed-rows";
 import { NothingTonight } from "./nothing-tonight";
 import { StyleFilterControl, styleFilterOptions } from "./style-filter-control";
+import {
+  timeWindowFilter,
+  timeWindowOptions,
+  type TimeWindow,
+} from "./time-window";
 import type { EventFeedState } from "./types";
+
+const windowPhrase = {
+  tonight: "tonight",
+  weekend: "this weekend",
+  week: "in the next 7 days",
+} as const;
 
 export function EventDiscoveryFeed({
   feed,
   activeStyle,
   onStyleChange,
+  timeWindow,
+  timeWindowHref,
+  onTimeWindowChange,
   onRetry,
 }: {
   feed: EventFeedState;
   activeStyle: string;
   onStyleChange(style: string): void;
+  timeWindow: TimeWindow;
+  timeWindowHref(window: TimeWindow): string;
+  onTimeWindowChange(window: TimeWindow): void;
   onRetry(): void;
 }) {
   const eventActions = useEventActions();
+  const windowControl = useRef<HTMLDivElement>(null);
   const events = useMemo(
     () =>
       feed.events.toSorted((a, b) => compareStartsAt(a.startsAt, b.startsAt)),
     [feed.events],
   );
   const styles = useMemo(() => styleFilterOptions(events), [events]);
-  const visibleEvents = useMemo(
+  const styleEvents = useMemo(
     () =>
       activeStyle === "all"
         ? events
@@ -42,8 +62,13 @@ export function EventDiscoveryFeed({
   const schedule = useMemo(() => {
     const now = new Date();
     const today = chicagoDayKey(now);
+    const inWindow = timeWindowFilter(timeWindow, now);
+    const visibleEvents = styleEvents.filter((event) => inWindow(event.startsAt));
+    const windowCoversTonight = inWindow(now.toISOString());
     return {
-      tonight: nextDateAfterTonight(visibleEvents, now),
+      visibleEvents,
+      nextAfterTonight: windowCoversTonight ? nextDateAfterTonight(visibleEvents, now) : null,
+      nextOutsideWindow: nextDateAfterTonight(styleEvents, now),
       groups: groupFeedRows(visibleEvents, (event) =>
         chicagoDayKey(new Date(event.startsAt)),
       ).map((group) => ({
@@ -51,7 +76,14 @@ export function EventDiscoveryFeed({
         heading: dayHeading(group.label, today, group.rows[0].item.startsAt),
       })),
     };
-  }, [visibleEvents]);
+  }, [styleEvents, timeWindow]);
+
+  function showAllUpcoming() {
+    onTimeWindowChange("all");
+    windowControl.current
+      ?.querySelector<HTMLInputElement>('input[value="all"]')
+      ?.focus();
+  }
 
   if (feed.status === "loading") {
     return <LoadingRows label="Loading Chicago event feed" variant="feed" />;
@@ -74,23 +106,50 @@ export function EventDiscoveryFeed({
     );
   }
 
+  const styleLabel = activeStyle === "all" ? "" : `${activeStyle} `;
+
   return (
     <>
+      <div ref={windowControl} className="mt-4 sm:max-w-xl">
+        <SegmentedControl
+          label="When"
+          name="when"
+          value={timeWindow}
+          options={timeWindowOptions}
+          onChange={onTimeWindowChange}
+          phoneColumns={2}
+        />
+      </div>
       <StyleFilterControl
         styles={styles}
         activeStyle={activeStyle}
         onStyleChange={onStyleChange}
       />
-      {visibleEvents.length === 0 ? (
+      {styleEvents.length === 0 ? (
         <p className="border-b border-rule py-5 text-body text-ink-dim">
           No verified events match that style.
         </p>
+      ) : timeWindow !== "all" && schedule.visibleEvents.length === 0 ? (
+        timeWindow === "tonight" && schedule.nextOutsideWindow ? (
+          <NothingTonight
+            message={`No verified ${styleLabel}events tonight.`}
+            href={`${timeWindowHref("all")}#day-${schedule.nextOutsideWindow.dayKey}`}
+            label={schedule.nextOutsideWindow.label}
+          />
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-rule py-5">
+            <p className="text-body text-ink">
+              No verified {styleLabel}events {windowPhrase[timeWindow]}.
+            </p>
+            <Button onClick={showAllUpcoming}>Show all upcoming events</Button>
+          </div>
+        )
       ) : (
         <div className="mt-2">
-          {schedule.tonight ? (
+          {schedule.nextAfterTonight ? (
             <NothingTonight
-              dayKey={schedule.tonight.dayKey}
-              label={schedule.tonight.label}
+              href={`${timeWindowHref(timeWindow)}#day-${schedule.nextAfterTonight.dayKey}`}
+              label={schedule.nextAfterTonight.label}
             />
           ) : null}
           {schedule.groups.map((group) => (

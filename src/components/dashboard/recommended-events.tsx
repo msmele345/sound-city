@@ -102,7 +102,10 @@ export function RecommendedEvents({
       />
 
       {tonight ? (
-        <NothingTonight dayKey={tonight.dayKey} label={tonight.label} />
+        <NothingTonight
+          href={`/events#day-${tonight.dayKey}`}
+          label={tonight.label}
+        />
       ) : null}
 
       {feed.status === "loading" ? (
