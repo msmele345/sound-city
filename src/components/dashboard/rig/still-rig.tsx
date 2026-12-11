@@ -3,7 +3,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 
 import { oklchCss } from "./color";
-import type { Look } from "./looks";
+import type { RigState } from "./program";
 
 /**
  * Geometry of the content column in `PublicShell` (`max-w-[78rem]`, `lg:px-12`).
@@ -20,8 +20,8 @@ const barOffsetPx = 38;
 const maxBars = 4;
 
 /** A fan of six soft beams from one fixture, crossing the other fan in a V. */
-function beamFan(look: Look, x: string, from: number, step: number) {
-  const beam = oklchCss(look.colors.beams, 0.32);
+function beamFan(state: RigState, x: string, from: number, step: number) {
+  const beam = oklchCss(state.colors.beams, 0.32 * state.beams.intensity);
   const stops = Array.from({ length: 6 }, (_, i) => {
     const angle = i * step;
     return `transparent ${angle}deg, ${beam} ${angle + 1.5}deg, transparent ${angle + 3}deg`;
@@ -37,18 +37,18 @@ const frameEdges = [
   { width: "20%", y: "52%" },
 ];
 
-function flySpaceStyle(look: Look): CSSProperties {
-  const frame = oklchCss(look.colors.frame, 0.5);
+function flySpaceStyle(state: RigState): CSSProperties {
+  const frame = oklchCss(state.colors.frame, 0.5 * state.frame.intensity);
   const edgeLayers = frameEdges.map(() => `linear-gradient(${frame}, ${frame})`);
   return {
     height: "var(--rig-fly-bottom, 0px)",
     maskImage: `linear-gradient(to bottom, #000 calc(100% - ${featherPx}px), transparent)`,
     backgroundImage: [
       ...edgeLayers,
-      `radial-gradient(ellipse 30% 60% at 50% 30%, ${oklchCss(look.colors.frame, 0.08)}, transparent 70%)`,
-      beamFan(look, "40%", 120, 9),
-      beamFan(look, "60%", 192, 9),
-      `radial-gradient(ellipse 90% 140% at 50% 0%, ${oklchCss(look.colors.haze, 0.3)}, transparent 75%)`,
+      `radial-gradient(ellipse 30% 60% at 50% 30%, ${oklchCss(state.colors.frame, 0.08 * state.frame.intensity)}, transparent 70%)`,
+      beamFan(state, "40%", 120, 9),
+      beamFan(state, "60%", 192, 9),
+      `radial-gradient(ellipse 90% 140% at 50% 0%, ${oklchCss(state.colors.haze, 0.3 * state.haze.density)}, transparent 75%)`,
     ].join(", "),
     backgroundSize: [
       ...frameEdges.map((edge) => `${edge.width} 2px`),
@@ -68,9 +68,10 @@ function flySpaceStyle(look: Look): CSSProperties {
   };
 }
 
-function gutterStyle(look: Look, side: "left" | "right"): CSSProperties {
-  const core = oklchCss(look.colors.bars, 0.6);
-  const halo = oklchCss(look.colors.bars, 0.12);
+function gutterStyle(state: RigState, side: "left" | "right"): CSSProperties {
+  const level = state.bars.intensity;
+  const core = oklchCss(state.colors.bars, 0.6 * level);
+  const halo = oklchCss(state.colors.bars, 0.12 * level);
   const toward = side === "left" ? "to right" : "to left";
   const coreStart = barOffsetPx;
   return {
@@ -85,7 +86,7 @@ function gutterStyle(look: Look, side: "left" | "right"): CSSProperties {
     backgroundImage: [
       // Each bar is a soft core with a halo, never a hard on/off edge.
       `repeating-linear-gradient(${toward}, transparent 0 ${coreStart - 8}px, ${halo} ${coreStart - 3}px, ${core} ${coreStart}px ${coreStart + 2}px, ${halo} ${coreStart + 5}px, transparent ${barPitchPx}px)`,
-      `linear-gradient(${toward}, ${oklchCss(look.colors.bars, 0.22)}, transparent)`,
+      `linear-gradient(${toward}, ${oklchCss(state.colors.bars, 0.22 * level)}, transparent)`,
     ].join(", "),
     backgroundSize: `min(100%, ${barPitchPx * maxBars}px) 100%, 100% 100%`,
     backgroundPosition: `${side} 0, 0 0`,
@@ -94,10 +95,11 @@ function gutterStyle(look: Look, side: "left" | "right"): CSSProperties {
 }
 
 /**
- * The CSS still: the current look painted in the open zones only (the fly
- * space and the gutters), so nothing behind the content column changes.
+ * The CSS still: the state's look at the state's levels, painted in the open
+ * zones only (the fly space and the gutters), so nothing behind the content
+ * column changes.
  */
-export function StillRig({ look }: { look: Look }) {
+export function StillRig({ state }: { state: RigState }) {
   const still = useRef<HTMLDivElement>(null);
 
   // The layer is fixed to the viewport. Clip its top band to whatever part of
@@ -121,9 +123,9 @@ export function StillRig({ look }: { look: Look }) {
 
   return (
     <div ref={still} className="absolute inset-0">
-      <div className="absolute inset-x-0 top-0" style={flySpaceStyle(look)} />
-      <div className="absolute inset-y-0 hidden lg:block" style={gutterStyle(look, "left")} />
-      <div className="absolute inset-y-0 hidden lg:block" style={gutterStyle(look, "right")} />
+      <div className="absolute inset-x-0 top-0" style={flySpaceStyle(state)} />
+      <div className="absolute inset-y-0 hidden lg:block" style={gutterStyle(state, "left")} />
+      <div className="absolute inset-y-0 hidden lg:block" style={gutterStyle(state, "right")} />
     </div>
   );
 }
