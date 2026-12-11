@@ -313,7 +313,7 @@ Add these to the Interface section of `GLOSSARY.md`:
 
 ### Phased delivery
 
-Six tickets in `docs/issues/light-rig/`. Each is a vertical slice that can be
+Seven tickets in `docs/issues/light-rig/`. Each is a vertical slice that can be
 seen working, and the show program grows with the first slice that needs each
 part. Small PRs from `feat/` branches off `develop`, squash-merged. Each keeps
 test, typecheck, lint, and build green.
@@ -327,6 +327,11 @@ test, typecheck, lint, and build green.
 3. **WebGL rig with brightness caps.** The lazy renderer drawing all fixtures at
    rest, the zones and ceilings, the pixel ceiling check script, and the
    fallback to the still. Blocked by 1.
+   - **3a. Floor light falloff** (fast follow to 3). The floor uses its tint
+     next to the fly space and gutters, the ceiling eases in through a soft
+     clamp so light never cuts off in a straight line, the CSS still paints the
+     floor tint too, and the pixel check gains lower bounds and an edge check.
+     Blocked by 3.
 4. **The moving show.** The phrase clock, look crossfades, flash-guard tests,
    the 30 fps loop, the hidden-tab pause, reduce motion, and the Lights easing.
    Blocked by 2 and 3.
@@ -335,7 +340,7 @@ test, typecheck, lint, and build green.
    frame-time traces. Blocked by 4.
 6. **Final checks and docs.** The full pixel check, the shot list, real-browser
    checks across a whole cycle, the `?rig-at=` note in
-   `docs/screenshot-fixture.md`, and a final docs pass. Blocked by 5.
+   `docs/screenshot-fixture.md`, and a final docs pass. Blocked by 3a and 5.
 
 ## Testing Decisions
 
