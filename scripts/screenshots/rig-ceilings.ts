@@ -13,7 +13,19 @@ import { chromium, type Page } from "playwright";
 
 import { looks } from "../../src/components/dashboard/rig/looks";
 
-import { brightest, checkRegions, decodePng, type ZoneRects } from "./rig-ceilings-plan";
+import {
+  brightest,
+  checkRegions,
+  decodePng,
+  edgeScanlines,
+  floorMinLuminance,
+  floorTopBand,
+  maxEdgeLuminanceStep,
+  maxLuminanceStep,
+  medianLuminance,
+  type EdgeKind,
+  type ZoneRects,
+} from "./rig-ceilings-plan";
 import { root, serve, stopServers, waitFor } from "./server";
 
 type Renderer = "webgl" | "still";
@@ -142,12 +154,43 @@ async function main() {
             const name = `${renderer}-${viewport.width}-${pin.seconds}-${position}`;
             if (options.out) writeFileSync(join(options.out, `${name}.png`), png);
 
-            for (const region of checkRegions(zones)) {
-              const peak = brightest(image, region);
-              const pass = peak.luminance <= region.ceiling;
-              const line = `${pass ? "PASS" : "FAIL"}  ${renderer.padEnd(5)}  ${viewport.label.padEnd(8)}  ${pin.look.padEnd(11)}  ${position.padEnd(4)}  ${region.zone.padEnd(8)}  max ${peak.luminance.toFixed(5)} at (${peak.x}, ${peak.y})  ceiling ${region.ceiling.toFixed(5)}`;
+            const record = (pass: boolean, label: string, detail: string) => {
+              const line = `${pass ? "PASS" : "FAIL"}  ${renderer.padEnd(5)}  ${viewport.label.padEnd(8)}  ${pin.look.padEnd(11)}  ${position.padEnd(4)}  ${label.padEnd(14)}  ${detail}`;
               console.log(line);
               if (!pass) failures.push(line);
+            };
+
+            for (const region of checkRegions(zones)) {
+              const peak = brightest(image, region);
+              record(
+                peak.luminance <= region.ceiling,
+                region.zone,
+                `max ${peak.luminance.toFixed(5)} at (${peak.x}, ${peak.y})  ceiling ${region.ceiling.toFixed(5)}`,
+              );
+            }
+
+            const band = floorTopBand(zones);
+            if (band) {
+              const median = medianLuminance(image, band);
+              record(
+                median >= floorMinLuminance,
+                "floor-lo",
+                `med ${median.toFixed(5)}  min ${floorMinLuminance.toFixed(5)}`,
+              );
+            }
+
+            const worstByEdge = new Map<EdgeKind, { diff: number; x: number; y: number }>();
+            for (const scanline of edgeScanlines(zones)) {
+              const step = maxLuminanceStep(image, scanline);
+              const current = worstByEdge.get(scanline.edge);
+              if (!current || step.diff > current.diff) worstByEdge.set(scanline.edge, step);
+            }
+            for (const [edge, worst] of worstByEdge) {
+              record(
+                worst.diff <= maxEdgeLuminanceStep,
+                edge,
+                `step ${worst.diff.toFixed(5)} at (${worst.x}, ${worst.y})  max ${maxEdgeLuminanceStep.toFixed(5)}`,
+              );
             }
           }
         }
@@ -163,7 +206,7 @@ async function main() {
     console.error(`\n${failures.length} failed:\n${failures.join("\n")}`);
     process.exitCode = 1;
   } else {
-    console.log("\nEvery zone is at or under its ceiling.");
+    console.log("\nEvery ceiling, floor tint, and edge check passed.");
   }
 }
 

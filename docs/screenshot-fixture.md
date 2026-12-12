@@ -149,12 +149,19 @@ npm run rig:ceilings -- --url http://localhost:3000 --renderer webgl --out /tmp/
 | `--out <dir>` | none | Save every capture, to look at a failure |
 
 It pins each look at mid-hold with `?rig-at=`, hides the content column with
-`visibility: hidden` (the layout and zone rects do not move), and reads the
-brightest pixel in the floor, the wordmark, and the stripe at 1440×900,
-1024×768, and 375×812, at the top of the page and scrolled into the feed. It
-prints one PASS or FAIL line per zone and exits non-zero on any failure. Like
-`screenshots:pr`, it needs this checkout's dev server slot, so stop any other
-`next dev` here first.
+`visibility: hidden` (the layout and zone rects do not move), and checks:
+
+- the brightest pixel in the floor, the wordmark, and the stripe against each
+  zone's luminance ceiling,
+- the median luminance in the 32px floor band below the fly space against its
+  lower bound (at least halfway from `--color-bg` to the floor ceiling), and
+- 4px luminance steps along scanlines crossing each zone edge (fly space,
+  gutters, and wordmark into the floor)
+
+at 1440×900, 1024×768, and 375×812, at the top of the page and scrolled into
+the feed, for both renderers. It prints one PASS or FAIL line per check and
+exits non-zero on any failure. Like `screenshots:pr`, it needs this checkout's
+dev server slot, so stop any other `next dev` here first.
 
 ### The Next.js dev badge
 

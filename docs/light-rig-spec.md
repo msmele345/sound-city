@@ -158,10 +158,10 @@ Ceilings are relative luminance (WCAG) of the composite background. Each is
   uniforms (8 rects at most). The shader scales each pixel's color so its
   luminance stays at or under the ceiling of the strictest zone containing it.
 - **Feather inward.** Soft edges happen inside the zone with the higher ceiling:
-  the bottom 32px of the fly space, the column's side padding, and the inner
-  edge of the wordmark box. Every point therefore meets the strictest zone that
-  contains it. The floor must read as light falling off, never as a dark panel
-  with hard edges (no cards).
+  the bottom of the fly space (at least 32px), the column's side padding, and
+  inward from the edges of the wordmark box. Every point therefore meets the
+  strictest zone that contains it. The floor must read as light falling off,
+  never as a dark panel with hard edges (no cards).
 - **What fits.** Full-strength red (0.187), violet (0.140), and magenta (0.180)
   fit under the wordmark ceiling, so the wordmark can sit on vivid color. Cold
   white (0.859) is capped to about a quarter of its strength there. The floor
@@ -252,8 +252,9 @@ rig resumes when they come back.
 - **Fallback.** A CSS still of the current look, built from static gradients.
   It is used when WebGL2 is missing, the chunk fails to load, or the context is
   lost, and the WebGL renderer takes back over when the context is restored.
-  The still paints only open zones (the fly space and gutters), so the floor
-  holds by construction.
+  The still paints the open zones (the fly space and gutters) plus a floor tint
+  in the current look's haze color whose peak luminance is computed with the
+  soft clamp and render headroom, so the floor holds by construction.
 - **Pinning.** `?rig-at=<seconds>` freezes program time for screenshots when
   `process.env.NODE_ENV !== "production"`. Production ignores it.
 
@@ -266,7 +267,7 @@ All rig code lives in `src/components/dashboard/rig/`:
 | `looks.ts` | The four looks as OKLCH data. The only place rig colors exist. |
 | `program.ts` | `rigStateAt(epochMs, mode)`, plus the broadcast and phrase clocks. |
 | `ceilings.ts` | Zone ceilings, derived from a mirror of the theme tokens. |
-| `color.ts` | OKLCH to linear sRGB, relative luminance, shortest-arc interpolation, `clampToCeiling`. |
+| `color.ts` | OKLCH to linear sRGB, relative luminance, shortest-arc interpolation, `clampToCeiling`, `softClampToCeiling`. |
 | `use-lights.ts` | The Lights preference (localStorage) and the reduce-motion subscription. |
 | `light-rig.tsx` | Client component: the layer, zone measurement, renderer choice, loop, master fade. |
 | `zones.ts` | Measures the zone rects the renderer and its ceilings follow. |

@@ -144,8 +144,11 @@ in `src/components/dashboard/rig/`. These invariants hold:
    gutters), 0.231 behind the wordmark, 0.110 behind the hazard stripe, and
    0.0083 on the **floor** (everything else inside the content column), which
    keeps `ink-faint` at 4.5:1. Soft edges fall inside the zone with the higher
-   ceiling. The WebGL renderer enforces this per pixel. The CSS still paints
-   open zones only, so it holds the floor by construction.
+   ceiling and blend smoothly between ceilings instead of cutting along a
+   straight line. The WebGL renderer enforces this per pixel with a soft clamp.
+   The CSS still paints the open zones plus a floor tint in the current look's
+   haze color whose peak luminance is clamped to the floor ceiling (with
+   headroom), so it holds the floor by construction too.
 4. **Amber exclusion.** No rig color has a hue from 39° to 89° (signal hue 64°,
    ±25°) at OKLCH chroma 0.03 or more, including every crossfade frame. Signal
    amber stays the only interface accent.
@@ -187,8 +190,10 @@ jsdom has no WebGL2, so component tests get the still.
   `globals.css` changes, change the shader too.
 - **Pixel check.** `npm run rig:ceilings` hides the interface with
   `visibility: hidden`, pins each look, and checks the brightest pixel in every
-  zone against its ceiling at 1440×900, 1024×768, and 375×812, at the top of the
-  page and scrolled into the feed, for both renderers. See
+  zone against its ceiling, the median luminance in the top 32px of floor
+  against its lower bound, and 4px luminance steps across every zone edge at
+  1440×900, 1024×768, and 375×812, at the top of the page and scrolled into the
+  feed, for both renderers. See
   [screenshot-fixture.md](screenshot-fixture.md#rig-pixel-ceiling-check).
 
 The **Lights** button sits in the large masthead next to the manifest readout.
