@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { createSeedRefreshStore } from "../store";
 import type { RefreshStore } from "../refresh-store";
-import type { RefreshRunLogRecord, CreateRefreshRunInput } from "../types";
+import type { RefreshRunLogRecord } from "../types";
 
 async function setupRun(store: RefreshStore): Promise<string> {
   const run = await store.createRefreshRun({

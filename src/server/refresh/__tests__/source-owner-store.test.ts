@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { createSeedRefreshStore } from "../store";
 import type { RefreshStore } from "../refresh-store";
-import type { CreateSourceOwnerInput, SourceOwnerRecord } from "../types";
+import type { CreateSourceOwnerInput } from "../types";
 
 function makeOwner(
   overrides: Partial<CreateSourceOwnerInput> = {},

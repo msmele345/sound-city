@@ -9,7 +9,7 @@
     "rig:ceilings": "tsx scripts/screenshots/rig-ceilings.ts",
     "build": "next build",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint --cache --cache-location .next/cache/eslint/",
+    "lint": "eslint --cache --cache-location .next/cache/eslint/ --max-warnings 0",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

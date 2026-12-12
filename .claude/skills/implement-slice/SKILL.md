@@ -1,39 +1,51 @@
 ---
 name: implement-slice
-description:  Implement the provided spec, ticket or issue.
+description: Build one ticket from docs/issues test-first, through review, screenshots and a PR into develop.
 disable-model-invocation: true
-argument-hint: [path/to/spec.md | path/to/ticket.md | path/to/issue.md | "spec or ticket file"]
+argument-hint: [docs/issues/<track>/NN-slug.md | inline spec]
 ---
 
 Input `$ARGUMENTS`
 
 # Implement Slice
 
-## 1. Determine Input Type
-* **If Input is empty (or literally `$ARGUMENTS`):** Look for a spec file in the `docs/specs` directory that  the branch name or ask the user what to build.
-* **If Input looks like a file path** (e.g., ends in `.md`/`.txt` or resolves to an existing file): Read the file and treat its contents as the specification.
-* **Otherwise:** Treat `$ARGUMENTS` directly as an inline spec description.
+## 1. Find the ticket and branch
+- If the input is a path, read that file. Tickets live at `docs/issues/<track>/NN-slug.md`. If the input is other text, treat it as an inline spec. If it is empty, ask which ticket to build.
+- The ticket's **Spec:** line links its parent spec (`docs/<name>-spec.md`). Read the spec with the Read tool, not `cat`: specs overflow the Bash output limit.
+- If the slice changes anything a user sees (`src/app/`, `src/components/`, `globals.css`), read `docs/ux-redesign.md`.
+- If the current branch is not named for this ticket, cut `feat/<track>-<NN>-<slug>` from a freshly fetched `origin/develop`, such as `feat/light-rig-04-moving-show`. Never build a slice on a branch named for other work.
 
-## 2. Gather Context To Understand the Repo
-* **Read Repository Context:** Look for a `CONTEXT.md`, or `CONCEPT.md`file in the root of the repo or under `docs/`. Ensure you understand the project before started.
+## 2. Build test-first
+- The seams are the ones in the spec's Testing Decisions section. Use them without asking. If the spec names none, propose seams and confirm them with the user before any test is written.
+- Hand the build to the `implementer` subagent. Your prompt carries the design: files, types, behavior, and the tests to write at each seam. Its agent file already covers the gates, the no-commit rule and the report, so leave those out. If `implementer` is not available, follow the `tdd` skill yourself.
+- While it works, write files it will not touch, such as the shot list from step 4.
+- When it reports, read its diff and rerun the gates yourself.
 
-## 3. Implement the work
- - Implement the work in the spec or tickets.
- - Call the Skill tool with `tdd` where possible, at pre-agreed seams. Delegate the TDD work to the `@implementer`subagent. If this sub agent isnt available, implement the work yourself.
- - Call the Skill tool with `two-axis-review` before committing.
- - Commit your work to the current branch.
- - Call the Skill tool with `pr`
-
+## 3. Review
+- Call the Skill tool with `two-axis-review`: fixed point `develop`, working tree included, ticket and spec paths passed. Ask the Spec reviewer for a verdict on every checkbox in the ticket: met, partial or missing.
+- Fix each finding that holds up. Step 5 ticks the boxes, so drop any finding that they are unticked.
 
 ## 4. Screenshots
-Do this step when the slice changes anything a user sees (`src/app/`, `src/components/`, `globals.css`) or the ticket asks for before-and-after screenshots. Skip it otherwise.
- - The key is the ticket's path under `docs/issues/` without `.md`, such as `light-rig/02-lights-button-and-house-lights`.
- - Write a shot list at `scripts/screenshots/shots/<key>.ts` with one entry per state the slice changes. Copy the shape of the closest existing shot list in that folder. `docs/screenshot-fixture.md` documents the format.
- - Stop every `next dev` you started in this checkout, then run `git fetch` and `npm run screenshots:pr -- <key>`.
- - Read the phone captures and the script's list of touch targets under 44px. Fix any regression the slice caused, then run the script again.
- - Commit `docs/screenshots/<key>/` and the shot list. Put the table the script printed in the PR body.
- - If capture fails, leave the screenshot box unticked and report the error. Do not tick it without the images.
+Do this step when the slice changes anything a user sees or the ticket asks for before-and-after screenshots. Skip it otherwise.
+- The key is the ticket's path under `docs/issues/` without `.md`, such as `light-rig/02-lights-button-and-house-lights`.
+- Write a shot list at `scripts/screenshots/shots/<key>.ts` with one entry per state the slice changes. Copy the shape of the closest existing shot list in that folder. `docs/screenshot-fixture.md` documents the format.
+- Stop every `next dev` you started in this checkout, then run `git fetch` and `npm run screenshots:pr -- <key>`.
+- Read the phone captures and the script's list of touch targets under 44px. Fix any regression the slice caused, then run the script again.
+- Keep the table the script prints for the PR body.
+- If capture fails, report the error and leave the screenshot box unticked.
 
-## 5. Document
- - Update the repository's context docs with any new relevant context or new information learned during implementation.
- - Check off the tracer bullets in the Markdown documents from the issue, spec or ticket that was worked on to mark them as completed.
+## 5. Docs and ticket
+- Update the docs whose facts the slice changed: `CONTEXT.md`, `GLOSSARY.md`, `docs/ux-redesign.md`, `docs/screenshot-fixture.md` or the spec.
+- Tick each box the Spec reviewer reported as met, one edit per box. Never tick boxes with one blanket substitution.
+- Tick the screenshot box only if step 4 saved images. Tick the PR box once the PR body in step 6 holds what it asks for.
+- Set the ticket's `**Status:**` to `in-review`.
+- Done when every box is either ticked on the reviewer's verdict or listed for the PR body as open, with the reason.
+
+## 6. Commit and PR
+- Run `npm test`, `npm run typecheck`, `npm run lint` and `npm run build`. All four must pass.
+- Commit the code, `docs/screenshots/<key>/`, the shot list, the docs and the ticket. Separate commits for code, screenshots and docs are fine. Title the code commit `feat: <track> <NN> <ticket title>`, such as `feat: light rig 04 the moving show`.
+- Push, then run `gh pr create --base develop` with the same title. The body holds:
+  - links to the ticket and the spec
+  - what changed
+  - the screenshot table from step 4, and what you checked at each width
+  - every box left open, with the reason

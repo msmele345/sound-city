@@ -210,8 +210,8 @@ describe("refresh run store", () => {
 
   it("lists runs in order by createdAt descending", async () => {
     // Runs are stored in insertion order; latest first
-    const first = await store.createRefreshRun(makeRun());
-    const second = await store.createRefreshRun(makeRun());
+    await store.createRefreshRun(makeRun());
+    await store.createRefreshRun(makeRun());
 
     const runs = await store.listRefreshRuns("city_chicago");
 

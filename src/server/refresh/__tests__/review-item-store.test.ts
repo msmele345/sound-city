@@ -3,35 +3,6 @@ import { createSeedRefreshStore } from "../store";
 import type { RefreshStore } from "../refresh-store";
 import type { CreateReviewItemInput } from "../types";
 
-async function setup(store: RefreshStore) {
-  const owner = await store.createSourceOwner({
-    cityId: "city_chicago",
-    name: "smartbar",
-    slug: "smartbar",
-    kind: "venue",
-    notes: "",
-  });
-  const target = await store.createSourceTarget({
-    ownerId: owner.id,
-    cityId: "city_chicago",
-    url: "https://smartbarchicago.com/calendar",
-    sourceType: "official-venue-calendar",
-    parserStrategy: "venue-calendar",
-    trustLevel: "primary",
-    enabled: true,
-    confidenceAdjustment: 0,
-    healthStatus: "healthy",
-    refreshCadence: "daily",
-    notes: "",
-  });
-  const run = await store.createRefreshRun({
-    cityId: "city_chicago",
-    trigger: "manual",
-    triggeredBy: "admin-secret",
-  });
-  return { owner, target, run };
-}
-
 function makeItem(
   overrides: Partial<CreateReviewItemInput>,
 ): CreateReviewItemInput {
@@ -194,7 +165,7 @@ describe("review item store", () => {
   });
 
   it("supports stale-task lane", async () => {
-    const created = await store.createReviewItem(
+    await store.createReviewItem(
       makeItem({ lane: "stale-task", matchFingerprint: "fp_stale", priority: 0 }),
     );
 
