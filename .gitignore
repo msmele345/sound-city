@@ -16,3 +16,6 @@ plans/admin-crud-guide.md
 # Playwright
 /test-results/
 /playwright-report/
+
+# Next.js rewrites this on every dev, build or typegen run
+next-env.d.ts

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { createSeedRefreshStore } from "../store";
 import type { RefreshStore } from "../refresh-store";
-import type { ReviewDecisionRecord, CreateReviewItemInput } from "../types";
+import type { ReviewDecisionRecord } from "../types";
 
 async function setupItem(store: RefreshStore): Promise<string> {
   const item = await store.createReviewItem({

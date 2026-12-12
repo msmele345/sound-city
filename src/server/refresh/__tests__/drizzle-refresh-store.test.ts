@@ -31,11 +31,11 @@ function createMockDb(
   }
 
   const insert = () => ({
-    values(_values: Record<string, unknown>) {},
+    values() {},
   });
 
   const update = () => ({
-    set(_values: Record<string, unknown>) {
+    set() {
       return { where: () => {} };
     },
   });
