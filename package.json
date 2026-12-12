@@ -6,6 +6,7 @@
     "dev": "next dev",
     "dev:screenshots": "DATABASE_URL= SOUND_CITY_SCREENSHOT_FIXTURE=1 next dev",
     "screenshots:pr": "tsx scripts/screenshots/pr.ts",
+    "rig:ceilings": "tsx scripts/screenshots/rig-ceilings.ts",
     "build": "next build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --cache --cache-location .next/cache/eslint/",

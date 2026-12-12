@@ -3,7 +3,7 @@
  *
  *   npm run screenshots:pr -- admin-ux/11-catalog-relationship-pickers
  */
-import { spawn, execFileSync, type ChildProcess } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -21,10 +21,9 @@ import {
   type Side,
   type TouchTarget,
 } from "./plan";
+import { root, serve, stopServers, waitFor } from "./server";
 
-const root = resolve(import.meta.dirname, "../..");
 const ports: Record<Side, number> = { before: 3100, after: 3200 };
-const servers: ChildProcess[] = [];
 const worktrees: string[] = [];
 
 function git(...args: string[]) {
@@ -40,55 +39,9 @@ function checkout(ref: string) {
   return dir;
 }
 
-/**
- * Starts `next dev` on the screenshot fixture. Turbopack refuses a symlinked
- * node_modules, so a borrowed checkout runs on webpack.
- */
-function serve(dir: string, port: number) {
-  const args = ["dev", "--port", String(port)];
-  if (dir !== root) args.push("--webpack");
-  const server = spawn(join(root, "node_modules/.bin/next"), args, {
-    cwd: dir,
-    detached: true,
-    stdio: "ignore",
-    env: {
-      ...process.env,
-      DATABASE_URL: "",
-      ADMIN_SECRET: "",
-      SOUND_CITY_SCREENSHOT_FIXTURE: "1",
-      NEXT_TELEMETRY_DISABLED: "1",
-    },
-  });
-  servers.push(server);
-  return `http://localhost:${port}`;
-}
-
-async function waitFor(url: string) {
-  const deadline = Date.now() + 120_000;
-  while (Date.now() < deadline) {
-    try {
-      await fetch(url);
-      return;
-    } catch {
-      await new Promise((done) => setTimeout(done, 500));
-    }
-  }
-  throw new Error(`No server answered at ${url} within 2 minutes.`);
-}
-
 /** Stops the dev servers, waits for them to exit, then removes the borrowed checkouts. */
 async function cleanUp() {
-  await Promise.all(
-    servers.splice(0).map(async (server) => {
-      if (!server.pid || server.exitCode !== null) return;
-      const exited = new Promise((done) => server.once("exit", done));
-      process.kill(-server.pid, "SIGTERM");
-      const timeout = new Promise((done) => setTimeout(done, 10_000).unref());
-      if ((await Promise.race([exited.then(() => true), timeout])) !== true) {
-        process.kill(-server.pid, "SIGKILL");
-      }
-    }),
-  );
+  await stopServers();
   for (const dir of worktrees.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }

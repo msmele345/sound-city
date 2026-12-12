@@ -144,8 +144,8 @@ in `src/components/dashboard/rig/`. These invariants hold:
    gutters), 0.231 behind the wordmark, 0.110 behind the hazard stripe, and
    0.0083 on the **floor** (everything else inside the content column), which
    keeps `ink-faint` at 4.5:1. Soft edges fall inside the zone with the higher
-   ceiling. The CSS still paints open zones only, so it holds the floor by
-   construction.
+   ceiling. The WebGL renderer enforces this per pixel. The CSS still paints
+   open zones only, so it holds the floor by construction.
 4. **Amber exclusion.** No rig color has a hue from 39° to 89° (signal hue 64°,
    ±25°) at OKLCH chroma 0.03 or more, including every crossfade frame. Signal
    amber stays the only interface accent.
@@ -164,6 +164,32 @@ part of the layout on first paint, so the rig arriving never shifts anything.
 Events, Artists, Venues, and Saved have no rig and no fly space.
 `?rig-at=<seconds>` pins the **broadcast program** time outside production
 (`?rig-at=200` shows Violet haze).
+
+**Renderers.** After mount, the rig draws with a lazily loaded WebGL2 renderer
+(`rig/webgl-renderer.ts`, about 4 kB gzipped). The CSS still takes over when
+WebGL2 is missing, the chunk fails to load, or the context is lost, and WebGL
+takes back over when the context is restored. `data-rig` on the layer names the
+renderer: `pending` (the dark room while the chunk loads), `webgl`, or `still`.
+jsdom has no WebGL2, so component tests get the still.
+
+- **Zones** are marked in `PublicShell`: `data-rig-column` on the content
+  column (the floor is its content box), and `data-rig-zone` set to `open` (the
+  fly space), `wordmark` (the `Sound City` h1), and `stripe` (the hazard
+  stripe). `rig/zones.ts` measures them every frame. Keep these attributes when
+  the masthead or column changes, or the ceilings stop following the layout.
+- **Ceilings** come from `rig/ceilings.ts`, which mirrors the theme tokens.
+  `ceilings.test.ts` fails when the mirror drifts from `globals.css`. Tokens are
+  measured as the screen shows them, clipped to sRGB: signal amber is slightly
+  out of gamut. The shader aims at 85% of each ceiling (`renderHeadroom`), so
+  8-bit rounding and the grain overlay still land under it.
+- **The canvas is opaque**, so the shader repaints the body background (`bg`,
+  then `bg-deep` over the last 40% of the body). If the body background in
+  `globals.css` changes, change the shader too.
+- **Pixel check.** `npm run rig:ceilings` hides the interface with
+  `visibility: hidden`, pins each look, and checks the brightest pixel in every
+  zone against its ceiling at 1440×900, 1024×768, and 375×812, at the top of the
+  page and scrolled into the feed, for both renderers. See
+  [screenshot-fixture.md](screenshot-fixture.md#rig-pixel-ceiling-check).
 
 The **Lights** button sits in the large masthead next to the manifest readout.
 It is the shared `Button`, `pressed` when on and `quiet` when off, always named

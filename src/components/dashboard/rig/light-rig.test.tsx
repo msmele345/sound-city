@@ -99,6 +99,13 @@ describe("rig on For You", () => {
     expect(html).not.toContain("data-rig=");
   });
 
+  it("draws the CSS still where there is no WebGL2, as in jsdom", () => {
+    renderShell();
+
+    expect(rigLayer()).toHaveAttribute("data-rig", "still");
+    expect(rigLayer()!.querySelector("canvas")).not.toBeInTheDocument();
+  });
+
   it("shows the look the broadcast program pins with ?rig-at", () => {
     window.history.replaceState(null, "", "/?rig-at=200");
 

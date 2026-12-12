@@ -269,6 +269,7 @@ All rig code lives in `src/components/dashboard/rig/`:
 | `color.ts` | OKLCH to linear sRGB, relative luminance, shortest-arc interpolation, `clampToCeiling`. |
 | `use-lights.ts` | The Lights preference (localStorage) and the reduce-motion subscription. |
 | `light-rig.tsx` | Client component: the layer, zone measurement, renderer choice, loop, master fade. |
+| `zones.ts` | Measures the zone rects the renderer and its ceilings follow. |
 | `still-rig.tsx` | The CSS still. |
 | `webgl-renderer.ts` | The lazy chunk: context, shader, uniforms, context-loss handling. |
 
