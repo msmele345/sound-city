@@ -169,7 +169,7 @@ Events, Artists, Venues, and Saved have no rig and no fly space.
 (`?rig-at=200` shows Violet haze).
 
 **Renderers.** After mount, the rig draws with a lazily loaded WebGL2 renderer
-(`rig/webgl-renderer.ts`, about 4 kB gzipped). The CSS still takes over when
+(`rig/webgl-renderer.ts`, about 5.5 kB gzipped against a 12 kB budget). The CSS still takes over when
 WebGL2 is missing, the chunk fails to load, or the context is lost, and WebGL
 takes back over when the context is restored. `data-rig` on the layer names the
 renderer: `pending` (the dark room while the chunk loads), `webgl`, or `still`.
@@ -178,8 +178,10 @@ jsdom has no WebGL2, so component tests get the still.
 - **Zones** are marked in `PublicShell`: `data-rig-column` on the content
   column (the floor is its content box), and `data-rig-zone` set to `open` (the
   fly space), `wordmark` (the `Sound City` h1), and `stripe` (the hazard
-  stripe). `rig/zones.ts` measures them every frame. Keep these attributes when
-  the masthead or column changes, or the ceilings stop following the layout.
+  stripe). `rig/zones.ts` measures them every frame. `data-rig-stage` marks the
+  fly space and the large masthead, the **stage** that phones watch (below).
+  Keep these attributes when the masthead or column changes, or the ceilings
+  stop following the layout.
 - **Ceilings** come from `rig/ceilings.ts`, which mirrors the theme tokens.
   `ceilings.test.ts` fails when the mirror drifts from `globals.css`. Tokens are
   measured as the screen shows them, clipped to sRGB: signal amber is slightly
@@ -188,6 +190,19 @@ jsdom has no WebGL2, so component tests get the still.
 - **The canvas is opaque**, so the shader repaints the body background (`bg`,
   then `bg-deep` over the last 40% of the body). If the body background in
   `globals.css` changes, change the shader too.
+- **Phones.** Below `lg` (1024px, `lgMinWidthPx` in `rig/zones.ts`) the backing
+  store is `0.3 × devicePixelRatio` instead of `0.5`, and there are no bars. An
+  `IntersectionObserver` watches the stage. Once both stage elements have left
+  the viewport, the rig draws one frame of the page as it then lies, which is
+  floor everywhere, and stops. Scrolling the feed draws nothing; a resize
+  redraws that floor once. When either comes back, the show resumes at the
+  current broadcast time. At `lg` and up the gutters stay lit, so the rig keeps
+  rendering while scrolled.
+- **Cost checks.** `npm run rig:budget` checks the renderer chunk against 12 kB
+  gzipped and that no route's first-load JS includes it. `npm run rig:trace`
+  records a Chrome trace of the live show and reports main-thread JS and GPU
+  time per frame at 1440×900, and checks the phone stop at 375×812. See
+  [screenshot-fixture.md](screenshot-fixture.md#rig-cost-checks).
 - **Pixel check.** `npm run rig:ceilings` hides the interface with
   `visibility: hidden`, pins each look, and checks the brightest pixel in every
   zone against its ceiling, the median luminance in the top 32px of floor

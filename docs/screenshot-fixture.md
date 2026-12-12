@@ -163,6 +163,41 @@ the feed, for both renderers. It prints one PASS or FAIL line per check and
 exits non-zero on any failure. Like `screenshots:pr`, it needs this checkout's
 dev server slot, so stop any other `next dev` here first.
 
+### Rig cost checks
+
+Two local checks cover the rig's cost budgets from
+[the light rig spec](light-rig-spec.md#renderer).
+
+`npm run rig:budget` reads the last `npm run build` output. It finds the
+renderer chunk by a uniform name in its shader, checks that it is at most 12 kB
+gzipped, and checks that every page's first-load JS (the root main files, the
+route's entries, and its synchronous client chunks) leaves it out. It also
+checks that For You's first load holds the rig layer, so an empty first-load
+set cannot pass. Run `npm run build` first.
+
+`npm run rig:trace` starts `next dev` on the fixture at port 3400, or uses a
+server you name, and drives Google Chrome on the machine's GPU:
+
+```bash
+npm run rig:trace -- --url http://localhost:3000 --cpu-throttle 4 --out /tmp/rig-trace
+```
+
+| Option | Default | Use |
+|---|---|---|
+| `--url <origin>` | starts its own server | Trace a server that is already running |
+| `--cpu-throttle <rate>` | `1` | Slow the CPU, as DevTools does, to stress the JS numbers |
+| `--out <dir>` | none | Save each trace, to open in the DevTools Performance panel |
+
+At 1440×900 it records 5 s of the live show (no `?rig-at=`, so frames are not
+skipped) and reports main-thread JS per animation frame, the trace's GPU
+process time per rig frame, and, where Chrome exposes
+`EXT_disjoint_timer_query_webgl2`, GPU time per rig draw from timer queries.
+The timer queries measure the shader itself and are the number to hold to the
+4 ms budget. At 375×812 it checks that the rig draws at the top of the page and
+draws nothing once the feed is on screen. Against `next dev` the JS numbers
+include development React, so they are an upper bound. The budgets name an
+Apple M1–class machine: report the GPU the script prints.
+
 ### The Next.js dev badge
 
 With `SOUND_CITY_SCREENSHOT_FIXTURE=1`, `next.config.ts` turns off the dev
