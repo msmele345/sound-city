@@ -233,9 +233,10 @@ Colors (OKLCH): red `0.60 0.23 27`, violet `0.55 0.25 300`, magenta
 ### Phones
 
 Below `lg`, the fly space is smaller and there are no bars. The render scale
-drops further. An `IntersectionObserver` on the fly space and masthead stops
-rendering once both have left the viewport, which leaves the floor static. The
-rig resumes when they come back.
+drops further, to `0.3 × devicePixelRatio`. An `IntersectionObserver` on the fly
+space and masthead stops rendering once both have left the viewport, after one
+last frame of the page as it then lies, which leaves the floor static. The rig
+resumes when they come back.
 
 ### Renderer
 

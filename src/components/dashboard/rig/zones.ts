@@ -18,6 +18,9 @@ export type RigZones = {
   body: { top: number; height: number };
 };
 
+/** Tailwind's `lg` breakpoint: the viewport width where the desktop rig takes over from the phone rig. */
+export const lgMinWidthPx = 1024;
+
 const emptyRect = (): Rect => ({ left: 0, top: 0, right: 0, bottom: 0 });
 
 function rectOf(element: Element | null): Rect {

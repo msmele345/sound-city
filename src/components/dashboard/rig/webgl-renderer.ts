@@ -8,7 +8,7 @@ import {
 } from "./color";
 import type { Oklch } from "./looks";
 import type { RigState } from "./program";
-import type { RigZones } from "./zones";
+import { lgMinWidthPx, type RigZones } from "./zones";
 
 /** Everything one frame of the rig depends on. */
 export type RigFrame = {
@@ -32,7 +32,6 @@ export type WebglRenderer = {
 /** Edge LED bars: one per 48px of gutter, at most four per side, none below `lg`. */
 const barPitchPx = 48;
 const maxBarsPerSide = 4;
-const barsMinViewportWidth = 1024;
 
 const vertexSource = `#version 300 es
 void main() {
@@ -65,7 +64,7 @@ uniform vec3 uFloorBars;   // calibrated gutter spill in bar color x level x mas
 uniform vec2 uBarCount;    // bars on the left, on the right
 uniform vec4 uBarLevelsL;  // 4 left bar intensities (outer to inner)
 uniform vec4 uBarLevelsR;  // 4 right bar intensities (outer to inner)
-uniform vec3 uBeamPose[14];// (panRad, tiltRad, intensity): 7 left, 7 right
+uniform vec4 uBeam[14];    // (dir.x, dir.y, 1 / reach factor, intensity): 7 left, 7 right
 uniform float uHazeDrift;  // periodic haze phase in radians (0..2pi)
 
 const float HEADROOM = ${renderHeadroom.toFixed(3)};
@@ -148,15 +147,17 @@ float valueNoise(vec2 p) {
     mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
     f.y);
 }
-float fbm(vec2 p) {
+// Fractal noise over a few octaves, scaled to the range four octaves span
+// (0 to 0.9375), so fewer octaves change the grain and not the brightness.
+float fbm(vec2 p, int octaves) {
   float sum = 0.0;
   float amp = 0.5;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < octaves; i++) {
     sum += amp * valueNoise(p);
     p = p * 2.03 + vec2(17.1, 9.2);
     amp *= 0.5;
   }
-  return sum;
+  return sum * 0.9375 / (1.0 - 2.0 * amp);
 }
 
 // Four nested, edge-lit rectangles in perspective, receding toward a vanishing
@@ -178,23 +179,29 @@ float frameGlow(vec2 p) {
   return sum;
 }
 
-// A fan of seven soft cones from one fixture. sigma is the cone's half-width.
-// Each beam pose is (panRad, tiltRad, intensity).
-float beamFan(vec2 p, vec2 origin, int offset, float sigma, float reach) {
+const float TIGHT_SIGMA = 0.04;
+const float WIDE_SIGMA = 0.15;
+// Past this angle both cones are under exp(-9) of their peak, so the beam is skipped.
+const float BEAM_CUTOFF = 3.0 * WIDE_SIGMA;
+
+// A fan of seven soft cones from one fixture, as tight rays (x) and the wider
+// haze they light (y). The direction and reach of each beam are set per frame.
+vec2 beamFan(vec2 p, vec2 origin, int offset, float reach) {
   vec2 v = p - origin;
-  float sum = 0.0;
+  vec2 sum = vec2(0.0);
   for (int i = 0; i < 7; i++) {
-    vec3 pose = uBeamPose[offset + i];
-    if (pose.z <= 0.0) continue;
-    float angle = pose.x;
-    float beamReach = reach * (1.0 + 0.45 * sin(pose.y));
-    vec2 dir = vec2(sin(angle), cos(angle));
-    float along = dot(v, dir);
+    vec4 beam = uBeam[offset + i];
+    if (beam.w <= 0.0) continue;
+    float along = dot(v, beam.xy);
     if (along <= 0.0) continue;
-    float across = abs(v.x * dir.y - v.y * dir.x);
-    float phi = across / (along + 28.0);
-    float cone = exp(-(phi * phi) / (sigma * sigma));
-    sum += pose.z * cone * exp(-along / beamReach) * smoothstep(0.0, 36.0, along);
+    float phi = abs(v.x * beam.y - v.y * beam.x) / (along + 28.0);
+    if (phi > BEAM_CUTOFF) continue;
+    float phi2 = phi * phi;
+    float fall = along * beam.z / reach;
+    float base = beam.w * smoothstep(0.0, 36.0, along);
+    sum += base * vec2(
+      exp(-phi2 / (TIGHT_SIGMA * TIGHT_SIGMA) - fall),
+      exp(-phi2 / (WIDE_SIGMA * WIDE_SIGMA) - fall / 1.1));
   }
   return sum;
 }
@@ -243,12 +250,14 @@ void main() {
     float hazeDrop = exp(-max(p.y - 0.44 * stage, 0.0) / (0.29 * stage));
     vec2 left = vec2(uCss.x * 0.4, fixtureY);
     vec2 right = vec2(uCss.x * 0.6, fixtureY);
-    float tight = beamFan(p, left, 0, 0.04, reach) + beamFan(p, right, 7, 0.04, reach);
-    float wide = beamFan(p, left, 0, 0.15, reach * 1.1) + beamFan(p, right, 7, 0.15, reach * 1.1);
-    light += uBeams * tight * 1.15 * beamDrop;
+    vec2 fans = beamFan(p, left, 0, reach) + beamFan(p, right, 7, reach);
+    light += uBeams * fans.x * 1.15 * beamDrop;
     // Haze shows only where a beam lights it.
-    float haze = 0.35 + 1.3 * fbm(p / 170.0 + drift);
-    light += uHaze * wide * haze * 0.26 * hazeDrop;
+    float hazeLight = fans.y * hazeDrop;
+    if (hazeLight > 1e-4) {
+      float haze = 0.35 + 1.3 * fbm(p / 170.0 + drift, 3);
+      light += uHaze * hazeLight * haze * 0.26;
+    }
   }
 
   // Room haze spilling softly into the floor: strongest next to the fly space
@@ -264,7 +273,7 @@ void main() {
     : 0.0;
   float totalSpill = 1.0 - (1.0 - topSpill) * (1.0 - sideSpill);
   vec3 spillColor = (uFloorHaze * topSpill + uFloorBars * sideSpill) / max(topSpill + sideSpill, 1e-4);
-  float roomNoise = 0.9 + 0.2 * fbm(p / 220.0 + drift * 0.5);
+  float roomNoise = 0.9 + 0.2 * fbm(p / 220.0 + drift * 0.5, 2);
   light += spillColor * totalSpill * 0.96 * roomNoise;
 
   // Blend smoothly between zone ceilings in log-luminance space. Each feather
@@ -308,7 +317,7 @@ const uniformNames = [
   "uBarCount",
   "uBarLevelsL",
   "uBarLevelsR",
-  "uBeamPose",
+  "uBeam",
   "uHazeDrift",
 ] as const;
 
@@ -369,7 +378,7 @@ const rectUniform = ({ left, top, right, bottom }: RigZones["column"]) =>
 
 /** How many bars fit in a gutter of this width, none below `lg`. */
 function barCount(viewportWidth: number, gutterWidth: number) {
-  if (viewportWidth < barsMinViewportWidth) return 0;
+  if (viewportWidth < lgMinWidthPx) return 0;
   return Math.max(
     0,
     Math.min(maxBarsPerSide, Math.floor(gutterWidth / barPitchPx)),
@@ -400,7 +409,7 @@ export function createWebglRenderer(
 
   const bg = scaled(themeTokens.bg, 1);
   const bgDeep = scaled(themeTokens["bg-deep"], 1);
-  const beamPoseData = new Float32Array(14 * 3);
+  const beamData = new Float32Array(14 * 4);
   const degToRad = Math.PI / 180;
 
   return {
@@ -413,11 +422,15 @@ export function createWebglRenderer(
           ? state.bars.reduce((sum, level) => sum + level, 0) / state.bars.length
           : 0;
       const hasBeams = state.beams.some((beam) => beam.intensity > 0);
+      // Direction and reach per beam, once per frame instead of per pixel.
       for (let i = 0; i < 14; i += 1) {
         const beam = state.beams[i];
-        beamPoseData[i * 3] = beam ? beam.pan * degToRad : 0;
-        beamPoseData[i * 3 + 1] = beam ? beam.tilt * degToRad : 0;
-        beamPoseData[i * 3 + 2] = beam ? beam.intensity : 0;
+        const pan = beam ? beam.pan * degToRad : 0;
+        const tilt = beam ? beam.tilt * degToRad : 0;
+        beamData[i * 4] = Math.sin(pan);
+        beamData[i * 4 + 1] = Math.cos(pan);
+        beamData[i * 4 + 2] = 1 / (1 + 0.45 * Math.sin(tilt));
+        beamData[i * 4 + 3] = beam ? beam.intensity : 0;
       }
 
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -481,7 +494,7 @@ export function createWebglRenderer(
         state.bars[6] ?? 0,
         state.bars[7] ?? 0,
       );
-      gl.uniform3fv(uniforms.uBeamPose, beamPoseData);
+      gl.uniform4fv(uniforms.uBeam, beamData);
       gl.uniform1f(uniforms.uHazeDrift, state.haze.drift * 2 * Math.PI);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },

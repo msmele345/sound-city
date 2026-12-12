@@ -645,3 +645,255 @@ describe("leaving For You", () => {
     expect(chunk.createWebglRenderer).not.toHaveBeenCalled();
   });
 });
+
+/** A stand-in IntersectionObserver that records what the rig watches and lets a test move it on or off screen. */
+function stubStage() {
+  const observed = new Set<Element>();
+  let callback: IntersectionObserverCallback = () => {};
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(next: IntersectionObserverCallback) {
+        callback = next;
+      }
+      observe(target: Element) {
+        observed.add(target);
+      }
+      unobserve(target: Element) {
+        observed.delete(target);
+      }
+      disconnect() {
+        observed.clear();
+      }
+    },
+  );
+  return {
+    set(target: Element | null, isIntersecting: boolean) {
+      if (!target || !observed.has(target)) {
+        throw new Error("the rig is not watching that element");
+      }
+      act(() => {
+        callback(
+          [{ target, isIntersecting } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        );
+      });
+    },
+  };
+}
+
+/** The live broadcast clock, which moves the show on every frame, unlike the pinned `rig-at` clock. */
+function liveClock(startMs: number) {
+  let now = startMs;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  window.history.replaceState(null, "", "/");
+  return {
+    advance(ms: number) {
+      now += ms;
+    },
+    /** Run frames 50 ms apart, moving the broadcast time with them. */
+    async play(frames = 3) {
+      for (let i = 0; i < frames; i += 1) {
+        now += 50;
+        await runFrame(clockMs);
+        clockMs += 50;
+      }
+    },
+  };
+}
+
+function masthead() {
+  return document.getElementById("dashboard");
+}
+
+describe("phones", () => {
+  beforeEach(() => {
+    vi.stubGlobal("innerWidth", 375);
+    vi.stubGlobal("innerHeight", 812);
+    vi.stubGlobal("devicePixelRatio", 3);
+  });
+
+  it("renders below lg at a lower scale than the desktop's half resolution", async () => {
+    await renderWithWebgl();
+    await flushRealtimeFrames();
+
+    const frame = drawn.at(-1)!;
+    expect(frame.scale).toBeLessThan(0.5 * 3);
+    expect(canvas()!.width).toBeLessThan(Math.round(375 * 1.5));
+  });
+
+  it("keeps drawing while only the fly space has left, and stops drawing once the masthead has left too", async () => {
+    const stage = stubStage();
+    const broadcast = liveClock(90_000);
+    await renderWithWebgl();
+    stage.set(flySpace(), true);
+    stage.set(masthead(), true);
+    await broadcast.play();
+
+    stage.set(flySpace(), false);
+    const whileMastheadShows = drawn.length;
+    await broadcast.play();
+    expect(drawn.length).toBeGreaterThan(whileMastheadShows);
+    expect(queue.size).toBeGreaterThan(0);
+
+    stage.set(masthead(), false);
+    expect(queue.size).toBe(0);
+    const whenStageLeft = drawn.length;
+    await broadcast.play(5);
+
+    expect(drawn).toHaveLength(whenStageLeft);
+    expect(queue.size).toBe(0);
+  });
+
+  it("leaves the floor as the page now lies, not the lit top of the page, when the stage leaves", async () => {
+    const stage = stubStage();
+    const broadcast = liveClock(90_000);
+    await renderWithWebgl();
+    flySpace()!.getBoundingClientRect = () => rect(0, 0, 375, 180);
+    stage.set(flySpace(), true);
+    stage.set(masthead(), true);
+    await broadcast.play();
+    expect(drawn.at(-1)!.zones.flyBottom).toBe(180);
+
+    // A jump straight into the feed: the stage leaves before another frame runs.
+    flySpace()!.getBoundingClientRect = () => rect(0, -2400, 375, -2220);
+    stage.set(flySpace(), false);
+    stage.set(masthead(), false);
+    const whenStageLeft = drawn.length;
+    await broadcast.play(5);
+
+    expect(drawn.at(-1)!.zones.flyBottom).toBe(-2220);
+    expect(drawn).toHaveLength(whenStageLeft);
+  });
+
+  it("redraws the floor once when the window resizes while the stage is away, then stays still", async () => {
+    const stage = stubStage();
+    const broadcast = liveClock(90_000);
+    await renderWithWebgl();
+    stage.set(flySpace(), true);
+    stage.set(masthead(), true);
+    await broadcast.play();
+    stage.set(flySpace(), false);
+    stage.set(masthead(), false);
+    const whenStageLeft = drawn.length;
+
+    vi.stubGlobal("innerWidth", 812);
+    vi.stubGlobal("innerHeight", 375);
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    await broadcast.play(5);
+
+    expect(drawn).toHaveLength(whenStageLeft + 1);
+    expect(drawn.at(-1)!.viewport).toEqual({ width: 812, height: 375 });
+    expect(queue.size).toBe(0);
+  });
+
+  it("resumes at the current broadcast time when the masthead comes back", async () => {
+    const stage = stubStage();
+    const broadcast = liveClock(90_000); // Red room
+    await renderWithWebgl();
+    stage.set(flySpace(), true);
+    stage.set(masthead(), true);
+    await runFrame(0);
+    await runFrame(2500);
+    expect(drawn.at(-1)!.state.look.current).toBe("red-room");
+    expect(drawn.at(-1)!.master).toBe(1);
+
+    stage.set(flySpace(), false);
+    stage.set(masthead(), false);
+    const whenStageLeft = drawn.length;
+
+    // 4 minutes pass while the stage is away, well into Violet haze.
+    broadcast.advance(4 * 60_000);
+    await runFrame(242_500);
+    expect(drawn).toHaveLength(whenStageLeft);
+
+    stage.set(masthead(), true);
+    expect(queue.size).toBeGreaterThan(0);
+    await runFrame(242_600);
+
+    const resumed = drawn.at(-1)!;
+    expect(resumed.state.look.current).toBe("violet-haze");
+    expect(resumed.master).toBe(1);
+  });
+
+  it.each([
+    [
+      "reduced motion",
+      () => {
+        reducedMotion = stubMatchMedia(true);
+      },
+    ],
+    [
+      "Lights stored off",
+      () => {
+        localStorage.setItem("sound-city.lights.v1", "off");
+      },
+    ],
+  ])("draws nothing when the feed scrolls while the stage is away, under %s, until the stage is back", async (_name, arrange) => {
+    arrange();
+    const stage = stubStage();
+    await renderWithWebgl();
+    stage.set(flySpace(), true);
+    stage.set(masthead(), true);
+    stage.set(flySpace(), false);
+    stage.set(masthead(), false);
+    const whenStageLeft = drawn.length;
+
+    flySpace()!.getBoundingClientRect = () => rect(0, -400, 100, -120);
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+
+    expect(drawn).toHaveLength(whenStageLeft);
+    expect(queue.size).toBe(0);
+
+    stage.set(masthead(), true);
+
+    expect(drawn.length).toBeGreaterThan(whenStageLeft);
+    expect(drawn.at(-1)!.zones.flyBottom).toBe(-120);
+  });
+
+  it("keeps rendering at lg and up when the stage leaves the viewport, since the gutters stay lit", async () => {
+    vi.stubGlobal("innerWidth", 1440);
+    vi.stubGlobal("innerHeight", 900);
+    vi.stubGlobal("devicePixelRatio", 2);
+    const stage = stubStage();
+    const broadcast = liveClock(90_000);
+    await renderWithWebgl();
+    stage.set(flySpace(), true);
+    stage.set(masthead(), true);
+    await broadcast.play();
+
+    stage.set(flySpace(), false);
+    stage.set(masthead(), false);
+    const whenStageLeft = drawn.length;
+    await broadcast.play(5);
+
+    expect(queue.size).toBeGreaterThan(0);
+    expect(drawn.length).toBeGreaterThan(whenStageLeft);
+  });
+
+  it("picks rendering back up when the window widens past lg while the stage is away", async () => {
+    const stage = stubStage();
+    const broadcast = liveClock(90_000);
+    await renderWithWebgl();
+    stage.set(flySpace(), true);
+    stage.set(masthead(), true);
+    await broadcast.play();
+    stage.set(flySpace(), false);
+    stage.set(masthead(), false);
+    expect(queue.size).toBe(0);
+    const whenStageLeft = drawn.length;
+
+    vi.stubGlobal("innerWidth", 1440);
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    await broadcast.play(3);
+
+    expect(queue.size).toBeGreaterThan(0);
+    expect(drawn.length).toBeGreaterThan(whenStageLeft);
+  });
+});
