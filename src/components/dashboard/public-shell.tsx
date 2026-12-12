@@ -107,7 +107,7 @@ function LightsButton() {
 
 function LargeMasthead() {
   return (
-    <header id="dashboard" className="rise scroll-mt-6 border-b-2 border-rule-strong pb-7">
+    <header id="dashboard" data-rig-stage className="rise scroll-mt-6 border-b-2 border-rule-strong pb-7">
       <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="font-mono text-label uppercase tracking-[0.34em] text-signal">
@@ -308,6 +308,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
               <div
                 aria-hidden
                 data-rig-zone="open"
+                data-rig-stage
                 className="h-[min(22vh,180px)] lg:h-[min(30vh,260px)]"
               />
               <LargeMasthead />

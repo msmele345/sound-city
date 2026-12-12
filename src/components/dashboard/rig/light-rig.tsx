@@ -13,7 +13,7 @@ import {
 import { StillRig } from "./still-rig";
 import { useLights, useReducedMotion } from "./use-lights";
 import type { RigFrame, WebglRenderer } from "./webgl-renderer";
-import { measureZones, zonesEqual, type RigZones } from "./zones";
+import { lgMinWidthPx, measureZones, zonesEqual, type RigZones } from "./zones";
 
 /**
  * What draws the rig: nothing but the dark room while the renderer loads, then
@@ -27,6 +27,8 @@ const arriveMs = 2400;
 const lightsOffMs = 1000;
 /** The canvas is half resolution: backing pixels per CSS pixel, per device pixel. */
 const renderScale = 0.5;
+/** Below lg: backing pixels per CSS pixel, per device pixel; lower than the desktop's half resolution. */
+const phoneRenderScale = 0.3;
 /** Hard cap on the WebGL loop: at most 30 frames per second. */
 const frameIntervalMs = 1000 / 30;
 
@@ -138,6 +140,8 @@ export function LightRig() {
     let lastKey: DrawKey | null = null;
     let lastDrawnAt: number | null = null;
     let lastLook: LookId | null = null;
+    let stageObserver: IntersectionObserver | null = null;
+    let stageOnScreen = true;
 
     // Effective output weights for monotonic handoffs between transitions.
     let currentMaster = 0;
@@ -157,9 +161,27 @@ export function LightRig() {
 
     const isHidden = () => document.visibilityState === "hidden";
 
+    // A renderer with a live context in a visible tab.
+    const canDraw = () => renderer !== null && !contextLost && !isHidden();
+
+    const viewportSize = () => {
+      const { documentElement } = document;
+      return {
+        width: documentElement.clientWidth || window.innerWidth,
+        height: documentElement.clientHeight || window.innerHeight,
+      };
+    };
+
+    const isPhone = () => viewportSize().width < lgMinWidthPx;
+
+    // Below lg the gutters are dark, so once the fly space and the large
+    // masthead have both left the viewport nothing lit is showing.
+    const offstage = () => isPhone() && !stageOnScreen;
+
     const needsLoop = () =>
       !contextLost &&
       !isHidden() &&
+      !offstage() &&
       (modeFor(active) === "show" || transition !== null);
 
     const stop = () => {
@@ -183,12 +205,9 @@ export function LightRig() {
       houseWeight: number,
     ) => {
       if (!renderer) return;
-      const { documentElement } = document;
-      const viewport = {
-        width: documentElement.clientWidth || window.innerWidth,
-        height: documentElement.clientHeight || window.innerHeight,
-      };
-      const scale = renderScale * (window.devicePixelRatio || 1);
+      const viewport = viewportSize();
+      const scale =
+        (isPhone() ? phoneRenderScale : renderScale) * (window.devicePixelRatio || 1);
       const width = Math.max(1, Math.round(viewport.width * scale));
       const height = Math.max(1, Math.round(viewport.height * scale));
       // Resizing the backing store clears it, so it always draws again.
@@ -232,8 +251,30 @@ export function LightRig() {
       reportLook(state.look.current);
     };
 
+    // The frame the loop draws, given where the Lights easing has got to.
+    const loopDrawMode = (): RigMode =>
+      currentShowWeight === 0 && modeFor(active) === "house" ? "house" : "show";
+
+    // On leaving the stage, or resizing while it is away: one frame of the page
+    // as it lies now, so the frame left behind is the floor and never the lit
+    // top of the page behind the feed.
+    const drawOffstageFrame = () => {
+      if (!canDraw()) return;
+      if (modeFor(active) === "still") {
+        renderFrame(stillEpochMs, "still", 1, 1, 0);
+      } else {
+        renderFrame(
+          currentEpoch(),
+          loopDrawMode(),
+          currentMaster,
+          currentShowWeight,
+          currentHouseWeight,
+        );
+      }
+    };
+
     const drawStatic = () => {
-      if (!renderer || contextLost || isHidden()) return;
+      if (!canDraw() || offstage()) return;
       const currentMode = modeFor(active);
       if (currentMode === "still") {
         renderFrame(stillEpochMs, "still", 1, 1, 0);
@@ -285,7 +326,7 @@ export function LightRig() {
 
     const tick = (timestamp: number) => {
       handle = 0;
-      if (!renderer || contextLost || isHidden()) return;
+      if (!canDraw() || offstage()) return;
 
       if (lastDrawnAt !== null && timestamp - lastDrawnAt < frameIntervalMs) {
         schedule();
@@ -327,11 +368,9 @@ export function LightRig() {
         }
       }
 
-      const drawMode: RigMode =
-        currentShowWeight === 0 && modeFor(active) === "house" ? "house" : "show";
       renderFrame(
         epochMs,
-        drawMode,
+        loopDrawMode(),
         currentMaster,
         currentShowWeight,
         currentHouseWeight,
@@ -395,12 +434,9 @@ export function LightRig() {
       }
     };
 
-    const onVisibilityChange = () => {
-      if (isHidden()) {
-        stop();
-        return;
-      }
-      if (!renderer || contextLost) return;
+    // Back from a hidden tab or from off stage: nothing replays, the show is
+    // simply wherever the broadcast clock says it is.
+    const resume = () => {
       lastDrawnAt = null;
       if (
         transition !== null &&
@@ -411,8 +447,22 @@ export function LightRig() {
       resumeOrDrawStatic();
     };
 
-    const onLayoutChange = () => {
-      if (handle === 0 && !needsLoop()) drawStatic();
+    const onVisibilityChange = () => {
+      if (isHidden()) {
+        stop();
+        return;
+      }
+      if (!renderer || contextLost) return;
+      resume();
+    };
+
+    const onLayoutChange = (event: Event) => {
+      if (offstage()) {
+        stop();
+        if (event.type === "resize") drawOffstageFrame();
+        return;
+      }
+      if (handle === 0 && canDraw()) resume();
     };
 
     const onLost = (event: Event) => {
@@ -445,6 +495,25 @@ export function LightRig() {
       controllerRef.current = { sync };
       active = latest.current;
       stillEpochMs = mountEpoch();
+
+      if (typeof IntersectionObserver !== "undefined") {
+        const onScreen = new Set<Element>();
+        stageObserver = new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) onScreen.add(entry.target);
+            else onScreen.delete(entry.target);
+          }
+          const wasOffstage = offstage();
+          stageOnScreen = onScreen.size > 0;
+          if (offstage()) {
+            stop();
+            if (!wasOffstage) drawOffstageFrame();
+          } else if (wasOffstage && canDraw()) resume();
+        });
+        for (const target of document.querySelectorAll("[data-rig-stage]")) {
+          stageObserver.observe(target);
+        }
+      }
 
       canvas.addEventListener("webglcontextlost", onLost);
       canvas.addEventListener("webglcontextrestored", onRestored);
@@ -479,6 +548,7 @@ export function LightRig() {
       cancelled = true;
       controllerRef.current = null;
       stop();
+      stageObserver?.disconnect();
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onRestored);
       document.removeEventListener("visibilitychange", onVisibilityChange);
