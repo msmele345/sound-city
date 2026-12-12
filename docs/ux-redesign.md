@@ -166,7 +166,9 @@ The fly space (`min(30vh, 260px)` at `lg` and up, `min(22vh, 180px)` below) is
 part of the layout on first paint, so the rig arriving never shifts anything.
 Events, Artists, Venues, and Saved have no rig and no fly space.
 `?rig-at=<seconds>` pins the **broadcast program** time outside production
-(`?rig-at=200` shows Violet haze).
+(`?rig-at=200` shows Violet haze). See
+[screenshot-fixture.md](screenshot-fixture.md#pinning-the-rig-with-rig-at) for
+the look windows and the pins the shot lists use.
 
 **Renderers.** After mount, the rig draws with a lazily loaded WebGL2 renderer
 (`rig/webgl-renderer.ts`, about 5.5 kB gzipped against a 12 kB budget). The CSS still takes over when
@@ -204,9 +206,10 @@ jsdom has no WebGL2, so component tests get the still.
   time per frame at 1440×900, and checks the phone stop at 375×812. See
   [screenshot-fixture.md](screenshot-fixture.md#rig-cost-checks).
 - **Pixel check.** `npm run rig:ceilings` hides the interface with
-  `visibility: hidden`, pins each look, and checks the brightest pixel in every
-  zone against its ceiling, the median luminance in the top 32px of floor
-  against its lower bound, and 4px luminance steps across every zone edge at
+  `visibility: hidden`, pins each look at mid-hold and each pair of looks at
+  mid-crossfade, and checks the brightest pixel in every zone against its
+  ceiling, the median luminance in the top 32px of floor against its lower
+  bound, and 4px luminance steps across every zone edge at
   1440×900, 1024×768, and 375×812, at the top of the page and scrolled into the
   feed, for both renderers. See
   [screenshot-fixture.md](screenshot-fixture.md#rig-pixel-ceiling-check).
