@@ -1,6 +1,7 @@
 import {
   clampToCeiling,
   contrastRatio,
+  interpolateOklch,
   linearSrgbToOklch,
   oklchCss,
   oklchToLinearSrgb,
@@ -199,5 +200,35 @@ describe("softClampToCeiling", () => {
 describe("oklchCss", () => {
   it("writes a CSS oklch() value at the given alpha", () => {
     expect(oklchCss({ l: 0.6, c: 0.23, h: 27 }, 0.5)).toBe("oklch(0.6 0.23 27 / 0.5)");
+  });
+});
+
+describe("interpolateOklch", () => {
+  it("returns the endpoints at t = 0 and t = 1", () => {
+    const a: Oklch = { l: 0.6, c: 0.23, h: 27 };
+    const b: Oklch = { l: 0.55, c: 0.25, h: 300 };
+    expect(interpolateOklch(a, b, 0)).toEqual(a);
+    expect(interpolateOklch(a, b, 1)).toEqual(b);
+  });
+
+  it("interpolates lightness, chroma, and hue along the shortest arc across 0/360", () => {
+    // Red (27°) to violet (300°): shortest arc is -87° through 0°/360°, midpoint at 343.5°.
+    const red: Oklch = { l: 0.6, c: 0.23, h: 27 };
+    const violet: Oklch = { l: 0.55, c: 0.25, h: 300 };
+    const mid = interpolateOklch(red, violet, 0.5);
+    expect(mid.l).toBeCloseTo(0.575, 6);
+    expect(mid.c).toBeCloseTo(0.24, 6);
+    expect(mid.h).toBeCloseTo(343.5, 4);
+
+    // Reverse direction follows the exact same shortest arc in reverse.
+    const reverseMid = interpolateOklch(violet, red, 0.5);
+    expect(reverseMid.h).toBeCloseTo(343.5, 4);
+  });
+
+  it("keeps the chromatic hue when interpolating to or from an achromatic grey", () => {
+    const grey: Oklch = { l: 0.5, c: 0, h: 64 };
+    const violet: Oklch = { l: 0.55, c: 0.25, h: 300 };
+    expect(interpolateOklch(grey, violet, 0.5).h).toBeCloseTo(300, 4);
+    expect(interpolateOklch(violet, grey, 0.5).h).toBeCloseTo(300, 4);
   });
 });

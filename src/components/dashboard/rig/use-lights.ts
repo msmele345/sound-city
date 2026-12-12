@@ -37,3 +37,29 @@ export function useLights() {
   const on = useSyncExternalStore(subscribe, readStoredLights, readServerLights);
   return { on, setOn: writeStoredLights };
 }
+
+const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
+
+function subscribeReducedMotion(listener: () => void) {
+  const mql = window.matchMedia?.(reducedMotionQuery);
+  if (!mql) return () => {};
+  mql.addEventListener("change", listener);
+  return () => mql.removeEventListener("change", listener);
+}
+
+function readReducedMotion() {
+  return window.matchMedia?.(reducedMotionQuery)?.matches ?? false;
+}
+
+function readServerReducedMotion() {
+  return false;
+}
+
+/** Whether the listener prefers reduced motion. Reacts live to OS/browser changes. */
+export function useReducedMotion() {
+  return useSyncExternalStore(
+    subscribeReducedMotion,
+    readReducedMotion,
+    readServerReducedMotion,
+  );
+}

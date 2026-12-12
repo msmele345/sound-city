@@ -63,6 +63,10 @@ uniform vec3 uHaze;
 uniform vec3 uFloorHaze;   // calibrated floor tint in haze color x density x master
 uniform vec3 uFloorBars;   // calibrated gutter spill in bar color x level x master
 uniform vec2 uBarCount;    // bars on the left, on the right
+uniform vec4 uBarLevelsL;  // 4 left bar intensities (outer to inner)
+uniform vec4 uBarLevelsR;  // 4 right bar intensities (outer to inner)
+uniform vec3 uBeamPose[14];// (panRad, tiltRad, intensity): 7 left, 7 right
+uniform float uHazeDrift;  // periodic haze phase in radians (0..2pi)
 
 const float HEADROOM = ${renderHeadroom.toFixed(3)};
 const float KNEE = ${softClampKnee.toFixed(3)};
@@ -175,18 +179,22 @@ float frameGlow(vec2 p) {
 }
 
 // A fan of seven soft cones from one fixture. sigma is the cone's half-width.
-float beamFan(vec2 p, vec2 origin, float base, float sigma, float reach) {
+// Each beam pose is (panRad, tiltRad, intensity).
+float beamFan(vec2 p, vec2 origin, int offset, float sigma, float reach) {
   vec2 v = p - origin;
   float sum = 0.0;
   for (int i = 0; i < 7; i++) {
-    float angle = base + (float(i) - 3.0) * 0.13;
+    vec3 pose = uBeamPose[offset + i];
+    if (pose.z <= 0.0) continue;
+    float angle = pose.x;
+    float beamReach = reach * (1.0 + 0.45 * sin(pose.y));
     vec2 dir = vec2(sin(angle), cos(angle));
     float along = dot(v, dir);
     if (along <= 0.0) continue;
     float across = abs(v.x * dir.y - v.y * dir.x);
     float phi = across / (along + 28.0);
     float cone = exp(-(phi * phi) / (sigma * sigma));
-    sum += cone * exp(-along / reach) * smoothstep(0.0, 36.0, along);
+    sum += pose.z * cone * exp(-along / beamReach) * smoothstep(0.0, 36.0, along);
   }
   return sum;
 }
@@ -201,8 +209,8 @@ float barGlow(vec2 p) {
   for (int i = 0; i < 4; i++) {
     // Keep the innermost bar 36px from the column so its halo feathers cleanly into the floor.
     float centre = 12.0 + 48.0 * float(i);
-    if (float(i) < uBarCount.x) sum += barProfile(p.x - centre);
-    if (float(i) < uBarCount.y) sum += barProfile(uCss.x - p.x - centre);
+    if (float(i) < uBarCount.x) sum += barProfile(p.x - centre) * uBarLevelsL[i];
+    if (float(i) < uBarCount.y) sum += barProfile(uCss.x - p.x - centre) * uBarLevelsR[i];
   }
   // Brightest at the top of the wall, falling off as it runs down.
   return sum * (0.18 + 0.82 * exp(-p.y / (0.5 * uCss.y)));
@@ -222,6 +230,7 @@ void main() {
   vec3 bg = background(p);
 
   vec3 light = vec3(0.0);
+  vec2 drift = vec2(cos(uHazeDrift), sin(uHazeDrift)) * 0.65;
   light += uFrame * frameGlow(p);
   light += uBars * barGlow(p);
   if (uBeams.r + uBeams.g + uBeams.b > 0.0 || uHaze.r + uHaze.g + uHaze.b > 0.0) {
@@ -234,11 +243,11 @@ void main() {
     float hazeDrop = exp(-max(p.y - 0.44 * stage, 0.0) / (0.29 * stage));
     vec2 left = vec2(uCss.x * 0.4, fixtureY);
     vec2 right = vec2(uCss.x * 0.6, fixtureY);
-    float tight = beamFan(p, left, 0.5, 0.04, reach) + beamFan(p, right, -0.5, 0.04, reach);
-    float wide = beamFan(p, left, 0.5, 0.15, reach * 1.1) + beamFan(p, right, -0.5, 0.15, reach * 1.1);
+    float tight = beamFan(p, left, 0, 0.04, reach) + beamFan(p, right, 7, 0.04, reach);
+    float wide = beamFan(p, left, 0, 0.15, reach * 1.1) + beamFan(p, right, 7, 0.15, reach * 1.1);
     light += uBeams * tight * 1.15 * beamDrop;
     // Haze shows only where a beam lights it.
-    float haze = 0.35 + 1.3 * fbm(p / 170.0);
+    float haze = 0.35 + 1.3 * fbm(p / 170.0 + drift);
     light += uHaze * wide * haze * 0.26 * hazeDrop;
   }
 
@@ -255,7 +264,7 @@ void main() {
     : 0.0;
   float totalSpill = 1.0 - (1.0 - topSpill) * (1.0 - sideSpill);
   vec3 spillColor = (uFloorHaze * topSpill + uFloorBars * sideSpill) / max(topSpill + sideSpill, 1e-4);
-  float roomNoise = 0.9 + 0.2 * fbm(p / 220.0);
+  float roomNoise = 0.9 + 0.2 * fbm(p / 220.0 + drift * 0.5);
   light += spillColor * totalSpill * 0.96 * roomNoise;
 
   // Blend smoothly between zone ceilings in log-luminance space. Each feather
@@ -297,6 +306,10 @@ const uniformNames = [
   "uFloorHaze",
   "uFloorBars",
   "uBarCount",
+  "uBarLevelsL",
+  "uBarLevelsR",
+  "uBeamPose",
+  "uHazeDrift",
 ] as const;
 
 type UniformName = (typeof uniformNames)[number];
@@ -387,12 +400,26 @@ export function createWebglRenderer(
 
   const bg = scaled(themeTokens.bg, 1);
   const bgDeep = scaled(themeTokens["bg-deep"], 1);
+  const beamPoseData = new Float32Array(14 * 3);
+  const degToRad = Math.PI / 180;
 
   return {
     draw({ state, zones, master, viewport }) {
       if (!resources) return;
       const { program, uniforms } = resources;
       const { column } = zones;
+      const avgBars =
+        state.bars.length > 0
+          ? state.bars.reduce((sum, level) => sum + level, 0) / state.bars.length
+          : 0;
+      const hasBeams = state.beams.some((beam) => beam.intensity > 0);
+      for (let i = 0; i < 14; i += 1) {
+        const beam = state.beams[i];
+        beamPoseData[i * 3] = beam ? beam.pan * degToRad : 0;
+        beamPoseData[i * 3 + 1] = beam ? beam.tilt * degToRad : 0;
+        beamPoseData[i * 3 + 2] = beam ? beam.intensity : 0;
+      }
+
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.useProgram(program);
       gl.uniform2f(uniforms.uBacking, canvas.width, canvas.height);
@@ -417,11 +444,11 @@ export function createWebglRenderer(
       );
       gl.uniform3f(
         uniforms.uBars,
-        ...scaled(state.colors.bars, state.bars.intensity * master),
+        ...scaled(state.colors.bars, avgBars > 0 ? master : 0),
       );
       gl.uniform3f(
         uniforms.uBeams,
-        ...scaled(state.colors.beams, state.beams.intensity * master, washPeak),
+        ...scaled(state.colors.beams, hasBeams ? master : 0, washPeak),
       );
       gl.uniform3f(
         uniforms.uHaze,
@@ -433,13 +460,29 @@ export function createWebglRenderer(
       );
       gl.uniform3f(
         uniforms.uFloorBars,
-        ...rgbTuple(scaleToLuminance(state.colors.bars, floorLightBudget * state.bars.intensity * master)),
+        ...rgbTuple(scaleToLuminance(state.colors.bars, floorLightBudget * avgBars * master)),
       );
       gl.uniform2f(
         uniforms.uBarCount,
         barCount(viewport.width, column.left),
         barCount(viewport.width, viewport.width - column.right),
       );
+      gl.uniform4f(
+        uniforms.uBarLevelsL,
+        state.bars[0] ?? 0,
+        state.bars[1] ?? 0,
+        state.bars[2] ?? 0,
+        state.bars[3] ?? 0,
+      );
+      gl.uniform4f(
+        uniforms.uBarLevelsR,
+        state.bars[4] ?? 0,
+        state.bars[5] ?? 0,
+        state.bars[6] ?? 0,
+        state.bars[7] ?? 0,
+      );
+      gl.uniform3fv(uniforms.uBeamPose, beamPoseData);
+      gl.uniform1f(uniforms.uHazeDrift, state.haze.drift * 2 * Math.PI);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
 

@@ -62,6 +62,12 @@ let renderer: WebglRenderer;
 let drawn: RigFrame[];
 let queue: Map<number, FrameRequestCallback>;
 let nextHandle: number;
+let rafCalls: number;
+let clockMs: number;
+let reducedMotion: {
+  matches: boolean;
+  set: (value: boolean) => void;
+};
 
 /** Run the animation frames that are due, at `t` ms, and let React settle. */
 async function runFrame(t: number) {
@@ -72,8 +78,51 @@ async function runFrame(t: number) {
   });
 }
 
-async function flushRealtimeFrames(times = 3) {
-  for (let i = 0; i < times; i++) await runFrame(0);
+async function flushRealtimeFrames(times = 3, stepMs = 50) {
+  for (let i = 0; i < times; i += 1) {
+    await runFrame(clockMs);
+    clockMs += stepMs;
+  }
+}
+
+function setVisibility(state: "visible" | "hidden") {
+  Object.defineProperty(document, "visibilityState", {
+    value: state,
+    configurable: true,
+  });
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+}
+
+function stubMatchMedia(initial = false) {
+  let matches = initial;
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    get matches() {
+      return query.includes("prefers-reduced-motion") ? matches : false;
+    },
+    media: query,
+    addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
+      if (query.includes("prefers-reduced-motion")) listeners.add(listener);
+    },
+    removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
+      listeners.delete(listener);
+    },
+  }));
+  return {
+    get matches() {
+      return matches;
+    },
+    set(next: boolean) {
+      matches = next;
+      act(() => {
+        for (const listener of listeners) {
+          listener({ matches: next } as MediaQueryListEvent);
+        }
+      });
+    },
+  };
 }
 
 function renderShell() {
@@ -102,7 +151,10 @@ beforeEach(() => {
   chunk.createWebglRenderer.mockReset().mockReturnValue(renderer);
   queue = new Map();
   nextHandle = 0;
+  rafCalls = 0;
+  clockMs = 0;
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    rafCalls += 1;
     queue.set(++nextHandle, callback);
     return nextHandle;
   });
@@ -110,6 +162,11 @@ beforeEach(() => {
     queue.delete(handle);
   });
   vi.stubGlobal("WebGL2RenderingContext", class {});
+  reducedMotion = stubMatchMedia(false);
+  Object.defineProperty(document, "visibilityState", {
+    value: "visible",
+    configurable: true,
+  });
   localStorage.clear();
   global.fetch = vi.fn().mockReturnValue(new Promise(() => {}));
   window.history.replaceState(null, "", "/?rig-at=90");
@@ -217,24 +274,24 @@ describe("what the renderer is asked to draw", () => {
     await flushRealtimeFrames();
 
     const frame = drawn.at(-1)!;
-    expect(frame.state.look.id).toBe("red-room");
-    expect(frame.state.frame.intensity).toBe(1);
-    expect(frame.state.beams.intensity).toBe(1);
+    expect(frame.state.look.current).toBe("red-room");
+    expect(frame.state.frame.intensity).toBeGreaterThan(0.5);
+    expect(frame.state.beams.every((b) => b.intensity > 0.5)).toBe(true);
+    expect(frame.state.bars.every((level) => level > 0)).toBe(true);
   });
 
-  it("draws house lights, whatever the program gives it, when Lights is off", async () => {
-    const user = userEvent.setup({ delay: null });
+  it("parks house lights directly when Lights was stored off, with no animation loop", async () => {
+    localStorage.setItem("sound-city.lights.v1", "off");
     await renderWithWebgl();
-    await flushRealtimeFrames();
-
-    await user.click(screen.getByRole("button", { name: "Lights" }));
-    await flushRealtimeFrames();
 
     expect(rigLayer()).toHaveAttribute("data-rig-mode", "house");
-    const { state, master } = drawn.at(-1)!;
+    expect(rafCalls).toBe(0);
+    expect(queue.size).toBe(0);
+    expect(drawn).toHaveLength(1);
+    const { state, master } = drawn[0]!;
     expect(state.frame.intensity).toBe(0.15);
-    expect(state.beams.intensity).toBe(0);
-    expect(state.bars.intensity).toBe(0);
+    expect(state.beams.every((b) => b.intensity === 0)).toBe(true);
+    expect(state.bars.every((level) => level === 0)).toBe(true);
     expect(state.haze.density).toBe(0);
     expect(master).toBe(1);
   });
@@ -287,23 +344,135 @@ describe("what the renderer is asked to draw", () => {
     expect(frame.scale).toBe(1);
   });
 
-  it("redraws when the page moves under it, and only then", async () => {
+  it("redraws when the page moves under it, and skips redundant draws when pinned and settled", async () => {
     await renderWithWebgl();
-    await flushRealtimeFrames();
+    await runFrame(0);
+    await runFrame(2500);
     const settled = drawn.length;
 
-    await flushRealtimeFrames(5);
+    await runFrame(2600);
+    await runFrame(2700);
+    await runFrame(2800);
     expect(drawn).toHaveLength(settled);
 
     flySpace()!.getBoundingClientRect = () => rect(0, 0, 100, 120);
-    await flushRealtimeFrames(2);
+    await runFrame(2900);
 
     expect(drawn.length).toBeGreaterThan(settled);
     expect(drawn.at(-1)!.zones.flyBottom).toBe(120);
   });
 });
 
-describe("arrival", () => {
+describe("moving show loop, hidden tab, and reduced motion", () => {
+  it("caps rendering at 30 fps even when animation frames arrive at 60 Hz", async () => {
+    let now = 10_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    window.history.replaceState(null, "", "/");
+
+    await renderWithWebgl();
+    drawn.length = 0;
+
+    // Drive 60 frames over 1 second (~16.67 ms apart).
+    for (let i = 0; i < 60; i += 1) {
+      const t = (i * 1000) / 60;
+      now = 10_000 + t;
+      await runFrame(t);
+    }
+
+    expect(drawn.length).toBeLessThanOrEqual(30);
+    expect(drawn.length).toBeGreaterThanOrEqual(20);
+    // Live broadcast time actually moved the beams across the second.
+    expect(drawn.at(-1)!.state.beams[0]!.pan).not.toBe(drawn[0]!.state.beams[0]!.pan);
+  });
+
+  it("stops rendering when the tab is hidden and jumps to current broadcast time on return", async () => {
+    let now = 90_000; // Red room
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    window.history.replaceState(null, "", "/");
+
+    await renderWithWebgl();
+    await runFrame(0);
+    await runFrame(2500);
+    expect(drawn.at(-1)!.state.look.current).toBe("red-room");
+    expect(drawn.at(-1)!.master).toBe(1);
+
+    setVisibility("hidden");
+    expect(queue.size).toBe(0);
+    const countWhenHidden = drawn.length;
+
+    // 4 minutes pass while hidden — well into Violet haze.
+    now += 4 * 60_000;
+    await runFrame(242_500);
+    expect(drawn).toHaveLength(countWhenHidden);
+
+    setVisibility("visible");
+    expect(queue.size).toBeGreaterThan(0);
+    await runFrame(242_600);
+
+    const resumed = drawn.at(-1)!;
+    expect(resumed.state.look.current).toBe("violet-haze");
+    expect(resumed.master).toBe(1);
+    expect(rigLayer()).toHaveAttribute("data-look", "violet-haze");
+  });
+
+  it("draws one still frame with no animation frame loop under reduced motion", async () => {
+    const now = 200_000; // Violet haze
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    window.history.replaceState(null, "", "/");
+    reducedMotion = stubMatchMedia(true);
+
+    await renderWithWebgl();
+
+    expect(rafCalls).toBe(0);
+    expect(queue.size).toBe(0);
+    expect(drawn).toHaveLength(1);
+    const frame = drawn[0]!;
+    expect(frame.master).toBe(1);
+    expect(frame.state.look.current).toBe("violet-haze");
+    expect(frame.state.look.crossfade).toBe(0);
+    expect(frame.state.frame.intensity).toBe(1);
+    expect(frame.state.bars).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+    expect(frame.state.haze).toEqual({ density: 1, drift: 0 });
+    expect(rigLayer()).toHaveAttribute("data-rig-mode", "still");
+
+    // Scrolling updates zone measurements without starting a loop.
+    flySpace()!.getBoundingClientRect = () => rect(0, 0, 100, 120);
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+    expect(rafCalls).toBe(0);
+    expect(drawn.at(-1)!.zones.flyBottom).toBe(120);
+  });
+
+  it("reacts live when reduced motion turns on and off while the page is open", async () => {
+    let now = 90_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    window.history.replaceState(null, "", "/");
+
+    await renderWithWebgl();
+    await runFrame(0);
+    await runFrame(2500);
+    expect(queue.size).toBeGreaterThan(0);
+
+    // Turn reduce motion ON while running: loop stops immediately and renders a still frame.
+    reducedMotion.set(true);
+    expect(queue.size).toBe(0);
+    expect(rigLayer()).toHaveAttribute("data-rig-mode", "still");
+    expect(drawn.at(-1)!.state.frame.intensity).toBe(1);
+    expect(drawn.at(-1)!.state.haze.drift).toBe(0);
+
+    // Turn reduce motion OFF: moving loop resumes immediately, already lit.
+    now += 5000;
+    reducedMotion.set(false);
+    expect(rigLayer()).toHaveAttribute("data-rig-mode", "show");
+    expect(queue.size).toBeGreaterThan(0);
+    await runFrame(7500);
+    expect(drawn.at(-1)!.master).toBe(1);
+    expect(drawn.at(-1)!.state.haze.drift).toBeGreaterThan(0);
+  });
+});
+
+describe("arrival and Lights easing", () => {
   it("rises out of the dark room over 2.4 seconds, and never dips", async () => {
     await renderWithWebgl();
     const times = [0, 300, 600, 1200, 1800, 2400, 3000];
@@ -316,38 +485,141 @@ describe("arrival", () => {
     expect(masters).toEqual([...masters].sort((a, b) => a - b));
   });
 
-  it("arrives in one step under reduced motion", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("prefers-reduced-motion"),
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-    await renderWithWebgl();
-    await runFrame(0);
-    await runFrame(100);
-
-    expect(drawn.map((frame) => frame.master)).toEqual([1]);
-  });
-
-  it("fades the show up again when Lights comes back on, but house lights appear at once", async () => {
+  it("eases Lights off to house lights over 1 s, renders one parked frame, and stops the loop", async () => {
     const user = userEvent.setup({ delay: null });
     await renderWithWebgl();
-    for (const t of [0, 2400, 2500]) await runFrame(t);
+    await runFrame(0);
+    await runFrame(2400);
+    const fullShow = drawn.at(-1)!;
+    drawn.length = 0;
+
+    await user.click(screen.getByRole("button", { name: "Lights" }));
+    expect(rigLayer()).toHaveAttribute("data-rig-mode", "house");
+
+    for (const t of [3000, 3250, 3500, 3750, 4000]) {
+      await runFrame(t);
+    }
+
+    // Intermediate frames eased down smoothly between full show and house lights.
+    const frames = drawn.map((f) => f.state.frame.intensity);
+    expect(frames.some((v) => v > 0.15 && v < fullShow.state.frame.intensity)).toBe(true);
+    expect(frames).toEqual([...frames].sort((a, b) => b - a));
+
+    // Final parked frame is exact house lights, and the animation loop is stopped.
+    const parked = drawn.at(-1)!;
+    expect(parked.master).toBe(1);
+    expect(parked.state.frame.intensity).toBe(0.15);
+    expect(parked.state.bars.every((level) => level === 0)).toBe(true);
+    expect(parked.state.beams.every((b) => b.intensity === 0)).toBe(true);
+    expect(parked.state.haze.density).toBe(0);
+    expect(queue.size).toBe(0);
+  });
+
+  it("fades the show smoothly back up from house lights when Lights comes back on", async () => {
+    const user = userEvent.setup({ delay: null });
+    await renderWithWebgl();
+    await runFrame(0);
+    await runFrame(2400);
 
     await user.click(screen.getByRole("button", { name: "Lights" }));
     await runFrame(3000);
-    expect(drawn.at(-1)!.master).toBe(1);
+    await runFrame(4000);
+    expect(queue.size).toBe(0);
+    drawn.length = 0;
 
     await user.click(screen.getByRole("button", { name: "Lights" }));
-    await runFrame(4000);
-    const restart = drawn.at(-1)!.master;
-    await runFrame(5000);
-    await runFrame(6500);
-
-    expect(restart).toBe(0);
-    expect(drawn.at(-1)!.master).toBe(1);
     expect(rigLayer()).toHaveAttribute("data-rig-mode", "show");
+    expect(queue.size).toBeGreaterThan(0);
+
+    for (const t of [5000, 5600, 6200, 7400]) {
+      await runFrame(t);
+    }
+
+    const beamLevels = drawn.map((f) => f.state.beams[0]!.intensity);
+    const frameLevels = drawn.map((f) => f.state.frame.intensity);
+    expect(beamLevels[0]).toBe(0);
+    expect(beamLevels.some((v) => v > 0 && v < beamLevels.at(-1)!)).toBe(true);
+    expect(beamLevels).toEqual([...beamLevels].sort((a, b) => a - b));
+    // Frame never dips below house lights (0.15) when fading back up.
+    expect(Math.min(...frameLevels)).toBeGreaterThanOrEqual(0.15);
+    expect(frameLevels.at(-1)!).toBeGreaterThan(0.5);
+  });
+
+  it("eases monotonically down without surging when Lights turns off mid-arrival", async () => {
+    const user = userEvent.setup({ delay: null });
+    await renderWithWebgl();
+    // Advance only slightly into arrival so master is well below 0.5.
+    await runFrame(0);
+    await runFrame(200);
+    const midArrival = drawn.at(-1)!;
+    expect(midArrival.master).toBeGreaterThan(0);
+    expect(midArrival.master).toBeLessThan(0.4);
+    const startBeam = midArrival.state.beams[0]!.intensity * midArrival.master;
+    drawn.length = 0;
+
+    await user.click(screen.getByRole("button", { name: "Lights" }));
+    for (const t of [300, 500, 700, 900, 1100, 1300]) {
+      await runFrame(t);
+    }
+
+    const effectiveBeams = drawn.map((f) => f.state.beams[0]!.intensity * f.master);
+    expect(effectiveBeams[0]).toBeCloseTo(startBeam, 6);
+    expect(effectiveBeams.at(-1)).toBe(0);
+    // Strictly non-increasing: never surges upward before dropping to 0.
+    for (let i = 1; i < effectiveBeams.length; i += 1) {
+      expect(effectiveBeams[i]!).toBeLessThanOrEqual(effectiveBeams[i - 1]! + 1e-9);
+    }
+    expect(queue.size).toBe(0);
+  });
+
+  it("does not replay the Lights-on fade if the tab was hidden until after it elapsed", async () => {
+    const user = userEvent.setup({ delay: null });
+    let now = 90_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    window.history.replaceState(null, "", "/");
+
+    await renderWithWebgl();
+    await runFrame(0);
+    await runFrame(2400);
+    await user.click(screen.getByRole("button", { name: "Lights" }));
+    await runFrame(3000);
+    await runFrame(4000);
+    expect(queue.size).toBe(0);
+
+    // Click Lights on, then hide the tab before the first animation frame runs.
+    await user.click(screen.getByRole("button", { name: "Lights" }));
+    setVisibility("hidden");
+    expect(queue.size).toBe(0);
+    drawn.length = 0;
+
+    // 10 seconds pass while hidden (longer than the 2.4 s fade).
+    now += 10_000;
+    setVisibility("visible");
+    await runFrame(14_000);
+
+    const resumed = drawn.at(-1)!;
+    expect(resumed.master).toBe(1);
+    expect(resumed.state.beams[0]!.intensity).toBeGreaterThan(0.8);
+  });
+
+  it("switches Lights off and back on in one step with no animation loop under reduced motion", async () => {
+    const user = userEvent.setup({ delay: null });
+    reducedMotion = stubMatchMedia(true);
+    await renderWithWebgl();
+    expect(rafCalls).toBe(0);
+    expect(drawn).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "Lights" }));
+    expect(rafCalls).toBe(0);
+    expect(queue.size).toBe(0);
+    expect(drawn.at(-1)!.state.frame.intensity).toBe(0.15);
+    expect(drawn.at(-1)!.state.beams.every((b) => b.intensity === 0)).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Lights" }));
+    expect(rafCalls).toBe(0);
+    expect(queue.size).toBe(0);
+    expect(drawn.at(-1)!.state.frame.intensity).toBe(1);
+    expect(drawn.at(-1)!.state.beams.every((b) => b.intensity === 1)).toBe(true);
   });
 });
 

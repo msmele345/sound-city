@@ -1,15 +1,54 @@
-import { houseFrameColor, looks, type Look } from "./looks";
+import { interpolateOklch } from "./color";
+import { houseFrameColor, looks, type Look, type LookId } from "./looks";
 
 /** Each look holds for 3 minutes; the four of them make a 12-minute cycle. */
 const lookWindowMs = 180_000;
+const crossfadeMs = 10_000;
 const cycleMs = lookWindowMs * looks.length;
+
+/** 128 BPM phrase clock: 1 beat = 468.75 ms, 1 bar = 1.875 s. */
+const bpm = 128;
+const beatMs = 60_000 / bpm;
+const barMs = beatMs * 4;
+const phrase8Ms = barMs * 8;
+const phrase16Ms = barMs * 16;
+const hazeDriftPeriodMs = barMs * 32; // 60 s, divides the 720 s cycle 12 times
+
+/** House lights: the overhead frame stays dimly visible. */
+const houseFrameIntensity = 0.15;
+
+/** 4 bars per side (outer to inner), symmetrical left and right. */
+const barsPerSide = 4;
+/**
+ * 8-bar step chase per LED bar: rises over 2 bars, holds at peak for 1 full bar
+ * (1.875 s), falls over 2 bars, and rests for 3 bars. Holding at peak and trough
+ * keeps brightness reversals well outside any 1 s flash window.
+ */
+const barChaseSteps = [0.35, 0.68, 1, 1, 0.68, 0.35, 0.35, 0.35] as const;
+
+/** 7 beams per fan (left bank then right bank), crossing in a V. */
+const beamsPerSide = 7;
+const radToDeg = 180 / Math.PI;
+const fanBasePanDeg = 0.5 * radToDeg;
+const fanSpreadDeg = 0.13 * radToDeg;
+// Sweep between 13.6° and 28.6° across 8 bars (15° travel, max speed ~1.6°/s,
+// cap 12°/s) so the fans cross inward without grazing narrow phone gutters.
+const beamPanCenterOffsetDeg = -7.5;
+const beamPanSwingDeg = 7.5;
+const beamTiltSwingDeg = 12; // 0°..12° across 8 bars (max speed ~1.3°/s, cap 12°/s)
+
+const cosineEase = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * t);
+
+function wrapProgramMs(epochMs: number) {
+  return ((epochMs % cycleMs) + cycleMs) % cycleMs;
+}
 
 /**
  * The broadcast program's look at a wall-clock time. A pure function of time,
  * so every listener sees the same look at the same moment.
  */
 export function lookAt(epochMs: number): Look {
-  const programMs = ((epochMs % cycleMs) + cycleMs) % cycleMs;
+  const programMs = wrapProgramMs(epochMs);
   return looks[Math.floor(programMs / lookWindowMs)]!;
 }
 
@@ -29,42 +68,160 @@ export function pinnedEpochMs(
   return seconds * 1000;
 }
 
-/** House lights: the overhead frame stays dimly visible. */
-const houseFrameIntensity = 0.15;
+/** `show` is the moving broadcast program; `still` is a lit resting room; `house` is parked. */
+export type RigMode = "show" | "still" | "house";
 
-/** `show` is the full program; `house` is the parked, dim room. */
-export type RigMode = "show" | "house";
+export type BeamState = {
+  /** Horizontal sweep angle in degrees (positive points right from vertical). */
+  pan: number;
+  /** Vertical tilt in degrees. */
+  tilt: number;
+  /** Beam intensity, 0..1. */
+  intensity: number;
+};
 
 export type RigState = {
-  look: Look;
+  look: { current: LookId; next: LookId; crossfade: number };
   colors: Look["colors"];
   frame: { intensity: number };
-  bars: { intensity: number };
-  beams: { intensity: number };
-  haze: { density: number };
+  /** 8 intensities: 4 left (outer to inner), then 4 right (outer to inner). */
+  bars: readonly number[];
+  /** 14 beams: 7 left fan, then 7 right fan. */
+  beams: readonly BeamState[];
+  haze: { density: number; drift: number };
 };
+
+function makeBeams(panDeltaDeg: number, tiltDeg: number, intensity: number): BeamState[] {
+  const beams: BeamState[] = [];
+  for (let side = 0; side < 2; side += 1) {
+    const sign = side === 0 ? 1 : -1;
+    const basePan = sign * fanBasePanDeg + sign * panDeltaDeg;
+    for (let i = 0; i < beamsPerSide; i += 1) {
+      beams.push({
+        pan: basePan + (i - 3) * fanSpreadDeg,
+        tilt: tiltDeg,
+        intensity,
+      });
+    }
+  }
+  return beams;
+}
+
+function showBarsAt(programMs: number): number[] {
+  const barIndex = Math.floor(programMs / barMs);
+  const barFrac = (programMs % barMs) / barMs;
+  const ease = cosineEase(barFrac);
+  const stepCount = barChaseSteps.length;
+  const side: number[] = [];
+  for (let i = 0; i < barsPerSide; i += 1) {
+    // Space adjacent bars by 2 steps in the 8-bar table so one peak always walks
+    // cleanly across the wall and total gutter light stays steady.
+    const step = (((barIndex - 2 * i) % stepCount) + stepCount) % stepCount;
+    const nextStep = (step + 1) % stepCount;
+    const from = barChaseSteps[step]!;
+    const to = barChaseSteps[nextStep]!;
+    side.push(from + (to - from) * ease);
+  }
+  return [...side, ...side];
+}
+
+const fullBars: readonly number[] = [1, 1, 1, 1, 1, 1, 1, 1];
+const zeroBars: readonly number[] = [0, 0, 0, 0, 0, 0, 0, 0];
+const stillBeams: readonly BeamState[] = makeBeams(0, 0, 1);
+const zeroBeams: readonly BeamState[] = makeBeams(0, 0, 0);
 
 /**
  * What the rig shows at a wall-clock time. Pure: the same time and mode give
- * the same state. Levels run 0..1 and scale the look's own alphas.
+ * the same state, and `t` matches `t + 720 s`.
  */
 export function rigStateAt(epochMs: number, mode: RigMode): RigState {
-  const look = lookAt(epochMs);
-  const show: RigState = {
-    look,
-    colors: look.colors,
-    frame: { intensity: 1 },
-    bars: { intensity: 1 },
-    beams: { intensity: 1 },
-    haze: { density: 1 },
-  };
-  if (mode === "show") return show;
+  const programMs = wrapProgramMs(epochMs);
+  const lookIndex = Math.floor(programMs / lookWindowMs);
+  const current = looks[lookIndex]!;
+  const next = looks[(lookIndex + 1) % looks.length]!;
+
+  if (mode === "still") {
+    return {
+      look: { current: current.id, next: next.id, crossfade: 0 },
+      colors: current.colors,
+      frame: { intensity: 1 },
+      bars: fullBars,
+      beams: stillBeams,
+      haze: { density: 1, drift: 0 },
+    };
+  }
+
+  if (mode === "house") {
+    return {
+      look: { current: current.id, next: next.id, crossfade: 0 },
+      colors: { ...current.colors, frame: houseFrameColor },
+      frame: { intensity: houseFrameIntensity },
+      bars: zeroBars,
+      beams: zeroBeams,
+      haze: { density: 0, drift: 0 },
+    };
+  }
+
+  const windowMs = programMs % lookWindowMs;
+  const fadeStartMs = lookWindowMs - crossfadeMs;
+  const crossfade =
+    windowMs < fadeStartMs
+      ? 0
+      : cosineEase((windowMs - fadeStartMs) / crossfadeMs);
+
+  const colors: Look["colors"] =
+    crossfade === 0
+      ? current.colors
+      : {
+          frame: interpolateOklch(current.colors.frame, next.colors.frame, crossfade),
+          bars: interpolateOklch(current.colors.bars, next.colors.bars, crossfade),
+          beams: interpolateOklch(current.colors.beams, next.colors.beams, crossfade),
+          haze: interpolateOklch(current.colors.haze, next.colors.haze, crossfade),
+        };
+
+  const phase16 = (programMs % phrase16Ms) / phrase16Ms;
+  const breath16 = 0.5 - 0.5 * Math.cos(2 * Math.PI * phase16);
+  const panWave = Math.cos((Math.PI * programMs) / phrase8Ms);
+
   return {
-    ...show,
-    colors: { ...look.colors, frame: houseFrameColor },
-    frame: { intensity: houseFrameIntensity },
-    bars: { intensity: 0 },
-    beams: { intensity: 0 },
-    haze: { density: 0 },
+    look: { current: current.id, next: next.id, crossfade },
+    colors,
+    frame: { intensity: 0.65 + 0.35 * breath16 },
+    bars: showBarsAt(programMs),
+    beams: makeBeams(
+      beamPanCenterOffsetDeg + beamPanSwingDeg * panWave,
+      beamTiltSwingDeg * breath16,
+      0.84 + 0.16 * (1 - breath16),
+    ),
+    haze: {
+      density: 0.86 + 0.14 * breath16,
+      drift: (programMs % hazeDriftPeriodMs) / hazeDriftPeriodMs,
+    },
+  };
+}
+
+/**
+ * Combine show and house light levels linearly so transitions between dark
+ * room, show, and house lights stay strictly monotonic with no overshoot or dip.
+ */
+export function mixWithHouse(
+  show: RigState,
+  house: RigState,
+  showWeight: number,
+  houseWeight = 1 - showWeight,
+): RigState {
+  const sw = Math.min(1, Math.max(0, showWeight));
+  const hw = Math.min(1, Math.max(0, houseWeight));
+  if (sw === 0 && hw === 1) return house;
+  if (sw === 1 && hw === 0) return show;
+  return {
+    look: show.look,
+    colors: show.colors,
+    frame: {
+      intensity: show.frame.intensity * sw + house.frame.intensity * hw,
+    },
+    bars: show.bars.map((level) => level * sw),
+    beams: show.beams.map((beam) => ({ ...beam, intensity: beam.intensity * sw })),
+    haze: { density: show.haze.density * sw, drift: show.haze.drift },
   };
 }
