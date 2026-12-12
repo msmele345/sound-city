@@ -252,8 +252,9 @@ rig resumes when they come back.
 - **Fallback.** A CSS still of the current look, built from static gradients.
   It is used when WebGL2 is missing, the chunk fails to load, or the context is
   lost, and the WebGL renderer takes back over when the context is restored.
-  The still paints only open zones (the fly space and gutters), so the floor
-  holds by construction.
+  The still paints the open zones (the fly space and gutters) plus a floor tint
+  in the current look's haze color whose peak luminance is computed with the
+  soft clamp and render headroom, so the floor holds by construction.
 - **Pinning.** `?rig-at=<seconds>` freezes program time for screenshots when
   `process.env.NODE_ENV !== "production"`. Production ignores it.
 
@@ -266,7 +267,7 @@ All rig code lives in `src/components/dashboard/rig/`:
 | `looks.ts` | The four looks as OKLCH data. The only place rig colors exist. |
 | `program.ts` | `rigStateAt(epochMs, mode)`, plus the broadcast and phrase clocks. |
 | `ceilings.ts` | Zone ceilings, derived from a mirror of the theme tokens. |
-| `color.ts` | OKLCH to linear sRGB, relative luminance, shortest-arc interpolation, `clampToCeiling`. |
+| `color.ts` | OKLCH to linear sRGB, relative luminance, shortest-arc interpolation, `clampToCeiling`, `softClampToCeiling`. |
 | `use-lights.ts` | The Lights preference (localStorage) and the reduce-motion subscription. |
 | `light-rig.tsx` | Client component: the layer, zone measurement, renderer choice, loop, master fade. |
 | `zones.ts` | Measures the zone rects the renderer and its ceilings follow. |
