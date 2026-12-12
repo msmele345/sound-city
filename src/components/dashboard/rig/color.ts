@@ -63,3 +63,29 @@ export function clampToCeiling(rgb: LinearRgb, ceiling: number): LinearRgb {
   const scale = ceiling / luminance;
   return { r: rgb.r * scale, g: rgb.g * scale, b: rgb.b * scale };
 }
+
+/** Fraction of a ceiling where soft clamping starts compressing light. */
+export const softClampKnee = 0.7;
+
+/**
+ * Compress linear light smoothly toward a luminance ceiling. Below the knee
+ * (`kneeRatio * ceiling`), the color is returned unchanged; above it, luminance
+ * eases toward the ceiling without exceeding it, scaling uniformly so hue holds.
+ */
+export function softClampToCeiling(
+  rgb: LinearRgb,
+  ceiling: number,
+  kneeRatio = softClampKnee,
+): LinearRgb {
+  if (ceiling <= 0) return { r: 0, g: 0, b: 0 };
+  const luminance = relativeLuminance(rgb);
+  const knee = ceiling * Math.min(1, Math.max(0, kneeRatio));
+  if (luminance <= knee) return rgb;
+  const headroom = ceiling - knee;
+  const target =
+    headroom <= 0
+      ? ceiling
+      : Math.min(ceiling, knee + (headroom * (luminance - knee)) / (luminance - knee + headroom));
+  const scale = target / luminance;
+  return { r: rgb.r * scale, g: rgb.g * scale, b: rgb.b * scale };
+}

@@ -1,6 +1,17 @@
 import { deflateSync } from "node:zlib";
 
-import { brightest, checkRegions, decodePng, type Rect } from "./rig-ceilings-plan";
+import {
+  brightest,
+  checkRegions,
+  decodePng,
+  edgeScanlines,
+  floorMinLuminance,
+  floorTopBand,
+  maxEdgeLuminanceStep,
+  maxLuminanceStep,
+  medianLuminance,
+  type Rect,
+} from "./rig-ceilings-plan";
 
 /** A PNG built by hand: 8-bit RGB, each row with the given filter byte. */
 function png(width: number, rows: number[][], filter = 0) {
@@ -109,5 +120,121 @@ describe("brightest", () => {
       brightest(image, { include: rect(0, 0, 4, 2), exclude: [rect(3, 1, 4, 2)] })
         .luminance,
     ).toBe(0);
+  });
+});
+
+describe("floorTopBand and medianLuminance", () => {
+  const zones = {
+    viewport: { width: 1000, height: 800 },
+    column: rect(100, 20, 900, 2000),
+    flyBottom: 200,
+    wordmark: rect(100, 224, 600, 340),
+    stripe: rect(100, 380, 900, 388),
+  };
+
+  it("picks the 32px floor band below the fly space, excluding wordmark and stripe", () => {
+    const band = floorTopBand(zones)!;
+
+    expect(band.include).toEqual(rect(100, 200, 900, 232));
+    expect(band.exclude).toEqual([zones.wordmark, zones.stripe]);
+  });
+
+  it("skips the top band once the fly space has scrolled off screen", () => {
+    expect(floorTopBand({ ...zones, flyBottom: -10 })).toBeNull();
+  });
+
+  it("places the floor minimum halfway from --color-bg to the floor ceiling", () => {
+    expect(floorMinLuminance).toBeGreaterThan(0.005);
+    expect(floorMinLuminance).toBeLessThan(0.0065);
+  });
+
+  it("computes median luminance while ignoring outliers and exclusions", () => {
+    // 5×1 strip: bytes [10, 20, 20, 20, 255]; median is byte 20 (~0.0070).
+    const pixels = new Uint8Array(5 * 4);
+    const greys = [10, 20, 20, 20, 255];
+    greys.forEach((v, i) => pixels.set([v, v, v, 255], i * 4));
+    const image = { width: 5, height: 1, pixels };
+
+    const median = medianLuminance(image, { include: rect(0, 0, 5, 1), exclude: [] });
+    const withoutBright = medianLuminance(image, {
+      include: rect(0, 0, 5, 1),
+      exclude: [rect(4, 0, 5, 1)],
+    });
+
+    expect(median).toBeCloseTo(0.006995, 5);
+    expect(withoutBright).toBeCloseTo(0.006995, 5);
+  });
+});
+
+describe("edgeScanlines and maxLuminanceStep", () => {
+  const zones = {
+    viewport: { width: 1000, height: 800 },
+    column: rect(100, 20, 900, 2000),
+    flyBottom: 200,
+    wordmark: rect(100, 230, 560, 420),
+    stripe: rect(100, 460, 900, 468),
+  };
+
+  it("builds scanlines crossing fly-to-floor, gutter-to-floor, and wordmark-to-floor edges", () => {
+    const lines = edgeScanlines(zones);
+    const edges = new Set(lines.map((line) => line.edge));
+
+    expect(edges).toEqual(new Set(["fly-floor", "gutter-floor", "wordmark-floor"]));
+    expect(lines.some((line) => line.edge === "fly-floor" && line.start < 200 && line.end > 200)).toBe(true);
+    expect(lines.some((line) => line.edge === "gutter-floor" && line.start < 100 && line.end > 100)).toBe(true);
+    expect(lines.some((line) => line.edge === "gutter-floor" && line.start < 900 && line.end > 900)).toBe(true);
+    expect(lines.some((line) => line.edge === "wordmark-floor" && line.axis === "x" && line.start < 560 && line.end > 560)).toBe(true);
+    expect(lines.some((line) => line.edge === "wordmark-floor" && line.axis === "y" && line.start < 230 && line.end > 230)).toBe(true);
+  });
+
+  it("omits fly and wordmark scanlines once scrolled into the feed, keeping gutters", () => {
+    const scrolled = {
+      ...zones,
+      flyBottom: -300,
+      wordmark: rect(100, -270, 560, -80),
+      stripe: rect(100, -40, 900, -32),
+    };
+    const edges = new Set(edgeScanlines(scrolled).map((line) => line.edge));
+
+    expect(edges).toEqual(new Set(["gutter-floor"]));
+  });
+
+  it("finds the largest luminance difference between pixels 4px apart along a scanline", () => {
+    // 10×1 row: first 5 pixels dark (byte 10), next 5 pixels bright (byte 80).
+    const pixels = new Uint8Array(10 * 4);
+    for (let x = 0; x < 10; x += 1) {
+      const v = x < 5 ? 10 : 80;
+      pixels.set([v, v, v, 255], x * 4);
+    }
+    const image = { width: 10, height: 1, pixels };
+
+    const step = maxLuminanceStep(image, {
+      edge: "gutter-floor",
+      axis: "x",
+      fixed: 0,
+      start: 0,
+      end: 9,
+    });
+
+    expect(step.diff).toBeGreaterThan(maxEdgeLuminanceStep);
+    expect(step.x).toBeGreaterThanOrEqual(1);
+    expect(step.x).toBeLessThanOrEqual(8);
+    expect(step.y).toBe(0);
+  });
+
+  it("reports zero step on a uniform scanline", () => {
+    const pixels = new Uint8Array(10 * 4);
+    for (let i = 0; i < 10; i += 1) pixels.set([18, 18, 18, 255], i * 4);
+    const image = { width: 10, height: 1, pixels };
+
+    const step = maxLuminanceStep(image, {
+      edge: "fly-floor",
+      axis: "x",
+      fixed: 0,
+      start: 0,
+      end: 9,
+    });
+
+    expect(step.diff).toBe(0);
   });
 });

@@ -5,6 +5,8 @@ import {
   oklchCss,
   oklchToLinearSrgb,
   relativeLuminance,
+  softClampKnee,
+  softClampToCeiling,
 } from "./color";
 import { looks, type Oklch } from "./looks";
 
@@ -63,23 +65,23 @@ function hueDistance(a: number, b: number) {
   return Math.min(d, 360 - d);
 }
 
-describe("clampToCeiling", () => {
-  const lookColors: Oklch[] = looks.flatMap((look) => Object.values(look.colors));
-  const outOfRange = [
-    { r: 4, g: 0.2, b: 0.1 },
-    { r: 0.3, g: 6, b: 2 },
-    { r: 9, g: 9, b: 9 },
-  ];
-  const samples = [
-    ...lookColors.map(oklchToLinearSrgb),
-    ...outOfRange,
-    white,
-  ];
-  const ceilings = [0.0083, 0.11, 0.231, 0.5, 1];
+const lookColors: Oklch[] = looks.flatMap((look) => Object.values(look.colors));
+const outOfRange = [
+  { r: 4, g: 0.2, b: 0.1 },
+  { r: 0.3, g: 6, b: 2 },
+  { r: 9, g: 9, b: 9 },
+];
+const clampSamples = [
+  ...lookColors.map(oklchToLinearSrgb),
+  ...outOfRange,
+  white,
+];
+const clampCeilings = [0.0083, 0.11, 0.231, 0.5, 1];
 
+describe("clampToCeiling", () => {
   it("never leaves a color brighter than the ceiling", () => {
-    for (const rgb of samples) {
-      for (const ceiling of ceilings) {
+    for (const rgb of clampSamples) {
+      for (const ceiling of clampCeilings) {
         const out = clampToCeiling(rgb, ceiling);
         expect(relativeLuminance(out)).toBeLessThanOrEqual(ceiling + 1e-9);
       }
@@ -108,6 +110,89 @@ describe("clampToCeiling", () => {
 
   it("leaves black alone at any ceiling", () => {
     expect(clampToCeiling({ r: 0, g: 0, b: 0 }, 0)).toEqual({ r: 0, g: 0, b: 0 });
+  });
+});
+
+describe("softClampToCeiling", () => {
+  it("leaves a color below the knee unchanged", () => {
+    const ceiling = 0.2;
+    const dim = { r: 0.05, g: 0.08, b: 0.04 };
+    expect(relativeLuminance(dim)).toBeLessThan(ceiling * softClampKnee);
+
+    expect(softClampToCeiling(dim, ceiling)).toEqual(dim);
+  });
+
+  it("never leaves a color brighter than the ceiling", () => {
+    for (const rgb of clampSamples) {
+      for (const ceiling of clampCeilings) {
+        const out = softClampToCeiling(rgb, ceiling);
+        expect(relativeLuminance(out)).toBeLessThanOrEqual(ceiling + 1e-12);
+      }
+    }
+  });
+
+  it("compresses smoothly above the knee instead of flat-topping at the ceiling", () => {
+    const ceiling = 0.231;
+    const atCeiling = { r: ceiling, g: ceiling, b: ceiling };
+    const out = softClampToCeiling(atCeiling, ceiling);
+
+    expect(relativeLuminance(out)).toBeGreaterThan(ceiling * softClampKnee);
+    expect(relativeLuminance(out)).toBeLessThan(ceiling);
+  });
+
+  it("keeps the hue of a chromatic color", () => {
+    for (const color of lookColors.filter((c) => c.c > 0.1)) {
+      const rgb = oklchToLinearSrgb(color);
+      for (const ceiling of [0.0083, 0.11, 0.231]) {
+        const out = linearSrgbToOklch(softClampToCeiling(rgb, ceiling));
+        expect(hueDistance(out.h, color.h)).toBeLessThan(0.5);
+      }
+    }
+  });
+
+  it("never gets darker as the input gets brighter", () => {
+    const scales = Array.from({ length: 120 }, (_, i) => (i / 10) ** 2 * 0.02);
+    for (const color of lookColors) {
+      const base = oklchToLinearSrgb(color);
+      for (const ceiling of [0.0083, 0.231]) {
+        let previous = -1;
+        for (const factor of scales) {
+          const scaled = { r: base.r * factor, g: base.g * factor, b: base.b * factor };
+          const out = relativeLuminance(softClampToCeiling(scaled, ceiling));
+          expect(out).toBeGreaterThanOrEqual(previous - 1e-12);
+          previous = out;
+        }
+      }
+    }
+  });
+
+  it("has no jump or kink at the knee", () => {
+    const epsilon = 1e-6;
+    for (const ceiling of [0.0083, 0.11, 0.231]) {
+      const knee = ceiling * softClampKnee;
+      const below = relativeLuminance(
+        softClampToCeiling({ r: knee - epsilon, g: knee - epsilon, b: knee - epsilon }, ceiling),
+      );
+      const at = relativeLuminance(
+        softClampToCeiling({ r: knee, g: knee, b: knee }, ceiling),
+      );
+      const above = relativeLuminance(
+        softClampToCeiling({ r: knee + epsilon, g: knee + epsilon, b: knee + epsilon }, ceiling),
+      );
+
+      expect(at).toBeCloseTo(knee, 10);
+      expect(Math.abs(at - below)).toBeLessThan(epsilon * 1.1);
+      expect(Math.abs(above - at)).toBeLessThan(epsilon * 1.1);
+      // Left and right derivatives match at 1, so there is no corner at the knee.
+      const leftSlope = (at - below) / epsilon;
+      const rightSlope = (above - at) / epsilon;
+      expect(rightSlope).toBeCloseTo(leftSlope, 3);
+    }
+  });
+
+  it("clamps to black at a zero ceiling and leaves black alone", () => {
+    expect(softClampToCeiling({ r: 0, g: 0, b: 0 }, 0)).toEqual({ r: 0, g: 0, b: 0 });
+    expect(softClampToCeiling(white, 0)).toEqual({ r: 0, g: 0, b: 0 });
   });
 });
 

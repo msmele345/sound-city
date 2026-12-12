@@ -1,5 +1,11 @@
 import { renderHeadroom, themeTokens, zoneCeilings } from "./ceilings";
-import { clampToCeiling, oklchToLinearSrgb, type LinearRgb } from "./color";
+import {
+  clampToCeiling,
+  oklchToLinearSrgb,
+  relativeLuminance,
+  softClampKnee,
+  type LinearRgb,
+} from "./color";
 import type { Oklch } from "./looks";
 import type { RigState } from "./program";
 import type { RigZones } from "./zones";
@@ -54,23 +60,49 @@ uniform vec3 uFrame;       // linear color x level x master
 uniform vec3 uBars;
 uniform vec3 uBeams;
 uniform vec3 uHaze;
+uniform vec3 uFloorHaze;   // calibrated floor tint in haze color x density x master
+uniform vec3 uFloorBars;   // calibrated gutter spill in bar color x level x master
 uniform vec2 uBarCount;    // bars on the left, on the right
 
 const float HEADROOM = ${renderHeadroom.toFixed(3)};
+const float KNEE = ${softClampKnee.toFixed(3)};
 // Half-res texel bleed: light never starts closer than this to a dimmer zone.
 const float INSET = 4.0;
 
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float ramp(float d, float inset, float f) { return smoothstep(inset, inset + f, d); }
 
+// Compress linear light smoothly toward a ceiling, matching softClampToCeiling in color.ts.
+vec3 softClamp(vec3 c, float ceiling) {
+  if (ceiling <= 0.0) return vec3(0.0);
+  float y = lum(c);
+  float knee = ceiling * KNEE;
+  if (y <= knee) return c;
+  float headroom = ceiling - knee;
+  float target = headroom <= 0.0
+    ? ceiling
+    : min(ceiling, knee + (headroom * (y - knee)) / (y - knee + headroom));
+  return c * (target / y);
+}
+
+// Blend between two luminance ceilings in log space so dark edges ease in
+// perceptually instead of dropping off a cliff at the low end.
+float mixCeil(float low, float high, float t) {
+  return exp(mix(log(low), log(high), t));
+}
+
+// Smooth interior weight of a rect: 0 outside (and within inset of any edge),
+// rounded at corners so brighter zones never stencil a rectangle into light.
+float boxWeight(vec2 p, vec4 r, float inset, float feather) {
+  float dx = min(p.x - r.x, r.z - p.x);
+  float dy = min(p.y - r.y, r.w - p.y);
+  return ramp(dx, inset, feather) * ramp(dy, inset, feather);
+}
+
 // Distance from p to the outside of a rect (0 inside).
 float outsideDistance(vec2 p, vec4 r) {
   vec2 d = max(vec2(r.x - p.x, r.y - p.y), vec2(p.x - r.z, p.y - r.w));
   return length(max(d, vec2(0.0)));
-}
-// Depth of p inside a rect (negative outside).
-float insideDistance(vec2 p, vec4 r) {
-  return min(min(p.x - r.x, r.z - p.x), min(p.y - r.y, r.w - p.y));
 }
 
 // The body background, repainted because the canvas is opaque. It mixes in a
@@ -112,16 +144,16 @@ float fbm(vec2 p) {
 // point above the stage.
 float frameGlow(vec2 p) {
   float stage = max(uStage, 120.0);
-  vec2 vanish = vec2(uCss.x * 0.5, -0.25 * stage);
-  vec2 center = vec2(uCss.x * 0.5, 0.46 * stage);
-  vec2 halfSize = vec2(min(uCss.x * 0.3, 400.0), 0.27 * stage);
+  vec2 vanish = vec2(uCss.x * 0.5, -0.22 * stage);
+  vec2 center = vec2(uCss.x * 0.5, 0.38 * stage);
+  vec2 halfSize = vec2(min(uCss.x * 0.3, 400.0), 0.22 * stage);
   float sum = 0.0;
   for (int i = 0; i < 4; i++) {
     float z = 1.0 + 0.4 * float(i) + 0.09 * float(i * i);
     vec2 c = vanish + (center - vanish) / z;
     vec2 q = abs(p - c) - halfSize / z;
     float d = abs(length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0));
-    float line = 0.95 / (1.0 + d * d / 2.25) + 0.4 * exp(-d / 12.0);
+    float line = 0.95 / (1.0 + d * d / 2.25) + 0.35 * exp(-d / 11.0);
     sum += line * (1.0 - 0.18 * float(i));
   }
   return sum;
@@ -146,13 +178,14 @@ float beamFan(vec2 p, vec2 origin, float base, float sigma, float reach) {
 
 float barProfile(float dx) {
   float a = abs(dx);
-  return exp(-a * a / 7.0) + 0.38 * exp(-a / 11.0);
+  return exp(-a * a / 7.0) + 0.22 * exp(-a / 7.5);
 }
 
 float barGlow(vec2 p) {
   float sum = 0.0;
   for (int i = 0; i < 4; i++) {
-    float centre = 24.0 + 48.0 * float(i);
+    // Keep the innermost bar 36px from the column so its halo feathers cleanly into the floor.
+    float centre = 12.0 + 48.0 * float(i);
     if (float(i) < uBarCount.x) sum += barProfile(p.x - centre);
     if (float(i) < uBarCount.y) sum += barProfile(uCss.x - p.x - centre);
   }
@@ -178,39 +211,56 @@ void main() {
   light += uBars * barGlow(p);
   if (uBeams.r + uBeams.g + uBeams.b > 0.0 || uHaze.r + uHaze.g + uHaze.b > 0.0) {
     float stage = max(uStage, 120.0);
-    float fixtureY = 0.2 * stage;
-    float reach = max(uCss.y * 0.8, 360.0);
-    // Beams and haze die away below the stage, so the floor reads as light
-    // falling off rather than a flat tint at its ceiling.
-    float drop = exp(-max(p.y - 0.8 * stage, 0.0) / (0.22 * stage));
+    float fixtureY = 0.16 * stage;
+    float reach = min(max(stage * 1.35, 240.0), max(uCss.x * 0.58, 180.0));
+    // Beams bloom through the fly space, then dissolve naturally into the room
+    // haze before reaching the floor or wordmark edges.
+    float drop = exp(-max(p.y - 0.42 * stage, 0.0) / (0.16 * stage));
     vec2 left = vec2(uCss.x * 0.4, fixtureY);
     vec2 right = vec2(uCss.x * 0.6, fixtureY);
     float tight = beamFan(p, left, 0.5, 0.04, reach) + beamFan(p, right, -0.5, 0.04, reach);
-    float wide = beamFan(p, left, 0.5, 0.13, reach) + beamFan(p, right, -0.5, 0.13, reach);
-    light += uBeams * tight * 1.3 * drop;
+    float wide = beamFan(p, left, 0.5, 0.14, reach) + beamFan(p, right, -0.5, 0.14, reach);
+    light += uBeams * tight * 1.15 * drop;
     // Haze shows only where a beam lights it.
-    float haze = 0.25 + 1.5 * fbm(p / 170.0);
-    light += uHaze * wide * haze * 0.36 * drop;
+    float haze = 0.3 + 1.4 * fbm(p / 170.0);
+    light += uHaze * wide * haze * 0.38 * drop;
   }
 
-  // The ceiling at this pixel: the strictest zone that contains it. The zones
-  // are disjoint in the layout (the fly space sits above the masthead, the
-  // wordmark and stripe inside the floor), so each zone lifts the floor's
-  // ceiling only inside itself, and its feather runs inward from its edge.
-  // The side feather fills the gutter, so even a phone's 20px gutter opens.
+  // Room haze spilling softly into the floor: strongest next to the fly space
+  // and the lit gutters, fading toward the middle of the column and down the
+  // page. Kept near the floor budget so crossing zone boundaries never steps.
+  float dyFloor = max(p.y - uFlyBottom, 0.0);
+  float dxEdge = max(min(p.x - uColumn.x, uColumn.z - p.x), 0.0);
+  float colHalf = max(0.5 * (uColumn.z - uColumn.x), 1.0);
+  float centerness = clamp(dxEdge / colHalf, 0.0, 1.0);
+  float topSpill = exp(-dyFloor / mix(340.0, 150.0, centerness));
+  float sideSpill = (uBarCount.x > 0.0 || uBarCount.y > 0.0)
+    ? exp(-dxEdge / 160.0) * (0.28 + 0.72 * exp(-p.y / (0.65 * uCss.y)))
+    : 0.0;
+  float totalSpill = 1.0 - (1.0 - topSpill) * (1.0 - sideSpill);
+  vec3 spillColor = (uFloorHaze * topSpill + uFloorBars * sideSpill) / max(topSpill + sideSpill, 1e-4);
+  float roomNoise = 0.9 + 0.2 * fbm(p / 220.0);
+  light += spillColor * totalSpill * 0.96 * roomNoise;
+
+  // Blend smoothly between zone ceilings in log-luminance space. Each feather
+  // runs inward from its zone's edge so the floor holds 0.0083 everywhere.
+  float flyW = ramp(uFlyBottom - p.y, INSET, clamp(0.45 * max(uStage, 120.0), 92.0, 118.0));
   float gutter = min(uColumn.x, uCss.x - uColumn.z);
-  float openness = max(
-    ramp(uFlyBottom - p.y, INSET, 32.0),
-    ramp(outsideDistance(p, uColumn), INSET, clamp(gutter - INSET, 8.0, 32.0)));
-  float ceiling = mix(uCeil.x, 1.0, openness);
-  ceiling = max(ceiling, mix(uCeil.x, uCeil.y, ramp(insideDistance(p, uWordmark), INSET, 24.0)));
+  float gutterW = ramp(outsideDistance(p, uColumn), INSET, 48.0) * smoothstep(24.0, 48.0, gutter);
+  float openW = 1.0 - (1.0 - flyW) * (1.0 - gutterW);
+  float wordmarkW = boxWeight(p, uWordmark, INSET, 96.0);
   float stripeHalf = 0.5 * (uStripe.w - uStripe.y);
-  ceiling = max(ceiling, mix(uCeil.x, uCeil.z, ramp(insideDistance(p, uStripe), 2.0, max(min(8.0, stripeHalf - 2.0), 1.0))));
+  float stripeW = boxWeight(p, uStripe, 2.0, max(min(8.0, stripeHalf - 2.0), 1.0));
+
+  float ceiling = mixCeil(uCeil.x, 1.0, openW);
+  ceiling = max(ceiling, mixCeil(uCeil.x, uCeil.y, wordmarkW));
+  ceiling = max(ceiling, mixCeil(uCeil.x, uCeil.z, stripeW));
   ceiling *= HEADROOM;
 
-  // Clamp the light, not the background: a uniform scale keeps the hue.
-  float scale = clamp((ceiling - lum(bg)) / max(lum(light), 1e-6), 0.0, 1.0);
-  outColor = vec4(encode(bg + light * scale), 1.0);
+  // Soft-clamp the added light, never the concrete background, so hue holds
+  // and the floor never goes darker than --color-bg.
+  float lightCeiling = max(ceiling - lum(bg), 0.0);
+  outColor = vec4(encode(bg + softClamp(light, lightCeiling)), 1.0);
 }`;
 
 const uniformNames = [
@@ -229,6 +279,8 @@ const uniformNames = [
   "uBars",
   "uBeams",
   "uHaze",
+  "uFloorHaze",
+  "uFloorBars",
   "uBarCount",
 ] as const;
 
@@ -281,6 +333,19 @@ function scaled(color: Oklch, level: number, peak = Infinity): [number, number, 
 }
 
 /**
+ * Calibrate a look color to a fixed target luminance so dimmer hues (Cold's
+ * deep blue) tint the floor as evenly as brighter ones (Red room's red).
+ */
+function normalized(color: Oklch, targetLuminance: number): [number, number, number] {
+  if (targetLuminance <= 0) return [0, 0, 0];
+  const rgb = linear(color);
+  const lum = relativeLuminance(rgb);
+  if (lum <= 1e-9) return [0, 0, 0];
+  const scale = targetLuminance / lum;
+  return [rgb.r * scale, rgb.g * scale, rgb.b * scale];
+}
+
+/**
  * Beams and haze are washes of light, so they share a luminance peak: cold
  * white beams read as bright as red ones instead of burning out the stage.
  */
@@ -322,6 +387,11 @@ export function createWebglRenderer(
 
   const bg = scaled(themeTokens.bg, 1);
   const bgDeep = scaled(themeTokens["bg-deep"], 1);
+  const floorLightBudget = Math.max(
+    0,
+    zoneCeilings.floor * renderHeadroom -
+      relativeLuminance({ r: bg[0], g: bg[1], b: bg[2] }),
+  );
 
   return {
     draw({ state, zones, master, viewport }) {
@@ -361,6 +431,14 @@ export function createWebglRenderer(
       gl.uniform3f(
         uniforms.uHaze,
         ...scaled(state.colors.haze, state.haze.density * master, washPeak),
+      );
+      gl.uniform3f(
+        uniforms.uFloorHaze,
+        ...normalized(state.colors.haze, floorLightBudget * state.haze.density * master),
+      );
+      gl.uniform3f(
+        uniforms.uFloorBars,
+        ...normalized(state.colors.bars, floorLightBudget * state.bars.intensity * master),
       );
       gl.uniform2f(
         uniforms.uBarCount,

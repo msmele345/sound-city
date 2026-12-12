@@ -4,8 +4,8 @@
  */
 import { inflateSync } from "node:zlib";
 
-import { zoneCeilings } from "../../src/components/dashboard/rig/ceilings";
-import { relativeLuminance } from "../../src/components/dashboard/rig/color";
+import { themeTokens, zoneCeilings } from "../../src/components/dashboard/rig/ceilings";
+import { clipToSrgb, oklchToLinearSrgb, relativeLuminance } from "../../src/components/dashboard/rig/color";
 import type { Rect } from "../../src/components/dashboard/rig/zones";
 
 export type { Rect };
@@ -126,9 +126,20 @@ const linear = Array.from({ length: 256 }, (_, byte) => {
 const inside = (rect: Rect, x: number, y: number) =>
   x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
 
-/** The brightest pixel whose centre falls in the region, as WCAG relative luminance. */
-export function brightest(image: Image, region: Region) {
-  let peak = { luminance: 0, x: -1, y: -1 };
+function pixelLuminance(image: Image, x: number, y: number) {
+  const i = (y * image.width + x) * 4;
+  return relativeLuminance({
+    r: linear[image.pixels[i]],
+    g: linear[image.pixels[i + 1]],
+    b: linear[image.pixels[i + 2]],
+  });
+}
+
+function forEachPixel(
+  image: Image,
+  region: Region,
+  visit: (luminance: number, x: number, y: number) => void,
+) {
   const top = Math.max(0, Math.floor(region.include.top));
   const bottom = Math.min(image.height, Math.ceil(region.include.bottom));
   const left = Math.max(0, Math.floor(region.include.left));
@@ -139,14 +150,204 @@ export function brightest(image: Image, region: Region) {
       const cy = y + 0.5;
       if (!inside(region.include, cx, cy)) continue;
       if (region.exclude.some((rect) => inside(rect, cx, cy))) continue;
-      const i = (y * image.width + x) * 4;
-      const luminance = relativeLuminance({
-        r: linear[image.pixels[i]],
-        g: linear[image.pixels[i + 1]],
-        b: linear[image.pixels[i + 2]],
-      });
-      if (luminance > peak.luminance) peak = { luminance, x, y };
+      visit(pixelLuminance(image, x, y), x, y);
     }
   }
+}
+
+/** The brightest pixel whose centre falls in the region, as WCAG relative luminance. */
+export function brightest(image: Image, region: Region) {
+  let peak = { luminance: 0, x: -1, y: -1 };
+  forEachPixel(image, region, (luminance, x, y) => {
+    if (luminance > peak.luminance) peak = { luminance, x, y };
+  });
   return peak;
+}
+
+const bgLuminance = relativeLuminance(clipToSrgb(oklchToLinearSrgb(themeTokens.bg)));
+
+/** Minimum median luminance in the 32px floor band next to the fly space: halfway from `--color-bg` to the floor ceiling. */
+export const floorMinLuminance = bgLuminance + 0.5 * (zoneCeilings.floor - bgLuminance);
+
+/** The 32px band of floor right below the fly space, when the fly space is on screen. */
+export function floorTopBand(zones: ZoneRects): Region | null {
+  if (zones.flyBottom < 0 || zones.flyBottom >= zones.viewport.height) return null;
+  const top = Math.max(zones.column.top, zones.flyBottom);
+  const band = clip(
+    { ...zones.column, top, bottom: Math.min(zones.column.bottom, top + 32) },
+    zones.viewport,
+  );
+  if (!band) return null;
+  const exclude = [zones.wordmark, zones.stripe].filter((rect) => rect !== null);
+  return { include: band, exclude };
+}
+
+/** Median WCAG relative luminance of all pixels whose centre falls in the region. */
+export function medianLuminance(image: Image, region: Region) {
+  const values: number[] = [];
+  forEachPixel(image, region, (luminance) => values.push(luminance));
+  if (values.length === 0) return 0;
+  values.sort((a, b) => a - b);
+  const mid = Math.floor(values.length / 2);
+  return values.length % 2 === 1 ? values[mid]! : (values[mid - 1]! + values[mid]!) / 2;
+}
+
+export const edgeStepPx = 4;
+export const maxEdgeLuminanceStep = 0.004;
+
+export type EdgeKind = "fly-floor" | "gutter-floor" | "wordmark-floor";
+
+/** A 1px-wide horizontal (`axis: "x"`) or vertical (`axis: "y"`) line crossing a zone edge. */
+export type Scanline = {
+  edge: EdgeKind;
+  axis: "x" | "y";
+  fixed: number;
+  start: number;
+  end: number;
+};
+
+function pushScanline(
+  lines: Scanline[],
+  edge: EdgeKind,
+  axis: "x" | "y",
+  fixed: number,
+  start: number,
+  end: number,
+  viewport: ZoneRects["viewport"],
+) {
+  const fixedMax = (axis === "x" ? viewport.height : viewport.width) - 1;
+  const axisMax = (axis === "x" ? viewport.width : viewport.height) - 1;
+  const f = Math.round(fixed);
+  const s = Math.max(0, Math.floor(start));
+  const e = Math.min(axisMax, Math.ceil(end));
+  if (f < 0 || f > fixedMax || e - s < edgeStepPx) return;
+  lines.push({ edge, axis, fixed: f, start: s, end: e });
+}
+
+/** Scanlines crossing each zone boundary on screen: fly space, gutters, and wordmark into the floor. */
+export function edgeScanlines(zones: ZoneRects): Scanline[] {
+  const lines: Scanline[] = [];
+  const { viewport, column, flyBottom, wordmark, stripe } = zones;
+  const colWidth = column.right - column.left;
+
+  if (flyBottom > 0 && flyBottom < viewport.height && colWidth > 0) {
+    const belowLimit =
+      wordmark && wordmark.top > flyBottom ? wordmark.top - 1 : viewport.height - 1;
+    for (const frac of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+      pushScanline(
+        lines,
+        "fly-floor",
+        "y",
+        column.left + colWidth * frac,
+        flyBottom - 24,
+        Math.min(flyBottom + 24, belowLimit),
+        viewport,
+      );
+    }
+  }
+
+  const floorTop = Math.max(0, column.top, flyBottom);
+  const floorBottom = Math.min(viewport.height, column.bottom);
+  if (floorBottom > floorTop) {
+    const floorHeight = floorBottom - floorTop;
+    const rows = [
+      ...(flyBottom >= 0 && flyBottom + 14 < floorBottom ? [flyBottom + 14] : []),
+      floorTop + floorHeight * 0.2,
+      floorTop + floorHeight * 0.5,
+      floorTop + floorHeight * 0.8,
+    ];
+    const inMarked = (x: number, y: number) =>
+      [wordmark, stripe].some((rect) => rect !== null && inside(rect, x, y));
+
+    for (const y of rows) {
+      if (column.left > 2 && !inMarked(column.left + 4, y)) {
+        pushScanline(lines, "gutter-floor", "x", y, column.left - 20, column.left + 20, viewport);
+      }
+      if (column.right < viewport.width - 2 && !inMarked(column.right - 4, y)) {
+        pushScanline(lines, "gutter-floor", "x", y, column.right - 20, column.right + 20, viewport);
+      }
+    }
+  }
+
+  if (wordmark && clip(wordmark, viewport)) {
+    const wWidth = wordmark.right - wordmark.left;
+    const wHeight = wordmark.bottom - wordmark.top;
+    if (wordmark.top > flyBottom + 4 && wordmark.top < viewport.height) {
+      for (const frac of [0.25, 0.5, 0.75]) {
+        pushScanline(
+          lines,
+          "wordmark-floor",
+          "y",
+          wordmark.left + wWidth * frac,
+          Math.max(flyBottom, wordmark.top - 24),
+          Math.min(wordmark.bottom, wordmark.top + 24),
+          viewport,
+        );
+      }
+    }
+    if (wordmark.bottom > 0 && wordmark.bottom < viewport.height - 4) {
+      const belowLimit =
+        stripe && stripe.top > wordmark.bottom ? stripe.top - 1 : viewport.height - 1;
+      for (const frac of [0.25, 0.5, 0.75]) {
+        pushScanline(
+          lines,
+          "wordmark-floor",
+          "y",
+          wordmark.left + wWidth * frac,
+          Math.max(wordmark.top, wordmark.bottom - 24),
+          Math.min(belowLimit, wordmark.bottom + 24),
+          viewport,
+        );
+      }
+    }
+    if (wordmark.right < column.right - 4) {
+      for (const frac of [0.25, 0.5, 0.75]) {
+        pushScanline(
+          lines,
+          "wordmark-floor",
+          "x",
+          wordmark.top + wHeight * frac,
+          Math.max(wordmark.left, wordmark.right - 24),
+          Math.min(column.right - 1, wordmark.right + 24),
+          viewport,
+        );
+      }
+    }
+    if (wordmark.left > column.left + 4) {
+      for (const frac of [0.25, 0.5, 0.75]) {
+        pushScanline(
+          lines,
+          "wordmark-floor",
+          "x",
+          wordmark.top + wHeight * frac,
+          Math.max(column.left, wordmark.left - 24),
+          Math.min(wordmark.right, wordmark.left + 24),
+          viewport,
+        );
+      }
+    }
+  }
+
+  return lines;
+}
+
+/** Largest luminance change between two pixels `step` px apart along a scanline. */
+export function maxLuminanceStep(image: Image, scanline: Scanline, step = edgeStepPx) {
+  let worst = { diff: 0, x: -1, y: -1 };
+  const sample = (pos: number) =>
+    scanline.axis === "x"
+      ? pixelLuminance(image, pos, scanline.fixed)
+      : pixelLuminance(image, scanline.fixed, pos);
+
+  for (let pos = scanline.start; pos + step <= scanline.end; pos += 1) {
+    const diff = Math.abs(sample(pos + step) - sample(pos));
+    if (diff > worst.diff) {
+      const mid = pos + Math.floor(step / 2);
+      worst =
+        scanline.axis === "x"
+          ? { diff, x: mid, y: scanline.fixed }
+          : { diff, x: scanline.fixed, y: mid };
+    }
+  }
+  return worst;
 }
