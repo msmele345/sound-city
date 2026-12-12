@@ -5,6 +5,28 @@ export function oklchCss({ l, c, h }: Oklch, alpha = 1) {
   return `oklch(${l} ${c} ${h} / ${alpha})`;
 }
 
+/**
+ * Interpolate between two OKLCH colors along the shortest hue arc. For the
+ * rig's looks that arc runs through magenta and violet, never through amber.
+ */
+export function interpolateOklch(a: Oklch, b: Oklch, t: number): Oklch {
+  const u = Math.min(1, Math.max(0, t));
+  if (u === 0) return a;
+  if (u === 1) return b;
+  const l = a.l + (b.l - a.l) * u;
+  const c = a.c + (b.c - a.c) * u;
+  let h: number;
+  if (a.c < 1e-9) {
+    h = b.h;
+  } else if (b.c < 1e-9) {
+    h = a.h;
+  } else {
+    const delta = ((b.h - a.h + 540) % 360) - 180;
+    h = (((a.h + delta * u) % 360) + 360) % 360;
+  }
+  return { l, c, h };
+}
+
 /** Linear-light sRGB, 0..1 in gamut (components may leave the range for out-of-gamut or over-bright light). */
 export type LinearRgb = { r: number; g: number; b: number };
 

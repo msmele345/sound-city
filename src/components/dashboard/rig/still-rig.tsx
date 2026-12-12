@@ -46,12 +46,18 @@ export function floorTintColor(haze: Oklch, density: number): Oklch | null {
   });
 }
 
+function average(values: readonly number[]) {
+  if (values.length === 0) return 0;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
 /** A fan of six soft beams from one fixture, crossing the other fan in a V. */
 function beamFan(state: RigState, x: string, from: number, step: number) {
   const balanced = linearSrgbToOklch(
     softClampToCeiling(nonNegativeLinear(state.colors.beams), beamWashPeak),
   );
-  const beam = oklchCss(balanced, 0.3 * state.beams.intensity);
+  const beamLevel = average(state.beams.map((b) => b.intensity));
+  const beam = oklchCss(balanced, 0.3 * beamLevel);
   const stops = Array.from({ length: 6 }, (_, i) => {
     const angle = i * step;
     return `transparent ${angle}deg, ${beam} ${angle + 1.5}deg, transparent ${angle + 3}deg`;
@@ -100,7 +106,7 @@ function flySpaceStyle(state: RigState): CSSProperties {
 }
 
 function gutterStyle(state: RigState, side: "left" | "right"): CSSProperties {
-  const level = state.bars.intensity;
+  const level = average(state.bars);
   const core = oklchCss(state.colors.bars, 0.6 * level);
   const halo = oklchCss(state.colors.bars, 0.1 * level);
   const toward = side === "left" ? "to right" : "to left";
