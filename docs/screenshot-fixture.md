@@ -131,6 +131,31 @@ Regions are cut from a full-page render, so a sticky header does not cover
 them. To show a validation message without the browser's own bubble, call
 `form.checkValidity()` instead of clicking submit.
 
+### Rig pixel ceiling check
+
+`npm run rig:ceilings` checks that the rig never lights the background past a
+zone's luminance ceiling (see the rig section of
+[ux-redesign.md](ux-redesign.md#the-rig-sanctioned-exception)). It starts
+`next dev` on the fixture at port 3300, or uses a server you name:
+
+```bash
+npm run rig:ceilings -- --url http://localhost:3000 --renderer webgl --out /tmp/rig
+```
+
+| Option | Default | Use |
+|---|---|---|
+| `--url <origin>` | starts its own server | Check a server that is already running |
+| `--renderer webgl\|still\|both` | `both` | Check one renderer. `still` removes WebGL2 from the page |
+| `--out <dir>` | none | Save every capture, to look at a failure |
+
+It pins each look at mid-hold with `?rig-at=`, hides the content column with
+`visibility: hidden` (the layout and zone rects do not move), and reads the
+brightest pixel in the floor, the wordmark, and the stripe at 1440×900,
+1024×768, and 375×812, at the top of the page and scrolled into the feed. It
+prints one PASS or FAIL line per zone and exits non-zero on any failure. Like
+`screenshots:pr`, it needs this checkout's dev server slot, so stop any other
+`next dev` here first.
+
 ### The Next.js dev badge
 
 With `SOUND_CITY_SCREENSHOT_FIXTURE=1`, `next.config.ts` turns off the dev
