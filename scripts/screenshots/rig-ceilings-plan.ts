@@ -1,14 +1,54 @@
 /**
  * The pure half of the rig's pixel ceiling check (`rig-ceilings.ts`): which
- * regions of a screenshot belong to which zone, and the brightest pixel in one.
+ * program times to pin, which regions of a screenshot belong to which zone, and
+ * the brightest pixel in one.
  */
 import { inflateSync } from "node:zlib";
 
 import { themeTokens, zoneCeilings } from "../../src/components/dashboard/rig/ceilings";
 import { clipToSrgb, oklchToLinearSrgb, relativeLuminance } from "../../src/components/dashboard/rig/color";
+import { looks, type LookId } from "../../src/components/dashboard/rig/looks";
 import type { Rect } from "../../src/components/dashboard/rig/zones";
 
 export type { Rect };
+
+/**
+ * The show program's timing (`program.ts` keeps these private; the pin tests
+ * check them against `rigStateAt`, so drift fails there).
+ */
+const lookWindowSeconds = 180;
+const crossfadeSeconds = 10;
+
+/** A program time to pin: the middle of one look's hold, or of a crossfade between two. */
+export type RigPin = { label: string; seconds: number } & (
+  | { kind: "hold"; look: LookId }
+  | { kind: "crossfade"; from: LookId; to: LookId }
+);
+
+/**
+ * Program times the ceiling check pins, in program order: the middle of each
+ * look's hold, then the middle of its crossfade into the next look. The
+ * crossfade is the last `crossfadeSeconds` of a look's window, and the last
+ * look fades into the first.
+ */
+export const rigPins: readonly RigPin[] = looks.flatMap((look, n): RigPin[] => {
+  const next = looks[(n + 1) % looks.length]!;
+  return [
+    {
+      kind: "hold",
+      look: look.id,
+      label: look.name,
+      seconds: n * lookWindowSeconds + lookWindowSeconds / 2,
+    },
+    {
+      kind: "crossfade",
+      from: look.id,
+      to: next.id,
+      label: `${look.name} → ${next.name}`,
+      seconds: (n + 1) * lookWindowSeconds - crossfadeSeconds / 2,
+    },
+  ];
+});
 
 /** The zone rects measured in the page, in CSS px of the viewport. */
 export type ZoneRects = {

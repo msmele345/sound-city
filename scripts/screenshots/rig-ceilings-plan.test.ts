@@ -1,5 +1,8 @@
 import { deflateSync } from "node:zlib";
 
+import { looks } from "../../src/components/dashboard/rig/looks";
+import { rigStateAt } from "../../src/components/dashboard/rig/program";
+
 import {
   brightest,
   checkRegions,
@@ -10,6 +13,7 @@ import {
   maxEdgeLuminanceStep,
   maxLuminanceStep,
   medianLuminance,
+  rigPins,
   type Rect,
 } from "./rig-ceilings-plan";
 
@@ -236,5 +240,53 @@ describe("edgeScanlines and maxLuminanceStep", () => {
     });
 
     expect(step.diff).toBe(0);
+  });
+});
+
+describe("rigPins", () => {
+  const stateAt = (seconds: number) => rigStateAt(seconds * 1000, "show");
+
+  it("reads in program order: each look's hold, then its crossfade into the next", () => {
+    expect(rigPins.map((pin) => pin.label)).toEqual([
+      "Red room",
+      "Red room → Violet haze",
+      "Violet haze",
+      "Violet haze → Split",
+      "Split",
+      "Split → Cold",
+      "Cold",
+      "Cold → Red room",
+    ]);
+  });
+
+  it("pins every hold where the show program is fully on that look", () => {
+    const holds = rigPins.filter((pin) => pin.kind === "hold");
+
+    expect(holds.map((pin) => pin.look)).toEqual(looks.map((look) => look.id));
+    for (const pin of holds) {
+      const { look } = stateAt(pin.seconds);
+      expect(look.current).toBe(pin.look);
+      expect(look.crossfade).toBe(0);
+    }
+  });
+
+  it("pins every crossfade at the midpoint of the show program's fade between the pair", () => {
+    const fades = rigPins.filter((pin) => pin.kind === "crossfade");
+
+    expect(fades.map((pin) => pin.from)).toEqual(looks.map((look) => look.id));
+    for (const pin of fades) {
+      const { look } = stateAt(pin.seconds);
+      expect(look.current).toBe(pin.from);
+      expect(look.next).toBe(pin.to);
+      // The program eases the fade with a cosine; its midpoint is still 0.5.
+      expect(look.crossfade).toBeCloseTo(0.5, 5);
+    }
+  });
+
+  it("stays inside one 12 minute cycle", () => {
+    for (const pin of rigPins) {
+      expect(pin.seconds).toBeGreaterThanOrEqual(0);
+      expect(pin.seconds).toBeLessThan(720);
+    }
   });
 });
