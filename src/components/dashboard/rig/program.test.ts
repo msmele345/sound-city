@@ -308,6 +308,9 @@ describe("flash guard (full 12-minute cycle at 60 Hz)", () => {
     expect(maxBeamTiltSpeed).toBeLessThanOrEqual(12);
 
     // Check every fixture for cuts (> 0.01 per sample) and 1 s opposing changes (>= 10% of peak).
+    // The first reversal is recorded and asserted once: an expect per window is
+    // ~780k calls, which pushed this test past the 5 s timeout on CI.
+    let reversal: string | null = null;
     for (let f = 0; f < fixtureCount; f += 1) {
       const series = luminances[f]!;
       const threshold = 0.1 * peaks[f]!;
@@ -337,11 +340,11 @@ describe("flash guard (full 12-minute cycle at 60 Hz)", () => {
           if (val < minSoFar) minSoFar = val;
           if (val > maxSoFar) maxSoFar = val;
         }
-        expect(
-          maxRise >= threshold && maxDrop >= threshold,
-          `fixture ${f} reversed inside 1 s window starting at ${(s / hz).toFixed(2)} s (rise=${maxRise.toFixed(4)}, drop=${maxDrop.toFixed(4)}, 10% peak=${threshold.toFixed(4)})`,
-        ).toBe(false);
+        if (maxRise >= threshold && maxDrop >= threshold) {
+          reversal ??= `fixture ${f} reversed inside 1 s window starting at ${(s / hz).toFixed(2)} s (rise=${maxRise.toFixed(4)}, drop=${maxDrop.toFixed(4)}, 10% peak=${threshold.toFixed(4)})`;
+        }
       }
     }
+    expect(reversal).toBeNull();
   });
 });
