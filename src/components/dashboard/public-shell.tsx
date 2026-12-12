@@ -113,7 +113,10 @@ function LargeMasthead() {
           <p className="font-mono text-label uppercase tracking-[0.34em] text-signal">
             Chicago / House + Techno
           </p>
-          <h1 className="mt-3 font-display text-[clamp(3.5rem,13vw,8.5rem)] uppercase leading-[0.82] tracking-[0.005em] text-ink">
+          <h1
+            data-rig-zone="wordmark"
+            className="mt-3 font-display text-[clamp(3.5rem,13vw,8.5rem)] uppercase leading-[0.82] tracking-[0.005em] text-ink"
+          >
             Sound City
           </h1>
         </div>
@@ -125,6 +128,7 @@ function LargeMasthead() {
       {/* Hazard-tape mark — one deliberate brand stripe, not decoration. */}
       <div
         aria-hidden
+        data-rig-zone="stripe"
         className="mt-6 h-2"
         style={{
           background:
@@ -291,7 +295,10 @@ export function PublicShell({ children }: { children: ReactNode }) {
     <CatalogProvider>
       <PersonalizationProvider>
         {isForYou ? <LightRig /> : null}
-        <div className="relative z-10 mx-auto w-full max-w-[78rem] px-5 py-8 sm:px-8 lg:px-12">
+        <div
+          data-rig-column
+          className="relative z-10 mx-auto w-full max-w-[78rem] px-5 py-8 sm:px-8 lg:px-12"
+        >
           <a href="#content" className="sr-only">
             Skip to content
           </a>
