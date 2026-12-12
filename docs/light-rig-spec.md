@@ -158,10 +158,10 @@ Ceilings are relative luminance (WCAG) of the composite background. Each is
   uniforms (8 rects at most). The shader scales each pixel's color so its
   luminance stays at or under the ceiling of the strictest zone containing it.
 - **Feather inward.** Soft edges happen inside the zone with the higher ceiling:
-  the bottom 32px of the fly space, the column's side padding, and the inner
-  edge of the wordmark box. Every point therefore meets the strictest zone that
-  contains it. The floor must read as light falling off, never as a dark panel
-  with hard edges (no cards).
+  the bottom of the fly space (at least 32px), the column's side padding, and
+  inward from the edges of the wordmark box. Every point therefore meets the
+  strictest zone that contains it. The floor must read as light falling off,
+  never as a dark panel with hard edges (no cards).
 - **What fits.** Full-strength red (0.187), violet (0.140), and magenta (0.180)
   fit under the wordmark ceiling, so the wordmark can sit on vivid color. Cold
   white (0.859) is capped to about a quarter of its strength there. The floor

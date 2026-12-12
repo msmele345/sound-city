@@ -52,6 +52,25 @@ export function contrastRatio(a: number, b: number) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
+/** Clip negative channels to 0: emitted light is never negative. */
+export function nonNegativeLinear(color: Oklch): LinearRgb {
+  const { r, g, b } = oklchToLinearSrgb(color);
+  return { r: Math.max(r, 0), g: Math.max(g, 0), b: Math.max(b, 0) };
+}
+
+/**
+ * Scale an OKLCH color's non-negative linear light to an exact target relative
+ * luminance so dimmer hues (Cold's deep blue) match brighter ones on the floor.
+ */
+export function scaleToLuminance(color: Oklch, targetLuminance: number): LinearRgb {
+  if (targetLuminance <= 0) return { r: 0, g: 0, b: 0 };
+  const rgb = nonNegativeLinear(color);
+  const lum = relativeLuminance(rgb);
+  if (lum <= 1e-9) return { r: 0, g: 0, b: 0 };
+  const scale = targetLuminance / lum;
+  return { r: rgb.r * scale, g: rgb.g * scale, b: rgb.b * scale };
+}
+
 /**
  * Scale linear light uniformly so its luminance is at or under the ceiling.
  * A uniform scale in linear light scales OKLab's L, a and b together, so the
@@ -69,23 +88,18 @@ export const softClampKnee = 0.7;
 
 /**
  * Compress linear light smoothly toward a luminance ceiling. Below the knee
- * (`kneeRatio * ceiling`), the color is returned unchanged; above it, luminance
- * eases toward the ceiling without exceeding it, scaling uniformly so hue holds.
+ * (`softClampKnee * ceiling`), the color is returned unchanged; above it,
+ * luminance eases toward the ceiling without exceeding it, scaling uniformly
+ * so hue holds.
  */
-export function softClampToCeiling(
-  rgb: LinearRgb,
-  ceiling: number,
-  kneeRatio = softClampKnee,
-): LinearRgb {
+export function softClampToCeiling(rgb: LinearRgb, ceiling: number): LinearRgb {
   if (ceiling <= 0) return { r: 0, g: 0, b: 0 };
   const luminance = relativeLuminance(rgb);
-  const knee = ceiling * Math.min(1, Math.max(0, kneeRatio));
+  const knee = ceiling * softClampKnee;
   if (luminance <= knee) return rgb;
   const headroom = ceiling - knee;
-  const target =
-    headroom <= 0
-      ? ceiling
-      : Math.min(ceiling, knee + (headroom * (luminance - knee)) / (luminance - knee + headroom));
+  const excess = luminance - knee;
+  const target = Math.min(ceiling, knee + (headroom * excess) / (excess + headroom));
   const scale = target / luminance;
   return { r: rgb.r * scale, g: rgb.g * scale, b: rgb.b * scale };
 }

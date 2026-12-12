@@ -1,8 +1,8 @@
-import { renderHeadroom, themeTokens, zoneCeilings } from "./ceilings";
+import { floorLightBudget, renderHeadroom, themeTokens, zoneCeilings } from "./ceilings";
 import {
   clampToCeiling,
-  oklchToLinearSrgb,
-  relativeLuminance,
+  nonNegativeLinear,
+  scaleToLuminance,
   softClampKnee,
   type LinearRgb,
 } from "./color";
@@ -79,9 +79,8 @@ vec3 softClamp(vec3 c, float ceiling) {
   float knee = ceiling * KNEE;
   if (y <= knee) return c;
   float headroom = ceiling - knee;
-  float target = headroom <= 0.0
-    ? ceiling
-    : min(ceiling, knee + (headroom * (y - knee)) / (y - knee + headroom));
+  float excess = y - knee;
+  float target = min(ceiling, knee + (headroom * excess) / (excess + headroom));
   return c * (target / y);
 }
 
@@ -91,8 +90,24 @@ float mixCeil(float low, float high, float t) {
   return exp(mix(log(low), log(high), t));
 }
 
-// Smooth interior weight of a rect: 0 outside (and within inset of any edge),
-// rounded at corners so brighter zones never stencil a rectangle into light.
+// Smooth elliptical interior weight: 0 outside the inscribed ellipse (with
+// inset on every side) and flat at its edge, so the wordmark catches an
+// organic pool of light rather than a lit rectangle.
+float ellipseWeight(vec2 p, vec4 r, float inset) {
+  vec2 halfSize = 0.5 * (r.zw - r.xy) - vec2(inset);
+  if (halfSize.x <= 0.0 || halfSize.y <= 0.0) return 0.0;
+  vec2 center = 0.5 * (r.xy + r.zw);
+  vec2 q = (p - center) / halfSize;
+  float d2 = dot(q, q);
+  if (d2 >= 1.0) return 0.0;
+  float t = 1.0 - d2;
+  // Scale down when the box is short (e.g. single-line phone wordmark) so the
+  // rise over fewer pixels stays as gentle as on desktop.
+  float room = smoothstep(14.0, 64.0, min(halfSize.x, halfSize.y));
+  return t * t * room;
+}
+
+// Smooth interior weight of a narrow rect (the 8px hazard stripe).
 float boxWeight(vec2 p, vec4 r, float inset, float feather) {
   float dx = min(p.x - r.x, r.z - p.x);
   float dy = min(p.y - r.y, r.w - p.y);
@@ -213,17 +228,18 @@ void main() {
     float stage = max(uStage, 120.0);
     float fixtureY = 0.16 * stage;
     float reach = min(max(stage * 1.35, 240.0), max(uCss.x * 0.58, 180.0));
-    // Beams bloom through the fly space, then dissolve naturally into the room
-    // haze before reaching the floor or wordmark edges.
-    float drop = exp(-max(p.y - 0.42 * stage, 0.0) / (0.16 * stage));
+    // Tight beam rays bloom through the fly space and dissolve before the floor;
+    // the wider atmospheric haze descends further to wash softly behind the wordmark.
+    float beamDrop = exp(-max(p.y - 0.42 * stage, 0.0) / (0.16 * stage));
+    float hazeDrop = exp(-max(p.y - 0.44 * stage, 0.0) / (0.29 * stage));
     vec2 left = vec2(uCss.x * 0.4, fixtureY);
     vec2 right = vec2(uCss.x * 0.6, fixtureY);
     float tight = beamFan(p, left, 0.5, 0.04, reach) + beamFan(p, right, -0.5, 0.04, reach);
-    float wide = beamFan(p, left, 0.5, 0.14, reach) + beamFan(p, right, -0.5, 0.14, reach);
-    light += uBeams * tight * 1.15 * drop;
+    float wide = beamFan(p, left, 0.5, 0.15, reach * 1.1) + beamFan(p, right, -0.5, 0.15, reach * 1.1);
+    light += uBeams * tight * 1.15 * beamDrop;
     // Haze shows only where a beam lights it.
-    float haze = 0.3 + 1.4 * fbm(p / 170.0);
-    light += uHaze * wide * haze * 0.38 * drop;
+    float haze = 0.35 + 1.3 * fbm(p / 170.0);
+    light += uHaze * wide * haze * 0.26 * hazeDrop;
   }
 
   // Room haze spilling softly into the floor: strongest next to the fly space
@@ -244,11 +260,10 @@ void main() {
 
   // Blend smoothly between zone ceilings in log-luminance space. Each feather
   // runs inward from its zone's edge so the floor holds 0.0083 everywhere.
-  float flyW = ramp(uFlyBottom - p.y, INSET, clamp(0.45 * max(uStage, 120.0), 92.0, 118.0));
-  float gutter = min(uColumn.x, uCss.x - uColumn.z);
-  float gutterW = ramp(outsideDistance(p, uColumn), INSET, 48.0) * smoothstep(24.0, 48.0, gutter);
+  float flyW = ramp(uFlyBottom - p.y, INSET, clamp(0.48 * max(uStage, 120.0), 106.0, 124.0));
+  float gutterW = ramp(outsideDistance(p, uColumn), INSET, 56.0);
   float openW = 1.0 - (1.0 - flyW) * (1.0 - gutterW);
-  float wordmarkW = boxWeight(p, uWordmark, INSET, 96.0);
+  float wordmarkW = ellipseWeight(p, uWordmark, INSET);
   float stripeHalf = 0.5 * (uStripe.w - uStripe.y);
   float stripeW = boxWeight(p, uStripe, 2.0, max(min(8.0, stripeHalf - 2.0), 1.0));
 
@@ -321,28 +336,13 @@ function build(gl: WebGL2RenderingContext): Resources | null {
   return { program, uniforms };
 }
 
-/** Light is never negative: clip an out-of-gamut color to the display's. */
-function linear(color: Oklch): LinearRgb {
-  const { r, g, b } = oklchToLinearSrgb(color);
-  return { r: Math.max(r, 0), g: Math.max(g, 0), b: Math.max(b, 0) };
+function rgbTuple({ r, g, b }: LinearRgb): [number, number, number] {
+  return [r, g, b];
 }
 
 function scaled(color: Oklch, level: number, peak = Infinity): [number, number, number] {
-  const { r, g, b } = clampToCeiling(linear(color), peak);
+  const { r, g, b } = clampToCeiling(nonNegativeLinear(color), peak);
   return [r * level, g * level, b * level];
-}
-
-/**
- * Calibrate a look color to a fixed target luminance so dimmer hues (Cold's
- * deep blue) tint the floor as evenly as brighter ones (Red room's red).
- */
-function normalized(color: Oklch, targetLuminance: number): [number, number, number] {
-  if (targetLuminance <= 0) return [0, 0, 0];
-  const rgb = linear(color);
-  const lum = relativeLuminance(rgb);
-  if (lum <= 1e-9) return [0, 0, 0];
-  const scale = targetLuminance / lum;
-  return [rgb.r * scale, rgb.g * scale, rgb.b * scale];
 }
 
 /**
@@ -387,11 +387,6 @@ export function createWebglRenderer(
 
   const bg = scaled(themeTokens.bg, 1);
   const bgDeep = scaled(themeTokens["bg-deep"], 1);
-  const floorLightBudget = Math.max(
-    0,
-    zoneCeilings.floor * renderHeadroom -
-      relativeLuminance({ r: bg[0], g: bg[1], b: bg[2] }),
-  );
 
   return {
     draw({ state, zones, master, viewport }) {
@@ -434,11 +429,11 @@ export function createWebglRenderer(
       );
       gl.uniform3f(
         uniforms.uFloorHaze,
-        ...normalized(state.colors.haze, floorLightBudget * state.haze.density * master),
+        ...rgbTuple(scaleToLuminance(state.colors.haze, floorLightBudget * state.haze.density * master)),
       );
       gl.uniform3f(
         uniforms.uFloorBars,
-        ...normalized(state.colors.bars, floorLightBudget * state.bars.intensity * master),
+        ...rgbTuple(scaleToLuminance(state.colors.bars, floorLightBudget * state.bars.intensity * master)),
       );
       gl.uniform2f(
         uniforms.uBarCount,

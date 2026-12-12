@@ -2,14 +2,13 @@
 
 import { useEffect, useRef, type CSSProperties } from "react";
 
-import { renderHeadroom, themeTokens, zoneCeilings } from "./ceilings";
+import { floorLightBudget, themeTokens } from "./ceilings";
 import {
   linearSrgbToOklch,
+  nonNegativeLinear,
   oklchCss,
-  oklchToLinearSrgb,
-  relativeLuminance,
+  scaleToLuminance,
   softClampToCeiling,
-  type LinearRgb,
 } from "./color";
 import type { Oklch } from "./looks";
 import type { RigState } from "./program";
@@ -28,14 +27,7 @@ const maxBars = 4;
 /** Beams share a luminance peak so Cold's white stays balanced with red and violet. */
 const beamWashPeak = 0.22;
 
-function nonNegativeLinear(color: Oklch): LinearRgb {
-  const { r, g, b } = oklchToLinearSrgb(color);
-  return { r: Math.max(r, 0), g: Math.max(g, 0), b: Math.max(b, 0) };
-}
-
 const bgLinear = nonNegativeLinear(themeTokens.bg);
-const bgLuminance = relativeLuminance(bgLinear);
-const floorLightBudget = Math.max(0, zoneCeilings.floor * renderHeadroom - bgLuminance);
 
 /**
  * Floor tint color for the CSS still in the look's haze hue, computed with
@@ -44,16 +36,9 @@ const floorLightBudget = Math.max(0, zoneCeilings.floor * renderHeadroom - bgLum
  */
 export function floorTintColor(haze: Oklch, density: number): Oklch | null {
   if (density <= 0 || floorLightBudget <= 0) return null;
-  const rgb = nonNegativeLinear(haze);
-  const lum = relativeLuminance(rgb);
-  if (lum <= 1e-9) return null;
-  // Normalize haze luminance so dimmer hues (Cold's deep blue) tint the floor evenly,
-  // then soft-clamp into the floor's light budget above --color-bg.
-  const scale = (floorLightBudget * 2.2 * density) / lum;
-  const light = softClampToCeiling(
-    { r: rgb.r * scale, g: rgb.g * scale, b: rgb.b * scale },
-    floorLightBudget,
-  );
+  const scaled = scaleToLuminance(haze, floorLightBudget * 2.2 * density);
+  if (scaled.r === 0 && scaled.g === 0 && scaled.b === 0) return null;
+  const light = softClampToCeiling(scaled, floorLightBudget);
   return linearSrgbToOklch({
     r: bgLinear.r + light.r,
     g: bgLinear.g + light.g,
@@ -86,7 +71,7 @@ function flySpaceStyle(state: RigState): CSSProperties {
   const frame = oklchCss(state.colors.frame, 0.5 * state.frame.intensity);
   const edgeLayers = frameEdges.map(() => `linear-gradient(${frame}, ${frame})`);
   return {
-    height: "var(--rig-fly-bottom, 0px)",
+    height: "var(--rig-fly-height, 0px)",
     maskImage:
       "linear-gradient(to bottom, #000 0%, #000 38%, rgb(0 0 0 / 0.4) 64%, rgb(0 0 0 / 0.11) 80%, rgb(0 0 0 / 0.02) 92%, transparent 100%)",
     backgroundImage: [
@@ -142,7 +127,7 @@ function gutterStyle(state: RigState, side: "left" | "right"): CSSProperties {
 
 function floorTopStyle(tint: Oklch): CSSProperties {
   return {
-    backgroundImage: `linear-gradient(to bottom, ${oklchCss(tint, 1)} 0%, ${oklchCss(tint, 0.96)} calc(var(--rig-fly-y, 0px) + 32px), ${oklchCss(tint, 0.5)} calc(var(--rig-fly-y, 0px) + 170px), ${oklchCss(tint, 0.14)} calc(var(--rig-fly-y, 0px) + 340px), transparent calc(var(--rig-fly-y, 0px) + 520px))`,
+    backgroundImage: `linear-gradient(to bottom, ${oklchCss(tint, 1)} 0%, ${oklchCss(tint, 0.96)} calc(var(--rig-fly-bottom, 0px) + 32px), ${oklchCss(tint, 0.5)} calc(var(--rig-fly-bottom, 0px) + 170px), ${oklchCss(tint, 0.14)} calc(var(--rig-fly-bottom, 0px) + 340px), transparent calc(var(--rig-fly-bottom, 0px) + 520px))`,
   };
 }
 
@@ -172,9 +157,9 @@ export function StillRig({ state }: { state: RigState }) {
     const fly = document.querySelector('[data-rig-zone="open"]');
     if (!layer || !fly) return;
     const measure = () => {
-      const y = fly.getBoundingClientRect().bottom;
-      layer.style.setProperty("--rig-fly-y", `${y}px`);
-      layer.style.setProperty("--rig-fly-bottom", `${Math.max(0, y)}px`);
+      const bottom = fly.getBoundingClientRect().bottom;
+      layer.style.setProperty("--rig-fly-bottom", `${bottom}px`);
+      layer.style.setProperty("--rig-fly-height", `${Math.max(0, bottom)}px`);
     };
     measure();
     window.addEventListener("scroll", measure, { passive: true });

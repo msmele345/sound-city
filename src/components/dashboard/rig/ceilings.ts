@@ -1,4 +1,4 @@
-import { clipToSrgb, oklchToLinearSrgb, relativeLuminance } from "./color";
+import { clipToSrgb, nonNegativeLinear, oklchToLinearSrgb, relativeLuminance } from "./color";
 import type { Oklch } from "./looks";
 
 /**
@@ -50,3 +50,9 @@ export const zoneCeilings = {
  * the 3.5% grain overlay still land the composite at or under it.
  */
 export const renderHeadroom = 0.85;
+
+/** Maximum additive light luminance the floor can carry over `--color-bg` within render headroom. */
+export const floorLightBudget = Math.max(
+  0,
+  zoneCeilings.floor * renderHeadroom - relativeLuminance(nonNegativeLinear(themeTokens.bg)),
+);

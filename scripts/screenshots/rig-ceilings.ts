@@ -154,21 +154,29 @@ async function main() {
             const name = `${renderer}-${viewport.width}-${pin.seconds}-${position}`;
             if (options.out) writeFileSync(join(options.out, `${name}.png`), png);
 
-            for (const region of checkRegions(zones)) {
-              const peak = brightest(image, region);
-              const pass = peak.luminance <= region.ceiling;
-              const line = `${pass ? "PASS" : "FAIL"}  ${renderer.padEnd(5)}  ${viewport.label.padEnd(8)}  ${pin.look.padEnd(11)}  ${position.padEnd(4)}  ${region.zone.padEnd(14)}  max ${peak.luminance.toFixed(5)} at (${peak.x}, ${peak.y})  ceiling ${region.ceiling.toFixed(5)}`;
+            const record = (pass: boolean, label: string, detail: string) => {
+              const line = `${pass ? "PASS" : "FAIL"}  ${renderer.padEnd(5)}  ${viewport.label.padEnd(8)}  ${pin.look.padEnd(11)}  ${position.padEnd(4)}  ${label.padEnd(14)}  ${detail}`;
               console.log(line);
               if (!pass) failures.push(line);
+            };
+
+            for (const region of checkRegions(zones)) {
+              const peak = brightest(image, region);
+              record(
+                peak.luminance <= region.ceiling,
+                region.zone,
+                `max ${peak.luminance.toFixed(5)} at (${peak.x}, ${peak.y})  ceiling ${region.ceiling.toFixed(5)}`,
+              );
             }
 
             const band = floorTopBand(zones);
             if (band) {
               const median = medianLuminance(image, band);
-              const pass = median >= floorMinLuminance;
-              const line = `${pass ? "PASS" : "FAIL"}  ${renderer.padEnd(5)}  ${viewport.label.padEnd(8)}  ${pin.look.padEnd(11)}  ${position.padEnd(4)}  ${"floor-lo".padEnd(14)}  med ${median.toFixed(5)}  min ${floorMinLuminance.toFixed(5)}`;
-              console.log(line);
-              if (!pass) failures.push(line);
+              record(
+                median >= floorMinLuminance,
+                "floor-lo",
+                `med ${median.toFixed(5)}  min ${floorMinLuminance.toFixed(5)}`,
+              );
             }
 
             const worstByEdge = new Map<EdgeKind, { diff: number; x: number; y: number }>();
@@ -178,10 +186,11 @@ async function main() {
               if (!current || step.diff > current.diff) worstByEdge.set(scanline.edge, step);
             }
             for (const [edge, worst] of worstByEdge) {
-              const pass = worst.diff <= maxEdgeLuminanceStep;
-              const line = `${pass ? "PASS" : "FAIL"}  ${renderer.padEnd(5)}  ${viewport.label.padEnd(8)}  ${pin.look.padEnd(11)}  ${position.padEnd(4)}  ${edge.padEnd(14)}  step ${worst.diff.toFixed(5)} at (${worst.x}, ${worst.y})  max ${maxEdgeLuminanceStep.toFixed(5)}`;
-              console.log(line);
-              if (!pass) failures.push(line);
+              record(
+                worst.diff <= maxEdgeLuminanceStep,
+                edge,
+                `step ${worst.diff.toFixed(5)} at (${worst.x}, ${worst.y})  max ${maxEdgeLuminanceStep.toFixed(5)}`,
+              );
             }
           }
         }

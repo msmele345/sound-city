@@ -208,20 +208,16 @@ export type Scanline = {
 
 function pushScanline(
   lines: Scanline[],
-  edge: EdgeKind,
-  axis: "x" | "y",
-  fixed: number,
-  start: number,
-  end: number,
+  scanline: Scanline,
   viewport: ZoneRects["viewport"],
 ) {
-  const fixedMax = (axis === "x" ? viewport.height : viewport.width) - 1;
-  const axisMax = (axis === "x" ? viewport.width : viewport.height) - 1;
-  const f = Math.round(fixed);
-  const s = Math.max(0, Math.floor(start));
-  const e = Math.min(axisMax, Math.ceil(end));
-  if (f < 0 || f > fixedMax || e - s < edgeStepPx) return;
-  lines.push({ edge, axis, fixed: f, start: s, end: e });
+  const fixedMax = (scanline.axis === "x" ? viewport.height : viewport.width) - 1;
+  const axisMax = (scanline.axis === "x" ? viewport.width : viewport.height) - 1;
+  const fixed = Math.round(scanline.fixed);
+  const start = Math.max(0, Math.floor(scanline.start));
+  const end = Math.min(axisMax, Math.ceil(scanline.end));
+  if (fixed < 0 || fixed > fixedMax || end - start < edgeStepPx) return;
+  lines.push({ ...scanline, fixed, start, end });
 }
 
 /** Scanlines crossing each zone boundary on screen: fly space, gutters, and wordmark into the floor. */
@@ -229,20 +225,19 @@ export function edgeScanlines(zones: ZoneRects): Scanline[] {
   const lines: Scanline[] = [];
   const { viewport, column, flyBottom, wordmark, stripe } = zones;
   const colWidth = column.right - column.left;
+  const add = (scanline: Scanline) => pushScanline(lines, scanline, viewport);
 
   if (flyBottom > 0 && flyBottom < viewport.height && colWidth > 0) {
     const belowLimit =
       wordmark && wordmark.top > flyBottom ? wordmark.top - 1 : viewport.height - 1;
     for (const frac of [0.2, 0.35, 0.5, 0.65, 0.8]) {
-      pushScanline(
-        lines,
-        "fly-floor",
-        "y",
-        column.left + colWidth * frac,
-        flyBottom - 24,
-        Math.min(flyBottom + 24, belowLimit),
-        viewport,
-      );
+      add({
+        edge: "fly-floor",
+        axis: "y",
+        fixed: column.left + colWidth * frac,
+        start: flyBottom - 32,
+        end: Math.min(flyBottom + 24, belowLimit),
+      });
     }
   }
 
@@ -261,10 +256,10 @@ export function edgeScanlines(zones: ZoneRects): Scanline[] {
 
     for (const y of rows) {
       if (column.left > 2 && !inMarked(column.left + 4, y)) {
-        pushScanline(lines, "gutter-floor", "x", y, column.left - 20, column.left + 20, viewport);
+        add({ edge: "gutter-floor", axis: "x", fixed: y, start: column.left - 24, end: column.left + 24 });
       }
       if (column.right < viewport.width - 2 && !inMarked(column.right - 4, y)) {
-        pushScanline(lines, "gutter-floor", "x", y, column.right - 20, column.right + 20, viewport);
+        add({ edge: "gutter-floor", axis: "x", fixed: y, start: column.right - 24, end: column.right + 24 });
       }
     }
   }
@@ -272,59 +267,55 @@ export function edgeScanlines(zones: ZoneRects): Scanline[] {
   if (wordmark && clip(wordmark, viewport)) {
     const wWidth = wordmark.right - wordmark.left;
     const wHeight = wordmark.bottom - wordmark.top;
-    if (wordmark.top > flyBottom + 4 && wordmark.top < viewport.height) {
+    const addWordmarkEdge = (
+      axis: "x" | "y",
+      origin: number,
+      span: number,
+      start: number,
+      end: number,
+    ) => {
       for (const frac of [0.25, 0.5, 0.75]) {
-        pushScanline(
-          lines,
-          "wordmark-floor",
-          "y",
-          wordmark.left + wWidth * frac,
-          Math.max(flyBottom, wordmark.top - 24),
-          Math.min(wordmark.bottom, wordmark.top + 24),
-          viewport,
-        );
+        add({ edge: "wordmark-floor", axis, fixed: origin + span * frac, start, end });
       }
+    };
+
+    if (wordmark.top > flyBottom + 4 && wordmark.top < viewport.height) {
+      addWordmarkEdge(
+        "y",
+        wordmark.left,
+        wWidth,
+        Math.max(flyBottom, wordmark.top - 24),
+        Math.min(wordmark.bottom, wordmark.top + 48),
+      );
     }
     if (wordmark.bottom > 0 && wordmark.bottom < viewport.height - 4) {
       const belowLimit =
         stripe && stripe.top > wordmark.bottom ? stripe.top - 1 : viewport.height - 1;
-      for (const frac of [0.25, 0.5, 0.75]) {
-        pushScanline(
-          lines,
-          "wordmark-floor",
-          "y",
-          wordmark.left + wWidth * frac,
-          Math.max(wordmark.top, wordmark.bottom - 24),
-          Math.min(belowLimit, wordmark.bottom + 24),
-          viewport,
-        );
-      }
+      addWordmarkEdge(
+        "y",
+        wordmark.left,
+        wWidth,
+        Math.max(wordmark.top, wordmark.bottom - 48),
+        Math.min(belowLimit, wordmark.bottom + 24),
+      );
     }
     if (wordmark.right < column.right - 4) {
-      for (const frac of [0.25, 0.5, 0.75]) {
-        pushScanline(
-          lines,
-          "wordmark-floor",
-          "x",
-          wordmark.top + wHeight * frac,
-          Math.max(wordmark.left, wordmark.right - 24),
-          Math.min(column.right - 1, wordmark.right + 24),
-          viewport,
-        );
-      }
+      addWordmarkEdge(
+        "x",
+        wordmark.top,
+        wHeight,
+        Math.max(wordmark.left, wordmark.right - 48),
+        Math.min(column.right - 1, wordmark.right + 24),
+      );
     }
     if (wordmark.left > column.left + 4) {
-      for (const frac of [0.25, 0.5, 0.75]) {
-        pushScanline(
-          lines,
-          "wordmark-floor",
-          "x",
-          wordmark.top + wHeight * frac,
-          Math.max(column.left, wordmark.left - 24),
-          Math.min(wordmark.right, wordmark.left + 24),
-          viewport,
-        );
-      }
+      addWordmarkEdge(
+        "x",
+        wordmark.top,
+        wHeight,
+        Math.max(column.left, wordmark.left - 24),
+        Math.min(wordmark.right, wordmark.left + 48),
+      );
     }
   }
 
