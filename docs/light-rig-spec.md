@@ -345,6 +345,20 @@ test, typecheck, lint, and build green.
    checks across a whole cycle, the `?rig-at=` note in
    `docs/screenshot-fixture.md`, and a final docs pass. Blocked by 3a and 5.
 
+**What shipped.** The seven tickets were built in this order. 1 to 5 and 3a
+are merged to `develop`, and 6 is the final checks and docs pass. Choices made
+inside the plan, and one budget still open:
+
+- The beam fans have 7 beams per side, and the bars a fixed 8-bar step chase.
+  Both are within the ranges above.
+- Ticket 5 added `npm run rig:budget` (chunk size and first-load check) and
+  `npm run rig:trace` (Chrome trace) as local tooling, next to
+  `npm run rig:ceilings`. The renderer chunk is 5.5 kB gzipped.
+- **Open:** the 4 ms GPU budget is unconfirmed on an Apple M1–class machine.
+  On an M4 Pro the shader measured a median of 2.15 ms and a p95 of 3.1 to
+  4.5 ms per frame, so an M1 probably exceeds it. Closing the gap needs more
+  shader work or a lower desktop render scale.
+
 ## Testing Decisions
 
 - **What makes a good test:** assert what a listener can perceive and what the

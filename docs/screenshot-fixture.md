@@ -131,6 +131,46 @@ Regions are cut from a full-page render, so a sticky header does not cover
 them. To show a validation message without the browser's own bubble, call
 `form.checkValidity()` instead of clicking submit.
 
+### Pinning the rig with `?rig-at=`
+
+The rig on For You runs on the **broadcast program**: its state is a function
+of wall-clock time, so two captures taken a minute apart show different looks.
+Add `?rig-at=<seconds>` to a For You URL to freeze program time for a
+screenshot:
+
+```text
+http://localhost:3000/?rig-at=450
+```
+
+The value is seconds into the 12-minute (720 s) program. The show stops moving
+at that moment: beams, bars, and the frame hold still, and the page shows the
+same frame on every load. Values from 720 up wrap around the cycle. A missing,
+negative, or non-numeric value is ignored, and the rig follows the live clock.
+Production builds (`NODE_ENV=production`) ignore the parameter, so it only works
+on `next dev`.
+
+| Look | Window | Mid-hold | Crossfade into the next look | Mid-crossfade |
+|---|---|---|---|---|
+| Red room | 0–180 s | 90 | 170–180 s, into Violet haze | 175 |
+| Violet haze | 180–360 s | 270 | 350–360 s, into Split | 355 |
+| Split | 360–540 s | 450 | 530–540 s, into Cold | 535 |
+| Cold | 540–720 s | 630 | 710–720 s, into Red room | 715 |
+
+The pin sets program time only. The other rig states still apply on top of it:
+
+- **Lights off** shows house lights at any pinned time. A shot list that needs
+  the show turns Lights back on first, because shots at one width share a page
+  and its localStorage.
+- **Reduce motion** shows a still frame of the pinned look.
+- **No WebGL2** shows the CSS still of the pinned look. The still never
+  crossfades, so a pin inside a crossfade shows one look, and only the WebGL
+  renderer draws crossfade frames.
+
+The page still fades up over 2.4 s on arrival, so wait about 3 s before a
+capture. The rig shot lists under `scripts/screenshots/shots/light-rig/`, and
+`npm run rig:ceilings`, use these pins. `npm run rig:trace` leaves the
+parameter off, because a pinned show has no motion to measure.
+
 ### Rig pixel ceiling check
 
 `npm run rig:ceilings` checks that the rig never lights the background past a
@@ -148,7 +188,9 @@ npm run rig:ceilings -- --url http://localhost:3000 --renderer webgl --out /tmp/
 | `--renderer webgl\|still\|both` | `both` | Check one renderer. `still` removes WebGL2 from the page |
 | `--out <dir>` | none | Save every capture, to look at a failure |
 
-It pins each look at mid-hold with `?rig-at=`, hides the content column with
+It pins each look at mid-hold and each pair of consecutive looks at
+mid-crossfade (eight pins, including Cold into Red room) with
+[`?rig-at=`](#pinning-the-rig-with-rig-at), hides the content column with
 `visibility: hidden` (the layout and zone rects do not move), and checks:
 
 - the brightest pixel in the floor, the wordmark, and the stripe against each

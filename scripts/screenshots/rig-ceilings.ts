@@ -1,7 +1,8 @@
 /**
- * Pixel ceiling check for the rig: pins each look, hides the interface without
- * changing layout, and checks that the brightest pixel in every zone is at or
- * under that zone's ceiling. Local tooling, like `screenshots:pr`.
+ * Pixel ceiling check for the rig: pins every look at mid-hold and every pair
+ * of consecutive looks at mid-crossfade, hides the interface without changing
+ * layout, and checks that the brightest pixel in every zone is at or under that
+ * zone's ceiling. Local tooling, like `screenshots:pr`.
  *
  *   npm run rig:ceilings
  *   npm run rig:ceilings -- --url http://localhost:3000 --renderer webgl --out /tmp/rig
@@ -10,8 +11,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { chromium, type Page } from "playwright";
-
-import { looks } from "../../src/components/dashboard/rig/looks";
 
 import {
   brightest,
@@ -23,6 +22,7 @@ import {
   maxEdgeLuminanceStep,
   maxLuminanceStep,
   medianLuminance,
+  rigPins,
   type EdgeKind,
   type ZoneRects,
 } from "./rig-ceilings-plan";
@@ -36,10 +36,9 @@ const viewports = [
   { label: "375×812", width: 375, height: 812, touch: true },
 ] as const;
 
-/** Mid-hold of each look: look n owns [n × 180 s, (n + 1) × 180 s). */
-const pins = looks.map((look, n) => ({ look: look.name, seconds: n * 180 + 90 }));
-
 const positions = ["top", "feed"] as const;
+
+const pinLabelWidth = Math.max(...rigPins.map((pin) => pin.label.length));
 
 /** Outlasts the 2.4 s arrival fade and the masthead's rise. */
 const settleMs = 3000;
@@ -132,7 +131,7 @@ async function main() {
         const errors: string[] = [];
         page.on("pageerror", (error) => errors.push(error.message));
 
-        for (const pin of pins) {
+        for (const pin of rigPins) {
           await page.goto(`${origin}/?rig-at=${pin.seconds}`);
           await page.waitForSelector(`[data-rig="${renderer}"]`, { state: "attached" });
           await page.waitForLoadState("networkidle");
@@ -155,7 +154,7 @@ async function main() {
             if (options.out) writeFileSync(join(options.out, `${name}.png`), png);
 
             const record = (pass: boolean, label: string, detail: string) => {
-              const line = `${pass ? "PASS" : "FAIL"}  ${renderer.padEnd(5)}  ${viewport.label.padEnd(8)}  ${pin.look.padEnd(11)}  ${position.padEnd(4)}  ${label.padEnd(14)}  ${detail}`;
+              const line = `${pass ? "PASS" : "FAIL"}  ${renderer.padEnd(5)}  ${viewport.label.padEnd(8)}  ${pin.label.padEnd(pinLabelWidth)}  ${position.padEnd(4)}  ${label.padEnd(14)}  ${detail}`;
               console.log(line);
               if (!pass) failures.push(line);
             };
