@@ -53,8 +53,9 @@ function average(values: readonly number[]) {
 
 /** A fan of six soft beams from one fixture, crossing the other fan in a V. */
 function beamFan(state: RigState, x: string, from: number, step: number) {
+  const beamColor = state.rows[0]?.colors.beams ?? state.room.haze;
   const balanced = linearSrgbToOklch(
-    softClampToCeiling(nonNegativeLinear(state.colors.beams), beamWashPeak),
+    softClampToCeiling(nonNegativeLinear(beamColor), beamWashPeak),
   );
   const beamLevel = average(state.beams.map((b) => b.intensity));
   const beam = oklchCss(balanced, 0.3 * beamLevel);
@@ -65,50 +66,31 @@ function beamFan(state: RigState, x: string, from: number, step: number) {
   return `conic-gradient(from ${from}deg at ${x} 14%, ${stops.join(", ")}, transparent 360deg)`;
 }
 
-/** The overhead frame: stacked, edge-lit rectangles receding toward the back. */
-const frameEdges = [
-  { width: "44%", y: "16%" },
-  { width: "34%", y: "28%" },
-  { width: "26%", y: "39%" },
-  { width: "20%", y: "48%" },
-];
-
 function flySpaceStyle(state: RigState): CSSProperties {
-  const frame = oklchCss(state.colors.frame, 0.5 * state.frame.intensity);
-  const edgeLayers = frameEdges.map(() => `linear-gradient(${frame}, ${frame})`);
+  const workLight = oklchCss(state.structure.color, 0.14 * state.structure.level);
+  const backWall = oklchCss(state.room.backWall, 0.22 * state.room.backWallLevel);
   return {
     height: "var(--rig-fly-height, 0px)",
     maskImage:
       "linear-gradient(to bottom, #000 0%, #000 38%, rgb(0 0 0 / 0.4) 64%, rgb(0 0 0 / 0.11) 80%, rgb(0 0 0 / 0.02) 92%, transparent 100%)",
     backgroundImage: [
-      ...edgeLayers,
-      `radial-gradient(ellipse 30% 60% at 50% 28%, ${oklchCss(state.colors.frame, 0.08 * state.frame.intensity)}, transparent 70%)`,
+      `radial-gradient(ellipse 42% 65% at 50% 82%, ${backWall}, transparent 72%)`,
+      `radial-gradient(ellipse 36% 60% at 50% 24%, ${workLight}, transparent 72%)`,
       beamFan(state, "40%", 120, 9),
       beamFan(state, "60%", 192, 9),
-      `radial-gradient(ellipse 90% 130% at 50% 0%, ${oklchCss(state.colors.haze, 0.28 * state.haze.density)}, transparent 72%)`,
+      `radial-gradient(ellipse 90% 130% at 50% 0%, ${oklchCss(state.room.haze, 0.28 * state.haze.density)}, transparent 72%)`,
     ].join(", "),
-    backgroundSize: [
-      ...frameEdges.map((edge) => `${edge.width} 2px`),
-      "100% 100%",
-      "100% 100%",
-      "100% 100%",
-      "100% 100%",
-    ].join(", "),
-    backgroundPosition: [
-      ...frameEdges.map((edge) => `50% ${edge.y}`),
-      "0 0",
-      "0 0",
-      "0 0",
-      "0 0",
-    ].join(", "),
+    backgroundSize: "100% 100%",
+    backgroundPosition: "0 0",
     backgroundRepeat: "no-repeat",
   };
 }
 
 function gutterStyle(state: RigState, side: "left" | "right"): CSSProperties {
+  const barColor = state.rows[0]?.colors.battens ?? state.room.haze;
   const level = average(state.bars);
-  const core = oklchCss(state.colors.bars, 0.6 * level);
-  const halo = oklchCss(state.colors.bars, 0.1 * level);
+  const core = oklchCss(barColor, 0.6 * level);
+  const halo = oklchCss(barColor, 0.1 * level);
   const toward = side === "left" ? "to right" : "to left";
   const coreStart = barOffsetPx;
   return {
@@ -123,7 +105,7 @@ function gutterStyle(state: RigState, side: "left" | "right"): CSSProperties {
     backgroundImage: [
       // Each bar is a soft core with a halo, never a hard on/off edge.
       `repeating-linear-gradient(${toward}, transparent 0 ${coreStart - 8}px, ${halo} ${coreStart - 3}px, ${core} ${coreStart}px ${coreStart + 2}px, ${halo} ${coreStart + 5}px, transparent ${barPitchPx}px)`,
-      `linear-gradient(${toward}, ${oklchCss(state.colors.bars, 0.18 * level)}, transparent)`,
+      `linear-gradient(${toward}, ${oklchCss(barColor, 0.18 * level)}, transparent)`,
     ].join(", "),
     backgroundSize: `min(100%, ${barPitchPx * maxBars}px) 100%, 100% 100%`,
     backgroundPosition: `${side} 0, 0 0`,
@@ -154,7 +136,7 @@ function floorSideStyle(tint: Oklch, side: "left" | "right"): CSSProperties {
  */
 export function StillRig({ state }: { state: RigState }) {
   const still = useRef<HTMLDivElement>(null);
-  const tint = floorTintColor(state.colors.haze, state.haze.density);
+  const tint = floorTintColor(state.room.haze, state.haze.density);
 
   // The layer is fixed to the viewport. Clip the bright fly space to whatever
   // part is still on screen, and anchor the floor falloff to its bottom edge.

@@ -16,10 +16,11 @@ import {
   prTable,
   shotFile,
   touchShortfalls,
-  viewports,
+  viewports as defaultViewports,
   type Shot,
   type Side,
   type TouchTarget,
+  type Viewport,
 } from "./plan";
 import { root, serve, stopServers, waitFor } from "./server";
 
@@ -89,9 +90,16 @@ async function screenshot(page: Page, region: Locator | undefined, path: string)
   return page.screenshot({ path, fullPage: true, clip: box });
 }
 
-async function captureSide(browser: Browser, side: Side, origin: string, shots: readonly Shot[], out: string) {
+async function captureSide(
+  browser: Browser,
+  side: Side,
+  origin: string,
+  shots: readonly Shot[],
+  out: string,
+  widths: readonly Viewport[],
+) {
   const report: string[] = [];
-  for (const viewport of viewports) {
+  for (const viewport of widths) {
     const context = await browser.newContext({
       viewport: { width: viewport.width, height: viewport.height },
       deviceScaleFactor: 1,
@@ -127,7 +135,12 @@ async function captureSide(browser: Browser, side: Side, origin: string, shots: 
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const { shots } = (await import(`./shots/${options.key}.ts`)) as { shots: readonly Shot[] };
+  const shotModule = (await import(`./shots/${options.key}.ts`)) as {
+    shots: readonly Shot[];
+    viewports?: readonly Viewport[];
+  };
+  const { shots } = shotModule;
+  const widths = shotModule.viewports ?? defaultViewports;
   const out = resolve(root, options.out);
 
   const dirs: Record<Side, string> = {
@@ -140,16 +153,27 @@ async function main() {
   };
   await Promise.all([waitFor(origins.before), waitFor(origins.after)]);
 
-  const browser = await chromium.launch();
+  // Use SwiftShader so headless Chromium on macOS does not punch a Y-flipped
+  // Metal occlusion cutout into the WebGL rig behind the sticky nav bar.
+  const browser = await chromium.launch({
+    args: ["--use-gl=angle", "--use-angle=swiftshader"],
+  });
   try {
     const report = [
-      ...(await captureSide(browser, "before", origins.before, shots, out)),
-      ...(await captureSide(browser, "after", origins.after, shots, out)),
+      ...(await captureSide(browser, "before", origins.before, shots, out, widths)),
+      ...(await captureSide(browser, "after", origins.after, shots, out, widths)),
     ];
     console.log(`Saved to ${options.out}\n\nTouch targets at 375×812 (phone emulation):`);
     for (const line of report) console.log(`  ${line}`);
     console.log("\nPR table:\n");
-    console.log(prTable(shots, relative(root, out), blobBase(git("remote", "get-url", "origin"), git("branch", "--show-current"))));
+    console.log(
+      prTable(
+        shots,
+        relative(root, out),
+        blobBase(git("remote", "get-url", "origin"), git("branch", "--show-current")),
+        widths,
+      ),
+    );
   } finally {
     await browser.close();
   }
