@@ -71,7 +71,7 @@ The default button style: low emphasis, square, ruled.
 _Avoid_: Secondary button, ghost button
 
 **Rig**:
-The live light show behind the For You view (overhead frame, edge LED bars, and beams in haze), drawn behind the interface and capped so it never costs legibility. The one sanctioned exception to the no-glow rule. The invariants are in [docs/ux-redesign.md](docs/ux-redesign.md).
+The live light show behind the For You view: a room of truss rows lined with LED strips, with fixtures hung from them and beams in haze, drawn behind the interface and capped so it never costs legibility. The one sanctioned exception to the no-glow rule. The invariants are in [docs/ux-redesign.md](docs/ux-redesign.md).
 _Avoid_: Visualizer, background animation, effects
 
 **Look**:
@@ -81,11 +81,18 @@ _Avoid_: Theme, scene, palette
 **Broadcast program**:
 The rig's fixed 18-minute program, a pure function of wall-clock time, so every listener sees the same look at the same moment.
 
+**Truss row**:
+One lateral truss across the rig's room at a fixed depth, numbered from the front. A **spine** is a truss running front to back.
+
+**Strip**:
+The LED line along a truss row, lit in the look's strip color. Each row's strip goes dark with its row in a rolling dark change.
+_Avoid_: Slab, light bar, panel
+
 **Dark change**:
 A fixture changing color at zero intensity, so no color is ever blended. A **rolling** dark change travels from the front truss row to the back, half a bar per row, while the room's haze crossfades through neutral underneath.
 
 **Fly space**:
-The headroom above the For You masthead where the overhead frame hangs.
+The headroom above the For You masthead where the front of the rig's room hangs.
 _Avoid_: Hero, banner
 
 **Floor**:
@@ -97,4 +104,4 @@ The listener's switch for the rig: a toggle in the For You masthead, on by defau
 _Avoid_: Light show toggle, effects switch
 
 **House lights**:
-The rig's parked, dim state when Lights is off: the overhead frame at 15% in cold white, with no bars, beams or haze.
+The rig's parked, dim state when Lights is off: the bare truss rows and spines at 15% in cold white, with no strips, bars, beams or haze.

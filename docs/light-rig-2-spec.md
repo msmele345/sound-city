@@ -31,7 +31,7 @@ has to get more spectacular inside those limits, not by loosening them.
 ## Solution
 
 Replace the frame with a **room**: a truss grid in one-point perspective that
-runs the length of the venue, with angular LED **slabs** hung near the front,
+runs the length of the venue, with an LED **strip** lining every truss row,
 **hero heads** throwing long beams, **lenses** glowing on the rear rows, and
 **battens** hanging down the side walls.
 
@@ -90,7 +90,7 @@ runs the length of the venue, with angular LED **slabs** hung near the front,
 
 | Round one | Round two |
 |---|---|
-| Overhead frame: 3 to 4 nested, edge-lit rectangles | The room: truss grid, slabs, hero heads, lenses, battens |
+| Overhead frame: 3 to 4 nested, edge-lit rectangles | The room: truss grid, strips, hero heads, lenses, battens |
 | Fly space `min(30vh, 260px)` at `lg`, `min(22vh, 180px)` below | `min(42vh, 400px)` at `lg`, `min(32vh, 260px)` below |
 | Edge LED bars: flat vertical lines in the gutters | Battens: hung from the truss ends, in perspective |
 | 2 fans of 7 beams from the center, one shared pan and tilt | 16 hero heads on the front two rows, each with its own phase |
@@ -98,7 +98,7 @@ runs the length of the venue, with angular LED **slabs** hung near the front,
 | Shortest-arc OKLCH crossfade over 10 s | Rolling dark change for fixtures, neutral-waypoint crossfade for the room, over an 8-bar (15 s) window |
 | One sweep, one breath | Cue list of five moves and a phrase arc |
 | Reduce motion: a still frame of the look | The look's converge pose, held |
-| House lights: the frame at 15% in cold white | The bare truss and slabs at 15% in cold white |
+| House lights: the frame at 15% in cold white | The bare truss at 15% in cold white |
 
 Everything else in round one stays: the zones and ceilings, the amber
 exclusion, the motion caps (no cuts, no reversal within 1 s, at most 12°/s, at
@@ -120,7 +120,7 @@ Update **The rig (sanctioned exception)** in `docs/ux-redesign.md`. Invariants
 
 Add one invariant:
 
-8. **No new interface color.** The room's back wall, slabs, and lenses are rig
+8. **No new interface color.** The room's back wall, strips, and lenses are rig
    color. Like every rig color, they exist only in the rig module and pass the
    amber exclusion.
 
@@ -136,9 +136,11 @@ bake pass, the light pass, and the tests share one description.
   Rows get closer together as they recede.
 - **Spines.** 5 to 7 longitudinal trusses running front to back and converging
   on the vanishing point. Together with the rows they make the grid.
-- **Slabs.** 4 to 6 angular, edge-lit LED slabs hung between the front two
-  rows, at crossing angles. They replace the frame as the brightest structure
-  in the room.
+- **Strips.** Every truss row carries an LED strip along its lower chord,
+  running the full length of the row, so the front strips run off both screen
+  edges. Strips light the room's structure in the look's strip color and go
+  dark row by row in the rolling dark change. Spines carry no strip: lit spines
+  would converge on the vanishing point, behind the wordmark.
 - **Hero heads.** 8 moving heads on each of the front two rows (16 in total),
   on the front row only below `lg` (8 in total). Each throws a long beam.
 - **Lenses.** Every head on a row without hero heads is a lens: a glowing
@@ -150,7 +152,7 @@ bake pass, the light pass, and the tests share one description.
   recede toward the vanishing point. The front battens run down the open
   gutters below the fly space. At most one batten per ~48px of gutter at the
   front, none below `lg`.
-- **Aerial perspective.** Structure, slabs, lenses, and battens fade toward
+- **Aerial perspective.** Structure, strips, lenses, and battens fade toward
   the room's haze color with depth, so the back rows dissolve into fog.
 - **Back wall.** A soft wash in the back-wall color at the vanishing point,
   behind the wordmark and under its ceiling.
@@ -167,14 +169,18 @@ battens and beam throws, as in round one.
 
 Starting values. They can be tuned freely as long as the guard tests pass.
 
-| # | Look | Room (haze) | Back wall | Slabs | Battens | Beams | Lenses |
+| # | Look | Room (haze) | Back wall | Strips | Battens | Beams | Lenses |
 |---|---|---|---|---|---|---|---|
-| 01 | Red room | red | red | cold white | red | red | red |
-| 02 | Cyan cut | red | red | cold white | red | cyan | cold white |
-| 03 | Violet haze | magenta | violet | cold white | violet | violet | violet |
-| 04 | Green rig | deep green, dim | deep green | cold white | green | green | green |
-| 05 | Acid split | magenta | violet | cold white | magenta | green | magenta |
-| 06 | Cold | deep blue | deep blue | cold white | deep blue | cold white | cold white |
+| 01 | Red room | red | red | red | red | red | red |
+| 02 | Cyan cut | red | red | red | red | cyan | cold white |
+| 03 | Violet haze | magenta | violet | violet | violet | violet | violet |
+| 04 | Green rig | deep green, dim | deep green | green | green | green | green |
+| 05 | Acid split | magenta | violet | magenta | magenta | green | magenta |
+| 06 | Cold | deep blue | deep blue | deep blue | deep blue | cold white | cold white |
+
+Strips start in the battens' color, so the truss glows in the room's LED color
+and the beams carry the contrast, as in the reference photos. A cold-white
+strip on every row would turn the ceiling into a white grid in every look.
 
 Colors (OKLCH), all in the sRGB gamut and clear of the amber band:
 
@@ -204,9 +210,9 @@ ratio. Green on red fails that test. The beam pool reads yellow-amber, so Acid
 split puts its green beams in a magenta room instead. No beam hue under about
 190° clears red, and 190° is next to Cyan cut's cyan.
 
-Battens share a luminance peak at red's (0.19), as beams and haze share one, so
-Green rig's green battens light the gutters and their edge into the floor no
-harder than Red room's red ones.
+Battens and strips share a luminance peak at red's (0.19), as beams and haze
+share one, so Green rig's green battens and strips light the gutters and their
+edge into the floor no harder than Red room's red ones.
 
 ### Look changes
 
@@ -214,9 +220,9 @@ The broadcast cycle is 1080 s (`Date.now() mod 1 080 000`). Look *n* owns
 `[n × 180 s, (n + 1) × 180 s)`, which is exactly 96 bars. The change to the
 next look happens in the last 8 bars (15 s) of the window.
 
-- **Fixtures: rolling dark change.** Each row's fixtures (slabs and hero heads
-  on the front rows, lenses on the rear rows, and the battens hung from that
-  row) fade down over 2 bars on a cosine ease, hold dark for half a bar, take
+- **Fixtures: rolling dark change.** Each row's fixtures (its strip, hero
+  heads on the front rows, lenses on the rear rows, and the battens hung from
+  that row) fade down over 2 bars on a cosine ease, hold dark for half a bar, take
   the new look's colors at zero intensity, then rise over 2 bars. Row *k*
   starts half a bar after row *k − 1*, so the change travels from the front of
   the room to the back. With 6 rows the roll lasts 7 bars, inside the window.
@@ -279,7 +285,7 @@ the blended angles against the room geometry at 1440×900, 1024×768, and
   no chase, no sweep, no dark change. The look doesn't change during the
   visit. A change to the media query applies live, as today.
 - **House lights (Lights off):** the bare rig under work light. The truss rows,
-  spines, and slabs show at 15% in cold white, fading with depth. Beams,
+  and spines show at 15% in cold white, fading with depth. Strips, beams,
   lenses, battens, haze, and the back wall are off. The ease to house lights
   and the parked frame work as in round one.
 - **CSS still (no WebGL2, chunk failure, context loss):** round one's still,
@@ -290,7 +296,7 @@ the blended angles against the room geometry at 1440×900, 1024×768, and
 
 - **Bake pass.** On mount, on resize, and on context restore, draw the room's
   structure once into an RGBA8 mask texture at the render scale: truss edges,
-  slab faces, lens and head positions, and depth. Batten geometry goes in too.
+  strips, lens and head positions, and depth. Batten geometry goes in too.
   The bake depends only on the viewport and the zone rects, never on time.
 - **Light pass.** Each frame, one full-screen fragment shader reads the mask,
   colors each part by its row's current color and level, applies aerial
@@ -308,7 +314,7 @@ the blended angles against the room geometry at 1440×900, 1024×768, and
   2. Drop the desktop render scale from 0.5 to 0.4 × `devicePixelRatio`.
 - **Phones.** Render scale stays at 0.3 × `devicePixelRatio`, and the
   `IntersectionObserver` stop works as today. The room is the scaled version
-  described above: 4 rows, front slabs, 8 hero heads, lenses, back wall, the
+  described above: 4 rows with their strips, 8 hero heads, lenses, back wall, the
   converge, and no battens.
 
 ### Module layout
@@ -320,7 +326,7 @@ All rig code stays in `src/components/dashboard/rig/`.
 | `looks.ts` | Six looks with room and fixture roles. Still the only place rig colors exist. |
 | `program.ts` | The 18-minute broadcast clock, the look change, the phrase arc, `rigStateAt`. |
 | `cues.ts` | New. The five moves, the per-look cue lists, per-head phase offsets. Pure. |
-| `room.ts` | New. Room geometry from viewport and zones: rows, spines, slabs, heads, lenses, battens, vanishing point. Pure. |
+| `room.ts` | New. Room geometry from viewport and zones: rows, spines, strips, heads, lenses, battens, vanishing point. Pure. |
 | `color.ts` | Adds `interpolateViaNeutral`. Round one's `interpolateOklch` is deleted once nothing uses it. |
 | `webgl-renderer.ts` | The bake pass and the light pass. |
 | `still-rig.tsx` | Six looks, back-wall gradient. |
@@ -334,7 +340,7 @@ type LookId =
   | "red-room" | "cyan-cut" | "violet-haze" | "green-rig" | "acid-split" | "cold";
 type CueId = "fan" | "cross" | "tilt-wave" | "rake" | "converge";
 
-type FixtureColors = { slabs: Oklch; battens: Oklch; beams: Oklch; lenses: Oklch };
+type FixtureColors = { strips: Oklch; battens: Oklch; beams: Oklch; lenses: Oklch };
 
 type RigState = {
   look: { current: LookId; next: LookId; change: number }; // change 0..1 over the 8-bar window
@@ -346,8 +352,8 @@ type RigState = {
     lenses: readonly number[]; // 8 chase levels, 0..1, used where the layout makes this a lens row
     batten: number; // chase level, 0..1
   }[];
-  structure: { level: number; color: Oklch }; // work light on truss and slabs
-  slabs: { level: number };
+  structure: { level: number; color: Oklch }; // work light on truss rows and spines
+  strips: { level: number }; // the 16-bar breath; each row's strip also takes its row's level
   /** 16 hero heads: front row left to right, then second row. Phones use the first 8. */
   heads: readonly { pan: number; tilt: number; intensity: number; converge: number }[];
   cue: { current: CueId; next: CueId; morph: number };
@@ -361,15 +367,15 @@ declare function rigStateAt(epochMs: number, mode: RigMode): RigState;
 ### Glossary
 
 Update **Rig** in the Interface section of `GLOSSARY.md`: it is now the room
-(truss grid, slabs, hero heads, lenses, battens, beams in haze). Remove the
+(truss grid, strips, hero heads, lenses, battens, beams in haze). Remove the
 overhead frame and the edge LED bars from it. Add:
 
 - **Room:** the rig's structure in perspective, running the length of the
   venue behind For You. _Avoid_: scene, stage, set.
 - **Truss row:** one lateral truss at a fixed depth. Rows are numbered front
   to back. **Spine:** a truss running front to back.
-- **Slab:** an angular, edge-lit LED panel hung between the front rows.
-  _Avoid_: frame, panel (panel is an interface token).
+- **Strip:** the LED line along a truss row's lower chord, lit in the look's
+  strip color. _Avoid_: slab, light bar, panel (panel is an interface token).
 - **Hero head:** a moving head on the front rows that throws a long beam.
 - **Lens:** a head on a rear row, drawn as a glowing point with a short cone.
 - **Batten:** a vertical LED bar hung from the end of a truss row.
@@ -384,7 +390,7 @@ overhead frame and the edge LED bars from it. Add:
 
 ### Phased delivery
 
-Seven tickets in `docs/issues/light-rig-2/`. Each is a vertical slice that
+Eight tickets in `docs/issues/light-rig-2/`. Each is a vertical slice that
 can be seen working. Small PRs from `feat/` branches off `develop`,
 squash-merged. Each keeps test, typecheck, lint, and build green. Round one's
 ticket 06 merges before slice 1 starts.
@@ -393,6 +399,7 @@ ticket 06 merges before slice 1 starts.
 |---|---|---|
 | 1 | **The room.** The new fly space heights, `room.ts`, the bake pass, rows, spines, slabs, aerial perspective, the back wall, and house lights as the bare rig. Replaces the frame. Fixtures keep round one's colors and beams until 2 and 3 land. | Round one 06 |
 | 2 | **Six looks and the rolling dark change.** Room and fixture roles, the 18-minute cycle, `interpolateViaNeutral`, the amber guard over every roll sample, and the recolored CSS still. | 1 |
+| 2b | **Lit truss replaces the slabs.** Delete the slabs; an LED strip along every truss row, in the look's strip color, dimming with its row in the rolling dark change. Added after slice 2; see Further Notes. | 2 |
 | 3 | **Hero heads and lenses.** 16 heads on the front rows, rear-row lenses with the front-to-back chase, and the two haze layers. Static poses only. | 1 |
 | 4 | **Battens.** Edge bars become battens hung from the truss rows, with the row chase. | 1 |
 | 5 | **Choreography.** `cues.ts`, the five moves, per-head phases, the cue list, the phrase arc, the converge with renderer-side aim, the extended flash and speed guards, and reduce motion holding the converge pose. | 2, 3 |
@@ -423,7 +430,7 @@ behavior, per the repo's `/tdd` skill.
   *k − 1*. Each fixture's color changes only while its row's level is 0. The
   whole roll ends inside the window.
 - **Flash guard:** sample a full 1080 s cycle at 60 Hz. For each fixture
-  (each head, lens, batten, the slabs, and the back wall), luminance is
+  (each head, lens, batten, each row's strip, and the back wall), luminance is
   intensity × Y(color).
   - No sample-to-sample change over 0.01 (no cuts).
   - No pair of opposing changes, each at least 10% of that fixture's peak,
@@ -488,9 +495,15 @@ unchanged.
 
 ## Further Notes
 
-- The reference photos are vocabulary only: a receding truss ceiling, angular
-  LED panels, beam fans crossing in haze, and contrasting beam and room color.
-  The rig copies no venue, logo, or photo.
+- The reference photos are vocabulary only: a receding truss ceiling, LED
+  strips lining the truss, beam fans crossing in haze, and contrasting beam and
+  room color. The rig copies no venue, logo, or photo.
+- On 2026-12-14, after slice 2 shipped, the slabs were compared with photos of
+  Chicago warehouse rigs and matched nothing in them: real rigs line the truss
+  itself with LED strips and hang heads from it. Slice 2b replaces the slabs
+  with a strip on every truss row. The other option considered, a run of lit
+  frames down the center line, was set aside because it would pile up around
+  the wordmark, where contrast is tightest, and would bring back the frame.
 - Design decisions were settled in a grilling session on 2026-12-12: truss grid
   with slabs, a 400px fly space with the room spilling past the edges, tiered
   hero heads and lenses, six looks with three contrasting, a rolling dark

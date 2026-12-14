@@ -1,6 +1,6 @@
 # 06: Phones and the M1 budget
 
-**What to build:** Keep the bigger room cheap. On phones it is the scaled room (4 rows, the front slabs, 8 hero heads, lenses, the back wall, and the converge, with no battens), rendered at a low scale and stopped once the stage scrolls away. On desktop, the rig meets the 4 ms GPU frame budget on an Apple M1–class machine, which round one left unconfirmed. The PR shows the measured numbers.
+**What to build:** Keep the bigger room cheap. On phones it is the scaled room (4 rows with their strips, 8 hero heads, lenses, the back wall, and the converge, with no battens), rendered at a low scale and stopped once the stage scrolls away. On desktop, the rig meets the 4 ms GPU frame budget on an Apple M1–class machine, which round one left unconfirmed. The PR shows the measured numbers.
 
 **Spec:** [Light Rig 2](../../light-rig-2-spec.md) (user stories 10, 11)
 
@@ -8,7 +8,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Below `lg`, the room has 4 rows, the front slabs, 8 hero heads on the front row, 24 lenses, the back wall, the converge, and no battens. It renders at 0.3 × the device pixel ratio.
+- [ ] Below `lg`, the room has 4 rows with their strips, 8 hero heads on the front row, 24 lenses, the back wall, the converge, and no battens. It renders at 0.3 × the device pixel ratio.
 - [ ] Below `lg`, rendering stops once the fly space and the masthead have both left the viewport, after one last frame of the page as it then lies. It resumes at the current broadcast time when either comes back.
 - [ ] At 375px there is no horizontal scrolling, and the nav and the top of For You are on the first screen at 375×812.
 - [ ] A trace at 375×812 shows the rig rendering at the top of the page and no rig frames while the feed is on screen.
