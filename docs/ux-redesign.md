@@ -163,7 +163,7 @@ in `src/components/dashboard/rig/`. These invariants hold:
 7. **Cost.** Render at half resolution, at most 30 fps. Pause when the tab is
    hidden. On phones, stop once the stage scrolls away. The renderer is
    lazy-loaded.
-8. **No new interface color.** The room's back wall, slabs, and lenses are rig
+8. **No new interface color.** The room's back wall, strips, and lenses are rig
    color. Like every rig color, they exist only in the rig module and pass the
    amber exclusion.
 
