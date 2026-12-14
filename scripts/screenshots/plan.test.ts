@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  beforeCacheKey,
   blobBase,
   parseArgs,
   prTable,
   shotFile,
+  touchRegressions,
   touchShortfalls,
+  verdictLines,
   viewports,
   type Shot,
 } from "./plan";
@@ -18,7 +21,29 @@ describe("parseArgs", () => {
       key: "admin-ux/11-pickers",
       before: "origin/develop",
       after: null,
+      afterUrl: null,
+      cache: true,
       out: "docs/screenshots/admin-ux/11-pickers",
+    });
+  });
+
+  it("captures the after side from a server already running", () => {
+    expect(parseArgs(["light-rig/01", "--after-url", "http://localhost:3000"])).toMatchObject({
+      after: null,
+      afterUrl: "http://localhost:3000",
+    });
+  });
+
+  it("refuses an after ref and an after server together", () => {
+    expect(() =>
+      parseArgs(["light-rig/01", "--after", "feat/x", "--after-url", "http://localhost:3000"]),
+    ).toThrow(/--after-url/);
+  });
+
+  it("recaptures the before side with --no-cache", () => {
+    expect(parseArgs(["light-rig/01", "--no-cache", "--out", "/tmp/s"])).toMatchObject({
+      cache: false,
+      out: "/tmp/s",
     });
   });
 
@@ -83,5 +108,60 @@ describe("touchShortfalls", () => {
         { label: "×", width: 30, height: 48 },
       ]),
     ).toEqual(["Lemtom (70×36)", "× (30×48)"]);
+  });
+});
+
+describe("beforeCacheKey", () => {
+  const sources = ["export const shots = [];", "export function shotFile() {}"];
+
+  it("is the same for the same commit and capture code", () => {
+    expect(beforeCacheKey("abc123", sources)).toBe(beforeCacheKey("abc123", [...sources]));
+  });
+
+  it("changes when the before commit changes", () => {
+    expect(beforeCacheKey("abc123", sources)).not.toBe(beforeCacheKey("def456", sources));
+  });
+
+  it("changes when any capture code changes", () => {
+    expect(beforeCacheKey("abc123", sources)).not.toBe(
+      beforeCacheKey("abc123", [sources[0], "export function shotFile() { return 1; }"]),
+    );
+  });
+});
+
+describe("verdictLines", () => {
+  it("reports change and sideways scroll per state and width", () => {
+    expect(
+      verdictLines([
+        { name: "for-you-cold", tag: "1024", changed: 0.123, overflow: 0 },
+        { name: "for-you-cold", tag: "375", changed: 0, overflow: 0 },
+        { name: "lights-off", tag: "375", changed: null, overflow: 0 },
+      ]),
+    ).toEqual([
+      "  ok     for-you-cold 1024: 12.3% changed",
+      "  ok     for-you-cold 375: unchanged",
+      "  ok     lights-off 375: new state, no before",
+    ]);
+  });
+
+  it("flags a page wider than the viewport", () => {
+    expect(verdictLines([{ name: "for-you-cold", tag: "375", changed: 0.004, overflow: 18 }])).toEqual([
+      "  CHECK  for-you-cold 375: 0.4% changed, scrolls sideways by 18px",
+    ]);
+  });
+});
+
+describe("touchRegressions", () => {
+  it("reports only targets under 44px that the before side did not have", () => {
+    expect(
+      touchRegressions(
+        { "for-you": ["Night Bus (92×36)"], admin: ["× (30×48)"] },
+        { "for-you": ["Night Bus (92×36)", "Lights (40×40)"], admin: ["× (30×48)"], "new-state": ["Go (30×30)"] },
+      ),
+    ).toEqual([
+      "for-you: new under 44px: Lights (40×40)",
+      "admin: no new targets under 44px",
+      "new-state: under 44px: Go (30×30)",
+    ]);
   });
 });

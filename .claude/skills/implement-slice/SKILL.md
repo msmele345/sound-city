@@ -29,8 +29,9 @@ Input `$ARGUMENTS`
 Do this step when the slice changes anything a user sees or the ticket asks for before-and-after screenshots. Skip it otherwise.
 - The key is the ticket's path under `docs/issues/` without `.md`, such as `light-rig/02-lights-button-and-house-lights`.
 - Write a shot list at `scripts/screenshots/shots/<key>.ts` with one entry per state the slice changes. Copy the shape of the closest existing shot list in that folder. `docs/screenshot-fixture.md` documents the format.
-- Stop every `next dev` you started in this checkout, then run `git fetch` and `npm run screenshots:pr -- <key>`.
-- Read the phone captures and the script's list of touch targets under 44px. Fix any regression the slice caused, then run the script again.
+- Run `git fetch`. Start one fixture server with `npm run dev:screenshots` and keep it running for this step. Point every capture at it: `npm run screenshots:pr -- <key> --after-url http://localhost:3000`, and `--url http://localhost:3000` for `rig:ceilings` and `rig:trace`. Stop it when the step is done.
+- Read the printed verdict and touch report first. They list new targets under 44px, the share of pixels each state changed and any sideways scroll. Fix any regression the slice caused, then run the script again. Reruns reuse the cached before captures.
+- To look at the change, open the one contact sheet the script names, or hand it to a Sonnet subagent that answers in text. Open a single capture only when the sheet is too small to judge it. Never read every PNG.
 - Keep the table the script prints for the PR body.
 - If capture fails, report the error and leave the screenshot box unticked.
 

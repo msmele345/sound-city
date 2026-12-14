@@ -81,18 +81,37 @@ The argument is a key. It names the shot list at
 
 The script:
 
-1. Checks out the base (`origin/develop` unless you pass `--before <ref>`) in a
-   temporary git worktree that borrows this checkout's `node_modules`. Run
-   `git fetch` first so `origin/develop` is current.
-2. Starts `next dev` on the screenshot fixture for each side: the base on port
-   3100 and your working tree on port 3200, with `DATABASE_URL` and
-   `ADMIN_SECRET` empty. The base runs on webpack, because Turbopack refuses a
-   symlinked `node_modules`.
-3. Opens each state at 1024×768 and at 375×812. The phone width emulates a
-   touch device, so `pointer-coarse:` rules apply.
-4. Prints which touch targets in each phone capture are under 44px, then the
-   markdown table with GitHub links for the current branch.
-5. Stops both servers and removes the temporary checkout.
+1. Looks for a cache of the base's captures under
+   `node_modules/.cache/sound-city-shots/`. The cache is keyed by the base
+   commit and the capture code (the shot list and the top-level
+   `scripts/screenshots/*.ts` files), so editing either one recaptures the
+   base. A rerun during a slice reuses the base captures and starts no base
+   server.
+2. On a cache miss, checks out the base (`origin/develop` unless you pass
+   `--before <ref>`) in a temporary git worktree that borrows this checkout's
+   `node_modules`, and starts `next dev` there on port 3100 on webpack, because
+   Turbopack refuses a symlinked `node_modules`. Run `git fetch` first so
+   `origin/develop` is current.
+3. Captures your change from `--after-url` if you pass one, or else starts
+   `next dev` on the working tree on port 3200. Both servers run the screenshot
+   fixture with `DATABASE_URL` and `ADMIN_SECRET` empty.
+4. Opens each state at every width of the shot list, 1024×768 and 375×812 by
+   default. Each width runs in its own browser context at the same time. The
+   phone width emulates a touch device, so `pointer-coarse:` rules apply.
+5. Prints, in this order:
+   - the touch targets under 44px in each phone capture that the base did not
+     have;
+   - a verdict line per after capture: the share of pixels that changed against
+     the base, and `CHECK` when the page scrolls sideways;
+   - the path of a contact sheet, one image with every state's before and after
+     at every width;
+   - the markdown table with GitHub links for the current branch.
+6. Stops the servers it started and removes the temporary checkout.
+
+Read the printed verdict before you open any image. Open the contact sheet to
+look at a change, and open a single capture only when the sheet is too small to
+judge it. The moving rig changes a fraction of a percent between two captures of
+the same code, so treat changes under about 1% on rig shots as noise.
 
 Options:
 
@@ -100,10 +119,14 @@ Options:
 |---|---|---|
 | `--before <ref>` | `origin/develop` | The ref to show as "before" |
 | `--after <ref>` | the working tree | Capture a ref instead of your uncommitted work |
+| `--after-url <origin>` | none | Capture the working tree from a fixture server already running, such as `npm run dev:screenshots` on `http://localhost:3000` |
 | `--out <dir>` | `docs/screenshots/<key>` | Save somewhere else, such as a scratch folder |
+| `--no-cache` | cache on | Recapture the base even when a cache exists |
 
-Stop any `next dev` you already have running in this checkout first. Next.js
-allows one dev server per project folder.
+Without `--after-url`, stop any `next dev` you already have running in this
+checkout first. Next.js allows one dev server per project folder. With
+`--after-url`, keep one `npm run dev:screenshots` running for the whole slice
+and point `screenshots:pr`, `rig:ceilings --url` and `rig:trace --url` at it.
 
 ### Write a shot list
 
