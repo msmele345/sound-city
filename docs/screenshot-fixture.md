@@ -162,22 +162,28 @@ Add `?rig-at=<seconds>` to a For You URL to freeze program time for a
 screenshot:
 
 ```text
-http://localhost:3000/?rig-at=450
+http://localhost:3000/?rig-at=630
 ```
 
-The value is seconds into the 12-minute (720 s) program. The show stops moving
-at that moment: beams, bars, and the frame hold still, and the page shows the
-same frame on every load. Values from 720 up wrap around the cycle. A missing,
+The value is seconds into the 18-minute (1080 s) program. The show stops moving
+at that moment: beams, bars, and the room hold still, and the page shows the
+same picture on every load. Values from 1080 up wrap around the cycle. A missing,
 negative, or non-numeric value is ignored, and the rig follows the live clock.
 Production builds (`NODE_ENV=production`) ignore the parameter, so it only works
 on `next dev`.
 
-| Look | Window | Mid-hold | Crossfade into the next look | Mid-crossfade |
+Each look's change into the next fills the last 8 bars (15 s) of its window:
+a rolling dark change for the fixtures, front row to back, and a crossfade
+through neutral for the room.
+
+| Look | Window | Mid-hold | Change into the next look | Mid-change |
 |---|---|---|---|---|
-| Red room | 0–180 s | 90 | 170–180 s, into Violet haze | 175 |
-| Violet haze | 180–360 s | 270 | 350–360 s, into Split | 355 |
-| Split | 360–540 s | 450 | 530–540 s, into Cold | 535 |
-| Cold | 540–720 s | 630 | 710–720 s, into Red room | 715 |
+| Red room | 0–180 s | 90 | 165–180 s, into Cyan cut | 172.5 |
+| Cyan cut | 180–360 s | 270 | 345–360 s, into Violet haze | 352.5 |
+| Violet haze | 360–540 s | 450 | 525–540 s, into Green rig | 532.5 |
+| Green rig | 540–720 s | 630 | 705–720 s, into Acid split | 712.5 |
+| Acid split | 720–900 s | 810 | 885–900 s, into Cold | 892.5 |
+| Cold | 900–1080 s | 990 | 1065–1080 s, into Red room | 1072.5 |
 
 The pin sets program time only. The other rig states still apply on top of it:
 
@@ -186,11 +192,11 @@ The pin sets program time only. The other rig states still apply on top of it:
   and its localStorage.
 - **Reduce motion** shows a still frame of the pinned look.
 - **No WebGL2** shows the CSS still of the pinned look. The still never
-  crossfades, so a pin inside a crossfade shows one look, and only the WebGL
-  renderer draws crossfade frames.
+  changes look, so a pin inside a change shows one look, and only the WebGL
+  renderer draws the rolling dark change.
 
 The page still fades up over 2.4 s on arrival, so wait about 3 s before a
-capture. The rig shot lists under `scripts/screenshots/shots/light-rig/`, and
+capture. The rig shot lists under `scripts/screenshots/shots/light-rig-2/`, and
 `npm run rig:ceilings`, use these pins. `npm run rig:trace` leaves the
 parameter off, because a pinned show has no motion to measure.
 
@@ -211,8 +217,9 @@ npm run rig:ceilings -- --url http://localhost:3000 --renderer webgl --out /tmp/
 | `--renderer webgl\|still\|both` | `both` | Check one renderer. `still` removes WebGL2 from the page |
 | `--out <dir>` | none | Save every capture, to look at a failure |
 
-It pins each look at mid-hold and each pair of consecutive looks at
-mid-crossfade (eight pins, including Cold into Red room) with
+It pins each look at mid-hold and each pair of consecutive looks at the
+midpoint of the rolling dark change (twelve pins, including Cold into Red room)
+with
 [`?rig-at=`](#pinning-the-rig-with-rig-at), hides the content column with
 `visibility: hidden` (the layout and zone rects do not move), and checks:
 

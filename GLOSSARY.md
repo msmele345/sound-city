@@ -75,11 +75,14 @@ The live light show behind the For You view (overhead frame, edge LED bars, and 
 _Avoid_: Visualizer, background animation, effects
 
 **Look**:
-One of the rig's four named color states: Red room, Violet haze, Split and Cold. A look holds for three minutes and crossfades to the next.
+One of the rig's six named color states: Red room, Cyan cut, Violet haze, Green rig, Acid split and Cold. Each sets a room color (haze and back wall) and fixture colors. A look holds for three minutes, then changes to the next over its last 8 bars by a rolling dark change.
 _Avoid_: Theme, scene, palette
 
 **Broadcast program**:
-The rig's fixed 12-minute program, a pure function of wall-clock time, so every listener sees the same look at the same moment.
+The rig's fixed 18-minute program, a pure function of wall-clock time, so every listener sees the same look at the same moment.
+
+**Dark change**:
+A fixture changing color at zero intensity, so no color is ever blended. A **rolling** dark change travels from the front truss row to the back, half a bar per row, while the room's haze crossfades through neutral underneath.
 
 **Fly space**:
 The headroom above the For You masthead where the overhead frame hangs.
