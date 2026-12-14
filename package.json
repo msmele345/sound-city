@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "dev:screenshots": "DATABASE_URL= SOUND_CITY_SCREENSHOT_FIXTURE=1 next dev",
+    "dev:screenshots": "DATABASE_URL= ADMIN_SECRET= SOUND_CITY_SCREENSHOT_FIXTURE=1 next dev",
     "screenshots:pr": "tsx scripts/screenshots/pr.ts",
     "rig:ceilings": "tsx scripts/screenshots/rig-ceilings.ts",
     "rig:budget": "tsx scripts/rig-budget.ts",

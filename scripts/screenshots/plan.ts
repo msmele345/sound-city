@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import type { Locator, Page } from "playwright";
 
 export type Side = "before" | "after";
@@ -36,35 +38,86 @@ export type Options = {
   before: string;
   /** A ref to check out, or null for the working tree. */
   after: string | null;
+  /** A fixture server already running on the working tree, such as `npm run dev:screenshots`. */
+  afterUrl: string | null;
+  /** Reuse before captures from an earlier run at the same commit and capture code. */
+  cache: boolean;
   out: string;
 };
 
 const usage =
-  "Usage: npm run screenshots:pr -- <key> [--before <ref>] [--after <ref>] [--out <dir>]";
+  "Usage: npm run screenshots:pr -- <key> [--before <ref>] [--after <ref> | --after-url <origin>] [--out <dir>] [--no-cache]";
+
+const valued = ["--before", "--after", "--after-url", "--out"];
 
 export function parseArgs(argv: readonly string[]): Options {
   const [key, ...rest] = argv;
   if (!key || key.startsWith("--")) throw new Error(usage);
 
   const flags: Record<string, string> = {};
-  for (let i = 0; i < rest.length; i += 2) {
+  let cache = true;
+  for (let i = 0; i < rest.length; i += 1) {
     const flag = rest[i];
-    const value = rest[i + 1];
-    if (!["--before", "--after", "--out"].includes(flag)) {
-      throw new Error(`Unknown option ${flag}. ${usage}`);
+    if (flag === "--no-cache") {
+      cache = false;
+      continue;
     }
+    if (!valued.includes(flag)) throw new Error(`Unknown option ${flag}. ${usage}`);
+    const value = rest[i + 1];
     if (value === undefined || value.startsWith("--")) {
       throw new Error(`${flag} needs a value. ${usage}`);
     }
     flags[flag] = value;
+    i += 1;
+  }
+  if (flags["--after"] && flags["--after-url"]) {
+    throw new Error(`Pass --after or --after-url, not both. ${usage}`);
   }
 
   return {
     key,
     before: flags["--before"] ?? "origin/develop",
     after: flags["--after"] ?? null,
+    afterUrl: flags["--after-url"] ?? null,
+    cache,
     out: flags["--out"] ?? `docs/screenshots/${key}`,
   };
+}
+
+/**
+ * Names the before captures of one commit taken by one version of the capture
+ * code, so a rerun during a slice skips the before checkout and server.
+ */
+export function beforeCacheKey(sha: string, sources: readonly string[]) {
+  const hash = createHash("sha256").update(sha);
+  for (const source of sources) hash.update("\0").update(source);
+  return hash.digest("hex").slice(0, 16);
+}
+
+/** One after capture compared with its before capture. */
+export type Measure = {
+  name: string;
+  tag: string;
+  /** Share of pixels that differ from before, or null when the state has no before. */
+  changed: number | null;
+  /** How far the page scrolls sideways, in CSS pixels. */
+  overflow: number;
+};
+
+/** The printed verdict: one line per after capture, CHECK on anything a reader must look at. */
+export function verdictLines(measures: readonly Measure[]) {
+  return measures.map(({ name, tag, changed, overflow }) => {
+    const parts = [
+      changed === null
+        ? "new state, no before"
+        : changed === 0
+          ? "unchanged"
+          : `${(changed * 100).toFixed(1)}% changed`,
+    ];
+    if (overflow > 0) parts.push(`scrolls sideways by ${overflow}px`);
+    const mark = overflow > 0 ? "CHECK" : "ok   ";
+    return `  ${mark}  ${name} ${tag}: ${parts.join(", ")}`;
+  });
 }
 
 export function shotFile(out: string, side: Side, name: string, viewport: Viewport) {
@@ -110,4 +163,23 @@ export function touchShortfalls(targets: readonly TouchTarget[], min = 44) {
   return targets
     .filter((target) => target.width < min || target.height < min)
     .map((target) => `${target.label} (${target.width}×${target.height})`);
+}
+
+/** Shortfalls per state name, from the phone capture of one side. */
+export type TouchReport = Record<string, readonly string[]>;
+
+/** One line per after state: the targets under 44px the before side did not have. */
+export function touchRegressions(before: TouchReport, after: TouchReport) {
+  return Object.entries(after).map(([name, shortfalls]) => {
+    const earlier = before[name];
+    if (!earlier) {
+      return shortfalls.length === 0
+        ? `${name}: every touch target is at least 44px`
+        : `${name}: under 44px: ${shortfalls.join(", ")}`;
+    }
+    const fresh = shortfalls.filter((shortfall) => !earlier.includes(shortfall));
+    return fresh.length === 0
+      ? `${name}: no new targets under 44px`
+      : `${name}: new under 44px: ${fresh.join(", ")}`;
+  });
 }
