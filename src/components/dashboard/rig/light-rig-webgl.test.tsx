@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 
 import { PublicShell } from "../public-shell";
+import { rigStateAt } from "./program";
 import type { RigFrame, WebglRenderer } from "./webgl-renderer";
 
 vi.mock("next/link", () => ({
@@ -404,8 +405,8 @@ describe("moving show loop, hidden tab, and reduced motion", () => {
     expect(queue.size).toBe(0);
     const countWhenHidden = drawn.length;
 
-    // 4 minutes pass while hidden — well into Violet haze.
-    now += 4 * 60_000;
+    // 5 minutes pass while hidden — well into Violet haze.
+    now += 5 * 60_000;
     await runFrame(242_500);
     expect(drawn).toHaveLength(countWhenHidden);
 
@@ -420,7 +421,7 @@ describe("moving show loop, hidden tab, and reduced motion", () => {
   });
 
   it("draws one still frame with no animation frame loop under reduced motion", async () => {
-    const now = 200_000; // Violet haze
+    const now = 400_000; // Violet haze
     vi.spyOn(Date, "now").mockImplementation(() => now);
     window.history.replaceState(null, "", "/");
     reducedMotion = stubMatchMedia(true);
@@ -433,7 +434,7 @@ describe("moving show loop, hidden tab, and reduced motion", () => {
     const frame = drawn[0]!;
     expect(frame.master).toBe(1);
     expect(frame.state.look.current).toBe("violet-haze");
-    expect(frame.state.look.crossfade).toBe(0);
+    expect(frame.state.look.change).toBe(0);
     expect(frame.state.slabs.level).toBe(1);
     expect(frame.state.room.backWallLevel).toBe(1);
     expect(frame.state.bars).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
@@ -447,6 +448,37 @@ describe("moving show loop, hidden tab, and reduced motion", () => {
     });
     expect(rafCalls).toBe(0);
     expect(drawn.at(-1)!.zones.flyBottom).toBe(120);
+  });
+
+  it("holds the look at mount time with no dark change when the broadcast moves on under reduced motion", async () => {
+    // 175 s: Red room, 10 s before its window ends and mid way through its rolling dark change.
+    const mountedAt = 175_000;
+    let now = mountedAt;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    window.history.replaceState(null, "", "/");
+    reducedMotion = stubMatchMedia(true);
+
+    await renderWithWebgl();
+    const atMount = drawn.at(-1)!;
+    expect(atMount.state.look.current).toBe("red-room");
+    expect(atMount.state.rows.every((row) => row.level === 1)).toBe(true);
+
+    // The broadcast crosses into Cyan cut and on into Violet haze while the page sits open.
+    for (const later of [mountedAt + 10_000, mountedAt + 200_000]) {
+      now = later;
+      flySpace()!.getBoundingClientRect = () => rect(0, 0, 100, later / 1000);
+      act(() => {
+        window.dispatchEvent(new Event("scroll"));
+      });
+      const frame = drawn.at(-1)!;
+      expect(frame.zones.flyBottom).toBe(later / 1000);
+      expect(rigLayer()).toHaveAttribute("data-rig-mode", "still");
+      expect(frame.state.look.current).toBe("red-room");
+      expect(frame.state.look.change).toBe(0);
+      expect(frame.state.rows.every((row) => row.level === 1)).toBe(true);
+      expect(frame.state).toEqual(rigStateAt(mountedAt, "still"));
+    }
+    expect(rafCalls).toBe(0);
   });
 
   it("reacts live when reduced motion turns on and off while the page is open", async () => {
@@ -820,8 +852,8 @@ describe("phones", () => {
     stage.set(masthead(), false);
     const whenStageLeft = drawn.length;
 
-    // 4 minutes pass while the stage is away, well into Violet haze.
-    broadcast.advance(4 * 60_000);
+    // 5 minutes pass while the stage is away, well into Violet haze.
+    broadcast.advance(5 * 60_000);
     await runFrame(242_500);
     expect(drawn).toHaveLength(whenStageLeft);
 

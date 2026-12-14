@@ -1,3 +1,4 @@
+import { relativeLuminance } from "./color";
 import { rigStateAt } from "./program";
 import { createWebglRenderer, type RigFrame } from "./webgl-renderer";
 import type { RigZones } from "./zones";
@@ -8,6 +9,7 @@ function createFakeGl() {
   let activeProgram: object | null = null;
   const textureAllocations: { width: number; height: number }[] = [];
   const deleted = { programs: 0, framebuffers: 0, textures: 0 };
+  const uniforms = new Map<string, number[]>();
 
   const gl = {
     VERTEX_SHADER: 0x8b31,
@@ -79,7 +81,9 @@ function createFakeGl() {
     uniform1i: () => {},
     uniform1f: () => {},
     uniform2f: () => {},
-    uniform3f: () => {},
+    uniform3f: (location: { name: string }, ...value: number[]) => {
+      uniforms.set(location.name, value);
+    },
     uniform3fv: () => {},
     uniform4f: () => {},
     uniform4fv: () => {},
@@ -91,7 +95,7 @@ function createFakeGl() {
     getExtension: () => ({ loseContext: () => {} }),
   };
 
-  return { gl, draws, textureAllocations, deleted };
+  return { gl, draws, textureAllocations, deleted, uniforms };
 }
 
 function makeCanvas(width: number, height: number, gl: unknown) {
@@ -190,6 +194,24 @@ describe("WebGL renderer bake pass", () => {
     renderer.draw(makeFrame(92_000, { viewport: { width: 1024, height: 768 } }));
     expect(fake.draws.filter((d) => d.pass === "bake")).toHaveLength(3);
 
+    renderer.dispose();
+  });
+});
+
+describe("WebGL renderer light pass", () => {
+  it("lights the gutters no brighter with Green rig's green battens than with Red room's red ones", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const battenLuminance = (epochMs: number) => {
+      renderer.draw(makeFrame(epochMs));
+      const [r, g, b] = fake.uniforms.get("uBars")!;
+      return relativeLuminance({ r: r!, g: g!, b: b! });
+    };
+    const redRoomHold = 90_000;
+    const greenRigHold = 3 * 180_000 + 90_000;
+
+    expect(battenLuminance(greenRigHold)).toBeGreaterThan(0);
+    expect(battenLuminance(greenRigHold)).toBeLessThanOrEqual(battenLuminance(redRoomHold) * 1.03);
     renderer.dispose();
   });
 });

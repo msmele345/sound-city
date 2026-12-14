@@ -1,18 +1,40 @@
-import { interpolateOklch } from "./color";
-import { houseFrameColor, looks, type Look, type LookId, type Oklch } from "./looks";
-
-/** Each look holds for 3 minutes; the four of them make a 12-minute cycle. */
-const lookWindowMs = 180_000;
-const crossfadeMs = 10_000;
-const cycleMs = lookWindowMs * looks.length;
+import { interpolateViaNeutral } from "./color";
+import {
+  looks,
+  workLightColor,
+  type FixtureColors,
+  type Look,
+  type LookId,
+  type Oklch,
+} from "./looks";
 
 /** 128 BPM phrase clock: 1 beat = 468.75 ms, 1 bar = 1.875 s. */
 const bpm = 128;
 const beatMs = 60_000 / bpm;
 const barMs = beatMs * 4;
+
+/** Each look owns 96 bars (3 minutes); the six of them make an 18-minute cycle. */
+const lookWindowBars = 96;
+const lookWindowMs = barMs * lookWindowBars;
+const cycleMs = lookWindowMs * looks.length;
+
+/** The look change fills the last 8 bars of a window. */
+const changeBars = 8;
+const changeMs = barMs * changeBars;
+const changeStartMs = lookWindowMs - changeMs;
+
+/**
+ * The rolling dark change. Row k's roll starts `rollStaggerBars` after row
+ * k - 1: it falls over 2 bars, holds dark for half a bar, and rises over 2
+ * bars. Row 5 ends at bar 95 of the window.
+ */
+const rollStaggerBars = 0.5;
+const rollFallBars = 2;
+const rollHoldBars = 0.5;
+const rollRiseBars = 2;
 const phrase8Ms = barMs * 8;
 const phrase16Ms = barMs * 16;
-const hazeDriftPeriodMs = barMs * 32; // 60 s, divides the 720 s cycle 12 times
+const hazeDriftPeriodMs = barMs * 32; // 60 s, divides the 1080 s cycle 18 times
 
 /** House lights: bare truss rows, spines, and slabs under work light. */
 const houseStructureLevel = 0.15;
@@ -84,13 +106,6 @@ export type BeamState = {
   intensity: number;
 };
 
-export type FixtureColors = {
-  slabs: Oklch;
-  battens: Oklch;
-  beams: Oklch;
-  lenses: Oklch;
-};
-
 export type RigRowState = {
   colors: FixtureColors;
   level: number;
@@ -99,7 +114,8 @@ export type RigRowState = {
 };
 
 export type RigState = {
-  look: { current: LookId; next: LookId; crossfade: number };
+  /** `change` runs 0 to 1, linearly, across the last 8 bars of a look's window. */
+  look: { current: LookId; next: LookId; change: number };
   room: { haze: Oklch; backWall: Oklch; backWallLevel: number };
   /** Front to back, 6 entries; phones use the first 4. */
   rows: readonly RigRowState[];
@@ -114,15 +130,6 @@ export type RigState = {
   haze: { density: number; drift: number };
 };
 
-function fixtureColorsFrom(colors: Look["colors"]): FixtureColors {
-  return {
-    slabs: colors.frame,
-    battens: colors.bars,
-    beams: colors.beams,
-    lenses: colors.beams,
-  };
-}
-
 function makeRows(colors: FixtureColors, level: number): RigRowState[] {
   return Array.from({ length: rowCount }, () => ({
     colors,
@@ -130,6 +137,41 @@ function makeRows(colors: FixtureColors, level: number): RigRowState[] {
     lenses: zeroLenses,
     batten: 0,
   }));
+}
+
+/**
+ * One row's level in the rolling dark change, and whether it has taken the new
+ * look's colors yet. `sinceWindowMs` is time into the look's window. Colors
+ * swap in the middle of the dark hold, while the level is exactly 0.
+ */
+function rollOf(row: number, sinceWindowMs: number) {
+  const startMs = (lookWindowBars - changeBars + row * rollStaggerBars) * barMs;
+  const fallMs = rollFallBars * barMs;
+  const holdEndMs = fallMs + rollHoldBars * barMs;
+  const endMs = holdEndMs + rollRiseBars * barMs;
+  const sinceRollMs = sinceWindowMs - startMs;
+  if (sinceRollMs < 0) return { level: 1, isNew: false };
+  if (sinceRollMs < fallMs) {
+    return { level: 1 - cosineEase(sinceRollMs / fallMs), isNew: false };
+  }
+  const isNew = sinceRollMs >= fallMs + (rollHoldBars * barMs) / 2;
+  if (sinceRollMs < holdEndMs) return { level: 0, isNew };
+  if (sinceRollMs < endMs) {
+    return { level: cosineEase((sinceRollMs - holdEndMs) / (endMs - holdEndMs)), isNew };
+  }
+  return { level: 1, isNew: true };
+}
+
+function makeRollingRows(current: Look, next: Look, sinceWindowMs: number): RigRowState[] {
+  return Array.from({ length: rowCount }, (_, row) => {
+    const { level, isNew } = rollOf(row, sinceWindowMs);
+    return {
+      colors: (isNew ? next : current).fixtures,
+      level,
+      lenses: zeroLenses,
+      batten: 0,
+    };
+  });
 }
 
 function makeBeams(panDeltaDeg: number, tiltDeg: number, intensity: number): BeamState[] {
@@ -173,7 +215,7 @@ const zeroBeams: readonly BeamState[] = makeBeams(0, 0, 0);
 
 /**
  * What the rig shows at a wall-clock time. Pure: the same time and mode give
- * the same state, and `t` matches `t + 720 s`.
+ * the same state, and `t` matches `t + 1080 s`.
  */
 export function rigStateAt(epochMs: number, mode: RigMode): RigState {
   const programMs = wrapProgramMs(epochMs);
@@ -182,16 +224,11 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
   const next = looks[(lookIndex + 1) % looks.length]!;
 
   if (mode === "still") {
-    const fixtureColors = fixtureColorsFrom(current.colors);
     return {
-      look: { current: current.id, next: next.id, crossfade: 0 },
-      room: {
-        haze: current.colors.haze,
-        backWall: current.colors.haze,
-        backWallLevel: 1,
-      },
-      rows: makeRows(fixtureColors, 1),
-      structure: { level: 0, color: houseFrameColor },
+      look: { current: current.id, next: next.id, change: 0 },
+      room: { ...current.room, backWallLevel: 1 },
+      rows: makeRows(current.fixtures, 1),
+      structure: { level: 0, color: workLightColor },
       slabs: { level: 1 },
       bars: fullBars,
       beams: stillBeams,
@@ -200,16 +237,11 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
   }
 
   if (mode === "house") {
-    const fixtureColors = fixtureColorsFrom(current.colors);
     return {
-      look: { current: current.id, next: next.id, crossfade: 0 },
-      room: {
-        haze: current.colors.haze,
-        backWall: current.colors.haze,
-        backWallLevel: 0,
-      },
-      rows: makeRows(fixtureColors, 0),
-      structure: { level: houseStructureLevel, color: houseFrameColor },
+      look: { current: current.id, next: next.id, change: 0 },
+      room: { ...current.room, backWallLevel: 0 },
+      rows: makeRows(current.fixtures, 0),
+      structure: { level: houseStructureLevel, color: workLightColor },
       slabs: { level: 0 },
       bars: zeroBars,
       beams: zeroBeams,
@@ -218,42 +250,32 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
   }
 
   const windowMs = programMs % lookWindowMs;
-  const fadeStartMs = lookWindowMs - crossfadeMs;
-  const crossfade =
-    windowMs < fadeStartMs
-      ? 0
-      : cosineEase((windowMs - fadeStartMs) / crossfadeMs);
-
-  const colors: Look["colors"] =
-    crossfade === 0
-      ? current.colors
-      : {
-          frame: interpolateOklch(current.colors.frame, next.colors.frame, crossfade),
-          bars: interpolateOklch(current.colors.bars, next.colors.bars, crossfade),
-          beams: interpolateOklch(current.colors.beams, next.colors.beams, crossfade),
-          haze: interpolateOklch(current.colors.haze, next.colors.haze, crossfade),
-        };
+  const change = windowMs < changeStartMs ? 0 : (windowMs - changeStartMs) / changeMs;
+  const roomMix = cosineEase(change);
+  const rows = makeRollingRows(current, next, windowMs);
+  const frontLevel = rows[0]!.level;
+  const room = {
+    haze: interpolateViaNeutral(current.room.haze, next.room.haze, roomMix),
+    backWall: interpolateViaNeutral(current.room.backWall, next.room.backWall, roomMix),
+  };
 
   const phase16 = (programMs % phrase16Ms) / phrase16Ms;
   const breath16 = 0.5 - 0.5 * Math.cos(2 * Math.PI * phase16);
   const panWave = Math.cos((Math.PI * programMs) / phrase8Ms);
-  const fixtureColors = fixtureColorsFrom(colors);
 
   return {
-    look: { current: current.id, next: next.id, crossfade },
-    room: {
-      haze: colors.haze,
-      backWall: colors.haze,
-      backWallLevel: 0.86 + 0.14 * breath16,
-    },
-    rows: makeRows(fixtureColors, 1),
-    structure: { level: 0, color: houseFrameColor },
+    look: { current: current.id, next: next.id, change },
+    room: { ...room, backWallLevel: 0.86 + 0.14 * breath16 },
+    rows,
+    structure: { level: 0, color: workLightColor },
     slabs: { level: 0.65 + 0.35 * breath16 },
-    bars: showBarsAt(programMs),
+    // Round one's bars and beams stand in for the front row's fixtures until the
+    // battens and heads replace them, so they go dark with it.
+    bars: showBarsAt(programMs).map((level) => level * frontLevel),
     beams: makeBeams(
       beamPanCenterOffsetDeg + beamPanSwingDeg * panWave,
       beamTiltSwingDeg * breath16,
-      0.84 + 0.16 * (1 - breath16),
+      (0.84 + 0.16 * (1 - breath16)) * frontLevel,
     ),
     haze: {
       density: 0.86 + 0.14 * breath16,

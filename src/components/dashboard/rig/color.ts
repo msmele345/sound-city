@@ -6,25 +6,23 @@ export function oklchCss({ l, c, h }: Oklch, alpha = 1) {
 }
 
 /**
- * Interpolate between two OKLCH colors along the shortest hue arc. For the
- * rig's looks that arc runs through magenta and violet, never through amber.
+ * Blend two OKLCH colors through a neutral waypoint: a straight OKLab line from
+ * `a` to a grey of mean lightness, then a straight line on to `b`. A straight
+ * line toward the neutral axis shrinks chroma and keeps hue, so each leg holds
+ * its end color's hue and the path can't cross the amber band that a single
+ * straight line between, say, deep green and red does.
  */
-export function interpolateOklch(a: Oklch, b: Oklch, t: number): Oklch {
-  const u = Math.min(1, Math.max(0, t));
-  if (u === 0) return a;
-  if (u === 1) return b;
-  const l = a.l + (b.l - a.l) * u;
-  const c = a.c + (b.c - a.c) * u;
-  let h: number;
-  if (a.c < 1e-9) {
-    h = b.h;
-  } else if (b.c < 1e-9) {
-    h = a.h;
-  } else {
-    const delta = ((b.h - a.h + 540) % 360) - 180;
-    h = (((a.h + delta * u) % 360) + 360) % 360;
+export function interpolateViaNeutral(a: Oklch, b: Oklch, t: number): Oklch {
+  const clamped = Math.min(1, Math.max(0, t));
+  if (clamped === 0) return a;
+  if (clamped === 1) return b;
+  const waypointL = (a.l + b.l) / 2;
+  if (clamped <= 0.5) {
+    const u = 2 * clamped;
+    return { l: a.l + (waypointL - a.l) * u, c: a.c * (1 - u), h: a.h };
   }
-  return { l, c, h };
+  const u = 2 * clamped - 1;
+  return { l: waypointL + (b.l - waypointL) * u, c: b.c * u, h: b.h };
 }
 
 /** Linear-light sRGB, 0..1 in gamut (components may leave the range for out-of-gamut or over-bright light). */

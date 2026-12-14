@@ -246,14 +246,18 @@ describe("edgeScanlines and maxLuminanceStep", () => {
 describe("rigPins", () => {
   const stateAt = (seconds: number) => rigStateAt(seconds * 1000, "show");
 
-  it("reads in program order: each look's hold, then its crossfade into the next", () => {
+  it("reads in program order: each look's hold, then its rolling dark change into the next", () => {
     expect(rigPins.map((pin) => pin.label)).toEqual([
       "Red room",
-      "Red room → Violet haze",
+      "Red room → Cyan cut",
+      "Cyan cut",
+      "Cyan cut → Violet haze",
       "Violet haze",
-      "Violet haze → Split",
-      "Split",
-      "Split → Cold",
+      "Violet haze → Green rig",
+      "Green rig",
+      "Green rig → Acid split",
+      "Acid split",
+      "Acid split → Cold",
       "Cold",
       "Cold → Red room",
     ]);
@@ -266,27 +270,27 @@ describe("rigPins", () => {
     for (const pin of holds) {
       const { look } = stateAt(pin.seconds);
       expect(look.current).toBe(pin.look);
-      expect(look.crossfade).toBe(0);
+      expect(look.change).toBe(0);
     }
   });
 
-  it("pins every crossfade at the midpoint of the show program's fade between the pair", () => {
-    const fades = rigPins.filter((pin) => pin.kind === "crossfade");
+  it("pins every change at the midpoint of the show program's rolling dark change between the pair", () => {
+    const changes = rigPins.filter((pin) => pin.kind === "change");
 
-    expect(fades.map((pin) => pin.from)).toEqual(looks.map((look) => look.id));
-    for (const pin of fades) {
+    expect(changes.map((pin) => pin.from)).toEqual(looks.map((look) => look.id));
+    for (const pin of changes) {
       const { look } = stateAt(pin.seconds);
       expect(look.current).toBe(pin.from);
       expect(look.next).toBe(pin.to);
-      // The program eases the fade with a cosine; its midpoint is still 0.5.
-      expect(look.crossfade).toBeCloseTo(0.5, 5);
+      // `change` rises linearly across the last 8 bars, so its midpoint is 0.5.
+      expect(look.change).toBeCloseTo(0.5, 5);
     }
   });
 
-  it("stays inside one 12 minute cycle", () => {
+  it("stays inside one 18 minute cycle", () => {
     for (const pin of rigPins) {
       expect(pin.seconds).toBeGreaterThanOrEqual(0);
-      expect(pin.seconds).toBeLessThan(720);
+      expect(pin.seconds).toBeLessThan(1080);
     }
   });
 });

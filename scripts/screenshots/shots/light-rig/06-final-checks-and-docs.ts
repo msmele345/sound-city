@@ -40,7 +40,7 @@ async function lightsOff(page: Page) {
 
 /** The middle of each look's hold, as the pixel check pins it. */
 const holdPins = rigPins.filter((pin) => pin.kind === "hold");
-const splitHold = holdPins.find((pin) => pin.look === "split")!;
+const acidSplitHold = holdPins.find((pin) => pin.look === "acid-split")!;
 
 export const shots: readonly Shot[] = [
   ...holdPins.map(
@@ -59,8 +59,8 @@ export const shots: readonly Shot[] = [
   },
   {
     name: "for-you-reduced-motion",
-    title: "For You, reduce motion (still frame of Split)",
-    path: `/?rig-at=${splitHold.seconds}`,
+    title: "For You, reduce motion (still frame of Acid split)",
+    path: `/?rig-at=${acidSplitHold.seconds}`,
     capture: (page) => lightsOn(page, true),
   },
 ];

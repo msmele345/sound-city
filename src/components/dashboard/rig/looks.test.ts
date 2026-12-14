@@ -1,9 +1,10 @@
-import { interpolateOklch } from "./color";
-import { looks, type Oklch } from "./looks";
+import { linearSrgbToOklch, nonNegativeLinear, oklchToLinearSrgb } from "./color";
+import { looks, workLightColor, type Look, type Oklch } from "./looks";
 
 const signalHue = 64;
 const amberHalfWidth = 25;
 const minVisibleChroma = 0.03;
+const gamutTolerance = 1e-4;
 
 function isInAmberBand(color: Oklch) {
   const hue = ((color.h % 360) + 360) % 360;
@@ -12,45 +13,98 @@ function isInAmberBand(color: Oklch) {
   return nearAmber && color.c >= minVisibleChroma;
 }
 
+function namedColors(look: Look): [string, Oklch][] {
+  return [
+    ...Object.entries(look.room).map(([role, color]): [string, Oklch] => [`room ${role}`, color]),
+    ...Object.entries(look.fixtures).map(([role, color]): [string, Oklch] => [`${role}`, color]),
+  ];
+}
+
 describe("rig looks", () => {
-  it("are the four looks of the broadcast program, in order", () => {
+  it("are the six looks of the broadcast program, in order", () => {
     expect(looks.map((look) => look.name)).toEqual([
       "Red room",
+      "Cyan cut",
       "Violet haze",
-      "Split",
+      "Green rig",
+      "Acid split",
       "Cold",
     ]);
+    expect(looks.map((look) => look.id)).toEqual([
+      "red-room",
+      "cyan-cut",
+      "violet-haze",
+      "green-rig",
+      "acid-split",
+      "cold",
+    ]);
+  });
+
+  it("keep every color inside the sRGB gamut", () => {
+    for (const look of looks) {
+      for (const [role, color] of namedColors(look)) {
+        const { r, g, b } = oklchToLinearSrgb(color);
+        for (const channel of [r, g, b]) {
+          expect(
+            channel,
+            `${look.name} ${role} is oklch(${color.l} ${color.c} ${color.h})`,
+          ).toBeGreaterThanOrEqual(-gamutTolerance);
+          expect(
+            channel,
+            `${look.name} ${role} is oklch(${color.l} ${color.c} ${color.h})`,
+          ).toBeLessThanOrEqual(1 + gamutTolerance);
+        }
+      }
+    }
   });
 
   it("keep every color out of the signal amber band", () => {
     for (const look of looks) {
-      for (const [fixture, color] of Object.entries(look.colors)) {
+      for (const [role, color] of namedColors(look)) {
         expect(
           isInAmberBand(color),
-          `${look.name} ${fixture} is oklch(${color.l} ${color.c} ${color.h})`,
+          `${look.name} ${role} is oklch(${color.l} ${color.c} ${color.h})`,
         ).toBe(false);
       }
     }
   });
 
-  it("stay out of the signal amber band across 100 samples of every consecutive look crossfade", () => {
-    const samples = 100;
-    for (let i = 0; i < looks.length; i += 1) {
-      const from = looks[i]!;
-      const to = looks[(i + 1) % looks.length]!;
-      for (const fixture of Object.keys(from.colors) as (keyof typeof from.colors)[]) {
-        for (let s = 0; s <= samples; s += 1) {
-          const color = interpolateOklch(
-            from.colors[fixture],
-            to.colors[fixture],
-            s / samples,
-          );
-          expect(
-            isInAmberBand(color),
-            `${from.name} -> ${to.name} ${fixture} at ${s}/${samples} is oklch(${color.l} ${color.c} ${color.h})`,
-          ).toBe(false);
+  it("never mix to amber where two of their lights overlap on screen, within a look or across a change", () => {
+    // Light adds: green beams crossing red haze read as yellow-amber even though
+    // neither color is amber. A rolling dark change shows both looks at once.
+    const ratios = 100;
+    const mixesToAmber: string[] = [];
+    for (let n = 0; n < looks.length; n += 1) {
+      const current = looks[n]!;
+      const next = looks[(n + 1) % looks.length]!;
+      const lights = [
+        ...namedColors(current).map(([role, color]): [string, Oklch] => [`${current.name} ${role}`, color]),
+        ...namedColors(next).map(([role, color]): [string, Oklch] => [`${next.name} ${role}`, color]),
+      ];
+      for (let i = 0; i < lights.length; i += 1) {
+        for (let j = i + 1; j < lights.length; j += 1) {
+          const a = nonNegativeLinear(lights[i]![1]);
+          const b = nonNegativeLinear(lights[j]![1]);
+          for (let k = 0; k <= ratios; k += 1) {
+            const t = k / ratios;
+            const mix = linearSrgbToOklch({
+              r: (1 - t) * a.r + t * b.r,
+              g: (1 - t) * a.g + t * b.g,
+              b: (1 - t) * a.b + t * b.b,
+            });
+            if (isInAmberBand(mix)) {
+              mixesToAmber.push(`${lights[i]![0]} + ${lights[j]![0]}`);
+              break;
+            }
+          }
         }
       }
     }
+    expect([...new Set(mixesToAmber)]).toEqual([]);
+  });
+
+  it("keeps the work light a cold white", () => {
+    expect(workLightColor.l).toBeGreaterThan(0.9);
+    expect(workLightColor.c).toBeLessThan(0.03);
   });
 });

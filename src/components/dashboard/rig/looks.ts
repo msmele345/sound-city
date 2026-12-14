@@ -1,17 +1,32 @@
 /**
- * The rig's four looks as OKLCH data. This module is the only place rig colors
+ * The rig's six looks as OKLCH data. This module is the only place rig colors
  * exist: they are not theme tokens, and lint keeps interface code from
  * importing them.
  */
 
 export type Oklch = { l: number; c: number; h: number };
 
-export type LookId = "red-room" | "violet-haze" | "split" | "cold";
+export type LookId =
+  | "red-room"
+  | "cyan-cut"
+  | "violet-haze"
+  | "green-rig"
+  | "acid-split"
+  | "cold";
+
+/** What each fixture role shows. A row's fixtures all take one of these. */
+export type FixtureColors = {
+  slabs: Oklch;
+  battens: Oklch;
+  beams: Oklch;
+  lenses: Oklch;
+};
 
 export type Look = {
   id: LookId;
   name: string;
-  colors: { frame: Oklch; bars: Oklch; beams: Oklch; haze: Oklch };
+  room: { haze: Oklch; backWall: Oklch };
+  fixtures: FixtureColors;
 };
 
 const red: Oklch = { l: 0.6, c: 0.23, h: 27 };
@@ -19,30 +34,50 @@ const violet: Oklch = { l: 0.55, c: 0.25, h: 300 };
 const magenta: Oklch = { l: 0.6, c: 0.26, h: 330 };
 const deepBlue: Oklch = { l: 0.45, c: 0.2, h: 265 };
 const coldWhite: Oklch = { l: 0.95, c: 0.02, h: 250 };
+const cyan: Oklch = { l: 0.8, c: 0.13, h: 200 };
+const green: Oklch = { l: 0.75, c: 0.2, h: 150 };
+const deepGreen: Oklch = { l: 0.45, c: 0.12, h: 150 };
 
-/** House lights keep the overhead frame in cold white. */
-export const houseFrameColor: Oklch = coldWhite;
+/** House lights show the bare rig under a cold white work light. */
+export const workLightColor: Oklch = coldWhite;
 
 /** Broadcast order: look n owns the nth 3-minute window of the cycle. */
 export const looks: readonly Look[] = [
   {
     id: "red-room",
     name: "Red room",
-    colors: { frame: coldWhite, bars: red, beams: red, haze: red },
+    room: { haze: red, backWall: red },
+    fixtures: { slabs: coldWhite, battens: red, beams: red, lenses: red },
+  },
+  {
+    id: "cyan-cut",
+    name: "Cyan cut",
+    room: { haze: red, backWall: red },
+    fixtures: { slabs: coldWhite, battens: red, beams: cyan, lenses: coldWhite },
   },
   {
     id: "violet-haze",
     name: "Violet haze",
-    colors: { frame: coldWhite, bars: violet, beams: violet, haze: magenta },
+    room: { haze: magenta, backWall: violet },
+    fixtures: { slabs: coldWhite, battens: violet, beams: violet, lenses: violet },
   },
   {
-    id: "split",
-    name: "Split",
-    colors: { frame: coldWhite, bars: red, beams: violet, haze: violet },
+    id: "green-rig",
+    name: "Green rig",
+    room: { haze: deepGreen, backWall: deepGreen },
+    fixtures: { slabs: coldWhite, battens: green, beams: green, lenses: green },
+  },
+  {
+    id: "acid-split",
+    name: "Acid split",
+    // Green on magenta, not on red: red and green light add up to amber.
+    room: { haze: magenta, backWall: violet },
+    fixtures: { slabs: coldWhite, battens: magenta, beams: green, lenses: magenta },
   },
   {
     id: "cold",
     name: "Cold",
-    colors: { frame: coldWhite, bars: deepBlue, beams: coldWhite, haze: deepBlue },
+    room: { haze: deepBlue, backWall: deepBlue },
+    fixtures: { slabs: coldWhite, battens: deepBlue, beams: coldWhite, lenses: coldWhite },
   },
 ];
