@@ -124,10 +124,13 @@ drawn, and it never lends its color or glow to an interface element.
 
 ## The rig (sanctioned exception)
 
-The **rig** is a light show drawn behind the For You view (`/`): an overhead
-frame in the **fly space** above the masthead, LED bars in the gutters, and
-beams in haze. It is the one sanctioned exception to the no-glow rule. The full
-design is in [`docs/light-rig-spec.md`](light-rig-spec.md), and the code lives
+The **rig** is a light show drawn behind the For You view (`/`): a **room** of
+truss rows and spines in one-point perspective in the **fly space** above the
+masthead, an LED **strip** lit in the look's color along every truss row, LED
+bars in the gutters, and beams in haze. It is the one sanctioned exception to
+the no-glow rule. The full design is in
+[`docs/light-rig-spec.md`](light-rig-spec.md) and
+[`docs/light-rig-2-spec.md`](light-rig-2-spec.md), and the code lives
 in `src/components/dashboard/rig/`. These invariants hold:
 
 1. **Scope.** The rig renders on `/` only. It is `aria-hidden`, has
