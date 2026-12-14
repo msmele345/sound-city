@@ -1,5 +1,5 @@
 import { interpolateOklch } from "./color";
-import { houseFrameColor, looks, type Look, type LookId } from "./looks";
+import { houseFrameColor, looks, type Look, type LookId, type Oklch } from "./looks";
 
 /** Each look holds for 3 minutes; the four of them make a 12-minute cycle. */
 const lookWindowMs = 180_000;
@@ -14,8 +14,12 @@ const phrase8Ms = barMs * 8;
 const phrase16Ms = barMs * 16;
 const hazeDriftPeriodMs = barMs * 32; // 60 s, divides the 720 s cycle 12 times
 
-/** House lights: the overhead frame stays dimly visible. */
-const houseFrameIntensity = 0.15;
+/** House lights: bare truss rows, spines, and slabs under work light. */
+const houseStructureLevel = 0.15;
+
+/** 6 truss rows front to back (phones use the first 4), 8 lenses per row. */
+const rowCount = 6;
+const zeroLenses: readonly number[] = [0, 0, 0, 0, 0, 0, 0, 0];
 
 /** 4 bars per side (outer to inner), symmetrical left and right. */
 const barsPerSide = 4;
@@ -80,16 +84,53 @@ export type BeamState = {
   intensity: number;
 };
 
+export type FixtureColors = {
+  slabs: Oklch;
+  battens: Oklch;
+  beams: Oklch;
+  lenses: Oklch;
+};
+
+export type RigRowState = {
+  colors: FixtureColors;
+  level: number;
+  lenses: readonly number[];
+  batten: number;
+};
+
 export type RigState = {
   look: { current: LookId; next: LookId; crossfade: number };
-  colors: Look["colors"];
-  frame: { intensity: number };
+  room: { haze: Oklch; backWall: Oklch; backWallLevel: number };
+  /** Front to back, 6 entries; phones use the first 4. */
+  rows: readonly RigRowState[];
+  /** Work light on bare truss rows, spines, and slabs (house lights). */
+  structure: { level: number; color: Oklch };
+  /** Show brightness of the angular LED slabs, 0..1. */
+  slabs: { level: number };
   /** 8 intensities: 4 left (outer to inner), then 4 right (outer to inner). */
   bars: readonly number[];
   /** 14 beams: 7 left fan, then 7 right fan. */
   beams: readonly BeamState[];
   haze: { density: number; drift: number };
 };
+
+function fixtureColorsFrom(colors: Look["colors"]): FixtureColors {
+  return {
+    slabs: colors.frame,
+    battens: colors.bars,
+    beams: colors.beams,
+    lenses: colors.beams,
+  };
+}
+
+function makeRows(colors: FixtureColors, level: number): RigRowState[] {
+  return Array.from({ length: rowCount }, () => ({
+    colors,
+    level,
+    lenses: zeroLenses,
+    batten: 0,
+  }));
+}
 
 function makeBeams(panDeltaDeg: number, tiltDeg: number, intensity: number): BeamState[] {
   const beams: BeamState[] = [];
@@ -141,10 +182,17 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
   const next = looks[(lookIndex + 1) % looks.length]!;
 
   if (mode === "still") {
+    const fixtureColors = fixtureColorsFrom(current.colors);
     return {
       look: { current: current.id, next: next.id, crossfade: 0 },
-      colors: current.colors,
-      frame: { intensity: 1 },
+      room: {
+        haze: current.colors.haze,
+        backWall: current.colors.haze,
+        backWallLevel: 1,
+      },
+      rows: makeRows(fixtureColors, 1),
+      structure: { level: 0, color: houseFrameColor },
+      slabs: { level: 1 },
       bars: fullBars,
       beams: stillBeams,
       haze: { density: 1, drift: 0 },
@@ -152,10 +200,17 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
   }
 
   if (mode === "house") {
+    const fixtureColors = fixtureColorsFrom(current.colors);
     return {
       look: { current: current.id, next: next.id, crossfade: 0 },
-      colors: { ...current.colors, frame: houseFrameColor },
-      frame: { intensity: houseFrameIntensity },
+      room: {
+        haze: current.colors.haze,
+        backWall: current.colors.haze,
+        backWallLevel: 0,
+      },
+      rows: makeRows(fixtureColors, 0),
+      structure: { level: houseStructureLevel, color: houseFrameColor },
+      slabs: { level: 0 },
       bars: zeroBars,
       beams: zeroBeams,
       haze: { density: 0, drift: 0 },
@@ -182,11 +237,18 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
   const phase16 = (programMs % phrase16Ms) / phrase16Ms;
   const breath16 = 0.5 - 0.5 * Math.cos(2 * Math.PI * phase16);
   const panWave = Math.cos((Math.PI * programMs) / phrase8Ms);
+  const fixtureColors = fixtureColorsFrom(colors);
 
   return {
     look: { current: current.id, next: next.id, crossfade },
-    colors,
-    frame: { intensity: 0.65 + 0.35 * breath16 },
+    room: {
+      haze: colors.haze,
+      backWall: colors.haze,
+      backWallLevel: 0.86 + 0.14 * breath16,
+    },
+    rows: makeRows(fixtureColors, 1),
+    structure: { level: 0, color: houseFrameColor },
+    slabs: { level: 0.65 + 0.35 * breath16 },
     bars: showBarsAt(programMs),
     beams: makeBeams(
       beamPanCenterOffsetDeg + beamPanSwingDeg * panWave,
@@ -216,9 +278,23 @@ export function mixWithHouse(
   if (sw === 1 && hw === 0) return show;
   return {
     look: show.look,
-    colors: show.colors,
-    frame: {
-      intensity: show.frame.intensity * sw + house.frame.intensity * hw,
+    room: {
+      haze: show.room.haze,
+      backWall: show.room.backWall,
+      backWallLevel: show.room.backWallLevel * sw,
+    },
+    // Scale row.level by sw once; fixture-level multipliers (slabs, lenses,
+    // batten) stay unscaled so combined output scales linearly in sw.
+    rows: show.rows.map((row) => ({
+      ...row,
+      level: row.level * sw,
+    })),
+    structure: {
+      color: house.structure.color,
+      level: show.structure.level * sw + house.structure.level * hw,
+    },
+    slabs: {
+      level: sw > 0 ? show.slabs.level : house.slabs.level,
     },
     bars: show.bars.map((level) => level * sw),
     beams: show.beams.map((beam) => ({ ...beam, intensity: beam.intensity * sw })),

@@ -87,8 +87,24 @@ describe("rig state modes and periodicity", () => {
         next: looks[(i + 1) % looks.length]!.id,
         crossfade: 0,
       });
-      expect(atStart.colors).toEqual(looks[i]!.colors);
-      expect(atStart.frame.intensity).toBe(1);
+      expect(atStart.room).toEqual({
+        haze: looks[i]!.colors.haze,
+        backWall: looks[i]!.colors.haze,
+        backWallLevel: 1,
+      });
+      expect(atStart.rows).toHaveLength(6);
+      for (const row of atStart.rows) {
+        expect(row.colors).toEqual({
+          slabs: looks[i]!.colors.frame,
+          battens: looks[i]!.colors.bars,
+          beams: looks[i]!.colors.beams,
+          lenses: looks[i]!.colors.beams,
+        });
+        expect(row.level).toBe(1);
+        expect(row.lenses).toHaveLength(8);
+      }
+      expect(atStart.structure.level).toBe(0);
+      expect(atStart.slabs.level).toBe(1);
       expect(atStart.bars).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
       expect(atStart.beams.length).toBeGreaterThanOrEqual(12);
       expect(atStart.beams.every((b) => b.intensity === 1)).toBe(true);
@@ -98,44 +114,58 @@ describe("rig state modes and periodicity", () => {
     }
   });
 
-  it("parks house lights: the frame at 15% in cold white, with no beams, bars or haze", () => {
+  it("parks house lights: bare rig work light at 15% in cold white, with everything else off", () => {
     for (const look of looks) {
       const now = looks.indexOf(look) * 3 * minute + second;
       const state = rigStateAt(now, "house");
 
       expect(state.look.current).toBe(look.id);
       expect(state.look.crossfade).toBe(0);
-      // Cold white: near-white, barely tinted, on the cool side of the wheel.
-      expect(state.colors.frame.l).toBeGreaterThan(0.9);
-      expect(state.colors.frame.c).toBeLessThan(0.03);
-      expect(state.colors.frame.h).toBeGreaterThan(180);
-      expect(state.colors.frame.h).toBeLessThan(270);
-      expect(state.frame.intensity).toBe(0.15);
+      // Cold white work light: near-white, barely tinted, on the cool side of the wheel.
+      expect(state.structure.color.l).toBeGreaterThan(0.9);
+      expect(state.structure.color.c).toBeLessThan(0.03);
+      expect(state.structure.color.h).toBeGreaterThan(180);
+      expect(state.structure.color.h).toBeLessThan(270);
+      expect(state.structure.level).toBe(0.15);
+      expect(state.slabs.level).toBe(0);
+      expect(state.room.backWallLevel).toBe(0);
+      expect(state.rows).toHaveLength(6);
+      expect(state.rows.every((row) => row.level === 0)).toBe(true);
       expect(state.bars).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
       expect(state.beams.every((b) => b.intensity === 0)).toBe(true);
       expect(state.haze.density).toBe(0);
     }
   });
 
-  it("blends smoothly between show and house lights without dipping the frame below 15%", () => {
-    const t = 90 * second;
-    const show = rigStateAt(t, "show");
-    const house = rigStateAt(t, "house");
+  it("blends smoothly between show and house lights without dipping the combined structure light below 15%", () => {
+    // Check at the breath trough (t = 0, slabs.level = 0.65) where any double-scaling dips below 0.15.
+    const show = rigStateAt(0, "show");
+    const house = rigStateAt(0, "house");
 
     expect(mixWithHouse(show, house, 0)).toEqual(house);
     expect(mixWithHouse(show, house, 1)).toEqual(show);
 
     const mid = mixWithHouse(show, house, 0.5);
-    expect(mid.frame.intensity).toBeCloseTo(
-      0.15 + (show.frame.intensity - 0.15) * 0.5,
-      6,
-    );
-    expect(mid.frame.intensity).toBeGreaterThan(0.15);
+    expect(mid.structure.level).toBeCloseTo(0.075, 6);
+    expect(mid.rows.every((row) => row.level === 0.5)).toBe(true);
+    expect(mid.room.backWallLevel).toBeCloseTo(show.room.backWallLevel * 0.5, 6);
     expect(mid.bars).toEqual(show.bars.map((v) => v * 0.5));
     expect(mid.beams.map((b) => b.intensity)).toEqual(
       show.beams.map((b) => b.intensity * 0.5),
     );
     expect(mid.haze.density).toBeCloseTo(show.haze.density * 0.5, 6);
+
+    // Effective slab output (row level * slab level + structure work light) stays strictly
+    // monotonic and never dips below 0.15 across the entire transition.
+    let prev = 0.15;
+    for (let step = 0; step <= 20; step += 1) {
+      const sw = step / 20;
+      const mixed = mixWithHouse(show, house, sw);
+      const effectiveSlab = mixed.rows[0]!.level * mixed.slabs.level + mixed.structure.level;
+      expect(effectiveSlab).toBeGreaterThanOrEqual(0.15 - 1e-9);
+      expect(effectiveSlab).toBeGreaterThanOrEqual(prev - 1e-9);
+      prev = effectiveSlab;
+    }
   });
 });
 
@@ -148,7 +178,9 @@ describe("look crossfades", () => {
 
       const midHold = rigStateAt(windowStart + 90 * second, "show");
       expect(midHold.look).toEqual({ current: current.id, next: next.id, crossfade: 0 });
-      expect(midHold.colors).toEqual(current.colors);
+      expect(midHold.room.haze).toEqual(current.colors.haze);
+      expect(midHold.room.backWall).toEqual(current.colors.haze);
+      expect(midHold.rows[0]!.colors.beams).toEqual(current.colors.beams);
 
       const atFadeStart = rigStateAt(windowStart + 170 * second, "show");
       expect(atFadeStart.look.crossfade).toBe(0);
@@ -157,15 +189,19 @@ describe("look crossfades", () => {
       expect(atMidFade.look.current).toBe(current.id);
       expect(atMidFade.look.next).toBe(next.id);
       expect(atMidFade.look.crossfade).toBeCloseTo(0.5, 4);
-      expect(atMidFade.colors.bars).toEqual(
+      expect(atMidFade.rows[0]!.colors.battens).toEqual(
         interpolateOklch(current.colors.bars, next.colors.bars, atMidFade.look.crossfade),
       );
-      expect(atMidFade.colors.beams).toEqual(
+      expect(atMidFade.rows[0]!.colors.beams).toEqual(
         interpolateOklch(current.colors.beams, next.colors.beams, atMidFade.look.crossfade),
       );
-      expect(atMidFade.colors.haze).toEqual(
-        interpolateOklch(current.colors.haze, next.colors.haze, atMidFade.look.crossfade),
+      const expectedHaze = interpolateOklch(
+        current.colors.haze,
+        next.colors.haze,
+        atMidFade.look.crossfade,
       );
+      expect(atMidFade.room.haze).toEqual(expectedHaze);
+      expect(atMidFade.room.backWall).toEqual(expectedHaze);
 
       const nearEnd = rigStateAt(windowStart + 179.9 * second, "show");
       expect(nearEnd.look.crossfade).toBeGreaterThan(0.99);
@@ -175,14 +211,14 @@ describe("look crossfades", () => {
 });
 
 describe("phrase clock choreography", () => {
-  it("breathes the frame brightness smoothly over 16 bars", () => {
-    const start = rigStateAt(0, "show").frame.intensity;
-    const mid = rigStateAt(phrase8Ms, "show").frame.intensity;
-    const end = rigStateAt(phrase16Ms, "show").frame.intensity;
+  it("breathes the slabs brightness smoothly over 16 bars", () => {
+    const start = rigStateAt(0, "show").slabs.level;
+    const mid = rigStateAt(phrase8Ms, "show").slabs.level;
+    const end = rigStateAt(phrase16Ms, "show").slabs.level;
 
     expect(mid).toBeGreaterThan(start + 0.2);
     expect(end).toBeCloseTo(start, 6);
-    expect(rigStateAt(phrase16Ms + phrase8Ms, "show").frame.intensity).toBeCloseTo(mid, 6);
+    expect(rigStateAt(phrase16Ms + phrase8Ms, "show").slabs.level).toBeCloseTo(mid, 6);
   });
 
   it("starts and ends beam pan and tilt sweeps on 8-bar boundaries", () => {
@@ -255,7 +291,7 @@ describe("flash guard (full 12-minute cycle at 60 Hz)", () => {
     const windowSize = hz; // 1 second
 
     const first = rigStateAt(0, "show");
-    const fixtureCount = 1 + first.bars.length + first.beams.length + 1;
+    const fixtureCount = 1 + 1 + first.bars.length + first.beams.length + 1;
     const luminances = Array.from(
       { length: fixtureCount },
       () => new Float64Array(totalSamples),
@@ -268,10 +304,12 @@ describe("flash guard (full 12-minute cycle at 60 Hz)", () => {
 
     for (let s = 0; s < totalSamples; s += 1) {
       const state = rigStateAt(s * dtMs, "show");
-      const frameY = relativeLuminance(nonNegativeLinear(state.colors.frame));
-      const barsY = relativeLuminance(nonNegativeLinear(state.colors.bars));
-      const beamsY = relativeLuminance(nonNegativeLinear(state.colors.beams));
-      const hazeY = relativeLuminance(nonNegativeLinear(state.colors.haze));
+      const frontRow = state.rows[0]!;
+      const slabsY = relativeLuminance(nonNegativeLinear(frontRow.colors.slabs));
+      const backWallY = relativeLuminance(nonNegativeLinear(state.room.backWall));
+      const barsY = relativeLuminance(nonNegativeLinear(frontRow.colors.battens));
+      const beamsY = relativeLuminance(nonNegativeLinear(frontRow.colors.beams));
+      const hazeY = relativeLuminance(nonNegativeLinear(state.room.haze));
 
       let idx = 0;
       const record = (lum: number) => {
@@ -280,7 +318,8 @@ describe("flash guard (full 12-minute cycle at 60 Hz)", () => {
         idx += 1;
       };
 
-      record(state.frame.intensity * frameY);
+      record(state.slabs.level * frontRow.level * slabsY);
+      record(state.room.backWallLevel * backWallY);
       for (const level of state.bars) record(level * barsY);
       for (const beam of state.beams) record(beam.intensity * beamsY);
       record(state.haze.density * hazeY);

@@ -8,6 +8,13 @@ import {
 } from "./color";
 import type { Oklch } from "./looks";
 import type { RigState } from "./program";
+import {
+  computeRoom,
+  maxRoomRows,
+  maxRoomSlabs,
+  maxRoomSpines,
+  type RoomGeometry,
+} from "./room";
 import { lgMinWidthPx, type RigZones } from "./zones";
 
 /** Everything one frame of the rig depends on. */
@@ -32,6 +39,9 @@ export type WebglRenderer = {
 /** Edge LED bars: one per 48px of gutter, at most four per side, none below `lg`. */
 const barPitchPx = 48;
 const maxBarsPerSide = 4;
+const maxRows = maxRoomRows;
+const maxSpines = maxRoomSpines;
+const maxSlabs = maxRoomSlabs;
 
 const vertexSource = `#version 300 es
 void main() {
@@ -40,22 +50,169 @@ void main() {
   gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-const fragmentSource = `#version 300 es
+/**
+ * Bake pass: draws the room's static structure once into an RGBA8 mask texture
+ * (r: truss intensity, g: slab intensity, b: truss depth, a: slab depth).
+ * Nothing in this shader depends on time.
+ */
+const bakeFragmentSource = `#version 300 es
 precision highp float;
 precision highp int;
 
+uniform vec2 uBacking;
+uniform vec2 uCss;
+uniform int uRowCount;
+uniform vec4 uRows[${maxRows}];      // left, right, y, scale
+uniform int uSpineCount;
+uniform vec4 uSpines[${maxSpines}];  // start.x, start.y, end.x, end.y
+uniform int uSlabCount;
+uniform vec4 uSlabs[${maxSlabs}];    // cx, cy, halfW, halfH
+uniform vec4 uSlabPose[${maxSlabs}]; // cosA, sinA, depth, 0
+
+out vec4 outMask;
+
+float segmentDist(vec2 p, vec2 a, vec2 b, out float t) {
+  vec2 ab = b - a;
+  t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0);
+  return length(p - (a + ab * t));
+}
+
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uBacking.y - gl_FragCoord.y) * (uCss / uBacking);
+  float px = max(uCss.x / max(uBacking.x, 1.0), 1.0);
+  float rowDenom = max(float(uRowCount - 1), 1.0);
+
+  float trussVal = 0.0;
+  float trussDepth = 1.0;
+  float bestWeight = 0.0;
+  float backScale = 1.0;
+
+  // Lateral truss rows: double-chord steel box trusses with diagonal bracing.
+  for (int i = 0; i < ${maxRows}; i++) {
+    if (i >= uRowCount) break;
+    vec4 row = uRows[i];
+    float left = row.x;
+    float right = row.y;
+    float ry = row.z;
+    float sc = row.w;
+    backScale = sc;
+    float depth = float(i) / rowDenom;
+
+    float halfChord = max(5.2 * sc, 1.4);
+    float tUnused;
+    float dTop = segmentDist(p, vec2(left, ry - halfChord), vec2(right, ry - halfChord), tUnused);
+    float dBot = segmentDist(p, vec2(left, ry + halfChord), vec2(right, ry + halfChord), tUnused);
+    float dMid = segmentDist(p, vec2(left, ry), vec2(right, ry), tUnused);
+
+    float chordW = max(1.4 * sc, 0.8 * px);
+    float chord = exp(-(dTop * dTop) / (chordW * chordW)) + exp(-(dBot * dBot) / (chordW * chordW));
+
+    float pitch = max(26.0 * sc, 10.0);
+    float localX = fract((p.x - left) / pitch);
+    float localY = (p.y - ry) / max(halfChord, 1.0);
+    float diagY = abs(localX * 2.0 - 1.0) * 2.0 - 1.0;
+    float dDiag = abs(localY - diagY) * halfChord * 0.65;
+    float inSpan = smoothstep(0.0, 2.0, p.x - left) * smoothstep(0.0, 2.0, right - p.x)
+      * step(abs(p.y - ry), halfChord);
+    float braceW = max(0.85 * sc, 0.55 * px);
+    float brace = inSpan * smoothstep(2.0, 3.8, halfChord) * 0.44
+      * exp(-(dDiag * dDiag) / (braceW * braceW));
+
+    float halo = 0.16 * exp(-dMid / (7.0 * sc + 2.0));
+    float val = clamp(chord * 0.9 + brace + halo, 0.0, 1.0);
+
+    trussVal = max(trussVal, val);
+    if (val > bestWeight) {
+      bestWeight = val;
+      trussDepth = depth;
+    }
+  }
+
+  // Longitudinal spines running front to back and converging on the vanishing point.
+  float backZSpan = max(1.0 / max(backScale, 0.05) - 1.0, 1e-4);
+  for (int i = 0; i < ${maxSpines}; i++) {
+    if (i >= uSpineCount) break;
+    vec4 sp = uSpines[i];
+    float t;
+    float d = segmentDist(p, sp.xy, sp.zw, t);
+    float sc = mix(1.0, backScale, t);
+    float depth = clamp((1.0 / max(sc, 0.05) - 1.0) / backZSpan, 0.0, 1.0);
+    float spineW = max(1.25 * sc, 0.72 * px);
+    float val = clamp(
+      0.74 * exp(-(d * d) / (spineW * spineW)) + 0.13 * exp(-d / (5.5 * sc + 1.5)),
+      0.0,
+      1.0
+    );
+    trussVal = max(trussVal, val);
+    if (val > bestWeight) {
+      bestWeight = val;
+      trussDepth = depth;
+    }
+  }
+
+  // Angular, edge-lit LED slabs hung between the front two rows.
+  float slabVal = 0.0;
+  float slabDepth = 0.1;
+  float slabBest = 0.0;
+  float slabOcclude = 0.0;
+  for (int i = 0; i < ${maxSlabs}; i++) {
+    if (i >= uSlabCount) break;
+    vec4 sl = uSlabs[i];
+    vec4 pose = uSlabPose[i];
+    vec2 d0 = p - sl.xy;
+    vec2 lp = vec2(pose.x * d0.x + pose.y * d0.y, -pose.y * d0.x + pose.x * d0.y);
+    vec2 q = abs(lp) - sl.zw;
+    float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
+
+    float edgeDist = abs(sd);
+    float edgeW = max(1.5, 0.9 * px);
+    float edgeCore = exp(-(edgeDist * edgeDist) / (edgeW * edgeW));
+    float edgeHalo = 0.34 * exp(-edgeDist / 8.0);
+    float inside = 1.0 - smoothstep(-1.2, 1.2, sd);
+    float innerFace = inside * (0.14 + 0.16 * exp(-max(-sd, 0.0) / 10.0));
+    float val = clamp(edgeCore * 0.95 + edgeHalo + innerFace, 0.0, 1.0);
+
+    slabVal = max(slabVal, val);
+    slabOcclude = max(slabOcclude, inside);
+    if (val > slabBest) {
+      slabBest = val;
+      slabDepth = pose.z;
+    }
+  }
+
+  // Slabs hang under the front truss bay, partially occluding ceiling steel behind them.
+  trussVal *= 1.0 - 0.78 * slabOcclude;
+
+  outMask = vec4(
+    clamp(trussVal, 0.0, 1.0),
+    clamp(slabVal, 0.0, 1.0),
+    clamp(trussDepth, 0.0, 1.0),
+    clamp(slabDepth, 0.0, 1.0)
+  );
+}`;
+
+const lightFragmentSource = `#version 300 es
+precision highp float;
+precision highp int;
+
+uniform sampler2D uMask;
 uniform vec2 uBacking;     // backing store, px
 uniform vec2 uCss;         // layer size, CSS px
 uniform vec2 uBody;        // body top, body height (CSS px)
 uniform float uFlyBottom;  // fly space bottom, viewport coords
 uniform float uStage;      // fly space bottom at scroll 0
+uniform vec2 uVanish;      // vanishing point (scroll-0 wordmark center), CSS px
 uniform vec4 uColumn;      // content box: left top right bottom
 uniform vec4 uWordmark;
 uniform vec4 uStripe;
 uniform vec3 uBg;          // linear sRGB
 uniform vec3 uBgDeep;
 uniform vec3 uCeil;        // floor, wordmark, stripe (relative luminance)
-uniform vec3 uFrame;       // linear color x level x master
+uniform int uRowCount;
+uniform vec3 uRowTruss[${maxRows}]; // linear truss color x row level x master
+uniform vec3 uSlabColor;   // linear slab color x front row level x slab level x master
+uniform vec3 uStructure;   // linear work light color x structure level x master
+uniform vec3 uBackWall;    // linear back-wall color x backWallLevel x master
 uniform vec3 uBars;
 uniform vec3 uBeams;
 uniform vec3 uHaze;
@@ -160,25 +317,6 @@ float fbm(vec2 p, int octaves) {
   return sum * 0.9375 / (1.0 - 2.0 * amp);
 }
 
-// Four nested, edge-lit rectangles in perspective, receding toward a vanishing
-// point above the stage.
-float frameGlow(vec2 p) {
-  float stage = max(uStage, 120.0);
-  vec2 vanish = vec2(uCss.x * 0.5, -0.22 * stage);
-  vec2 center = vec2(uCss.x * 0.5, 0.38 * stage);
-  vec2 halfSize = vec2(min(uCss.x * 0.3, 400.0), 0.22 * stage);
-  float sum = 0.0;
-  for (int i = 0; i < 4; i++) {
-    float z = 1.0 + 0.4 * float(i) + 0.09 * float(i * i);
-    vec2 c = vanish + (center - vanish) / z;
-    vec2 q = abs(p - c) - halfSize / z;
-    float d = abs(length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0));
-    float line = 0.95 / (1.0 + d * d / 2.25) + 0.35 * exp(-d / 11.0);
-    sum += line * (1.0 - 0.18 * float(i));
-  }
-  return sum;
-}
-
 const float TIGHT_SIGMA = 0.04;
 const float WIDE_SIGMA = 0.15;
 // Past this angle both cones are under exp(-9) of their peak, so the beam is skipped.
@@ -238,10 +376,55 @@ void main() {
 
   vec3 light = vec3(0.0);
   vec2 drift = vec2(cos(uHazeDrift), sin(uHazeDrift)) * 0.65;
-  light += uFrame * frameGlow(p);
+  float stage = max(uStage, 120.0);
+
+  // Read the baked room structure mask and light it with aerial perspective.
+  // The overhead ceiling structure belongs to the fly space, so it fades out
+  // cleanly as the fly space scrolls past the top of the viewport.
+  float ceilingFade = 1.0 - smoothstep(uFlyBottom - 48.0, uFlyBottom + 4.0, p.y);
+  vec4 mask = texture(uMask, gl_FragCoord.xy / uBacking);
+  if (mask.r > 0.002 && ceilingFade > 0.0) {
+    float maxIdx = max(float(uRowCount - 1), 1.0);
+    float rf = clamp(mask.b * maxIdx, 0.0, maxIdx);
+    int r0 = int(floor(rf));
+    int r1 = min(r0 + 1, uRowCount - 1);
+    vec3 rowColor = mix(uRowTruss[r0], uRowTruss[r1], fract(rf));
+    float fog = 1.0 - exp(-1.65 * mask.b);
+    float atten = mix(1.0, 0.2, fog);
+    vec3 trussShow = mix(rowColor, uHaze * 0.5, fog * 0.72) * atten;
+    light += (trussShow + uStructure * atten) * mask.r * ceilingFade;
+  }
+  if (mask.g > 0.002 && ceilingFade > 0.0) {
+    float fog = 1.0 - exp(-1.65 * mask.a);
+    float atten = mix(1.0, 0.2, fog);
+    vec3 slabShow = mix(uSlabColor, uHaze * 0.6, fog * 0.45) * atten;
+    light += (slabShow + uStructure * atten) * mask.g * ceilingFade;
+  }
+
+  // Back-wall wash glowing at the vanishing point, behind the wordmark,
+  // faded toward the room's haze color with depth so the far wall sits in fog.
+  if (uBackWall.r + uBackWall.g + uBackWall.b > 0.0) {
+    vec3 backWallHazed = mix(uBackWall, uHaze, 0.32);
+    // Upper horizon mist in the fly space where the back truss rows dissolve.
+    vec2 bwFly = (p - uVanish) / vec2(max(0.32 * uCss.x, 170.0), max(0.42 * stage, 120.0));
+    light += backWallHazed * exp(-dot(bwFly, bwFly) * 1.35) * 0.28 * ceilingFade;
+    // Soft glow behind the wordmark itself, staying gentle across the wordmark-floor edge.
+    float wordmarkOnScreen = smoothstep(-40.0, 60.0, uWordmark.w);
+    vec2 wmCenter = 0.5 * (uWordmark.xy + uWordmark.zw);
+    float wmHalfW = max(0.55 * (uWordmark.z - uWordmark.x), 140.0);
+    float wmHalfH = max(0.75 * (uWordmark.w - uWordmark.y), 68.0);
+    vec2 bwWord = (p - wmCenter) / vec2(wmHalfW, wmHalfH);
+    light += backWallHazed * exp(-dot(bwWord, bwWord) * 1.6) * 0.058 * wordmarkOnScreen;
+  }
+  if (uHaze.r + uHaze.g + uHaze.b > 0.0 && ceilingFade > 0.0) {
+    float depthWash = exp(-max(p.y - 0.58 * stage, 0.0) / (0.28 * stage))
+      * smoothstep(0.0, 0.48 * stage, p.y);
+    float fogNoise = 0.8 + 0.4 * fbm(p / 210.0 + drift * 0.6, 2);
+    light += uHaze * depthWash * fogNoise * 0.22 * ceilingFade;
+  }
+
   light += uBars * barGlow(p);
   if (uBeams.r + uBeams.g + uBeams.b > 0.0 || uHaze.r + uHaze.g + uHaze.b > 0.0) {
-    float stage = max(uStage, 120.0);
     float fixtureY = 0.16 * stage;
     float reach = min(max(stage * 1.35, 240.0), max(uCss.x * 0.58, 180.0));
     // Tight beam rays bloom through the fly space and dissolve before the floor;
@@ -278,7 +461,7 @@ void main() {
 
   // Blend smoothly between zone ceilings in log-luminance space. Each feather
   // runs inward from its zone's edge so the floor holds 0.0083 everywhere.
-  float flyW = ramp(uFlyBottom - p.y, INSET, clamp(0.48 * max(uStage, 120.0), 106.0, 124.0));
+  float flyW = ramp(uFlyBottom - p.y, INSET, clamp(0.48 * stage, 106.0, 124.0));
   float gutterW = ramp(outsideDistance(p, uColumn), INSET, 56.0);
   float openW = 1.0 - (1.0 - flyW) * (1.0 - gutterW);
   float wordmarkW = ellipseWeight(p, uWordmark, INSET);
@@ -296,19 +479,37 @@ void main() {
   outColor = vec4(encode(bg + softClamp(light, lightCeiling)), 1.0);
 }`;
 
-const uniformNames = [
+const bakeUniformNames = [
+  "uBacking",
+  "uCss",
+  "uRowCount",
+  "uRows",
+  "uSpineCount",
+  "uSpines",
+  "uSlabCount",
+  "uSlabs",
+  "uSlabPose",
+] as const;
+
+const lightUniformNames = [
+  "uMask",
   "uBacking",
   "uCss",
   "uBody",
   "uFlyBottom",
   "uStage",
+  "uVanish",
   "uColumn",
   "uWordmark",
   "uStripe",
   "uBg",
   "uBgDeep",
   "uCeil",
-  "uFrame",
+  "uRowCount",
+  "uRowTruss",
+  "uSlabColor",
+  "uStructure",
+  "uBackWall",
   "uBars",
   "uBeams",
   "uHaze",
@@ -321,12 +522,41 @@ const uniformNames = [
   "uHazeDrift",
 ] as const;
 
-type UniformName = (typeof uniformNames)[number];
+type BakeUniformName = (typeof bakeUniformNames)[number];
+type LightUniformName = (typeof lightUniformNames)[number];
 
 type Resources = {
-  program: WebGLProgram;
-  uniforms: Record<UniformName, WebGLUniformLocation | null>;
+  bakeProgram: WebGLProgram;
+  bakeUniforms: Record<BakeUniformName, WebGLUniformLocation | null>;
+  lightProgram: WebGLProgram;
+  lightUniforms: Record<LightUniformName, WebGLUniformLocation | null>;
+  fbo: WebGLFramebuffer;
+  maskTexture: WebGLTexture;
 };
+
+type BakeKey = {
+  backingW: number;
+  backingH: number;
+  viewportW: number;
+  viewportH: number;
+  stageBottom: number;
+  vanishX: number;
+  vanishY: number;
+};
+
+const nearlyEqual = (a: number, b: number) => Math.abs(a - b) < 0.5;
+
+function bakeKeysEqual(a: BakeKey, b: BakeKey) {
+  return (
+    a.backingW === b.backingW &&
+    a.backingH === b.backingH &&
+    a.viewportW === b.viewportW &&
+    a.viewportH === b.viewportH &&
+    nearlyEqual(a.stageBottom, b.stageBottom) &&
+    nearlyEqual(a.vanishX, b.vanishX) &&
+    nearlyEqual(a.vanishY, b.vanishY)
+  );
+}
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string) {
   const shader = gl.createShader(type);
@@ -338,24 +568,60 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string) {
   return null;
 }
 
-function build(gl: WebGL2RenderingContext): Resources | null {
-  const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
+function linkProgram(
+  gl: WebGL2RenderingContext,
+  vertex: WebGLShader,
+  fragmentSource: string,
+): WebGLProgram | null {
   const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
   const program = gl.createProgram();
-  if (!vertex || !fragment || !program) return null;
+  if (!fragment || !program) {
+    if (fragment) gl.deleteShader(fragment);
+    if (program) gl.deleteProgram(program);
+    return null;
+  }
   gl.attachShader(program, vertex);
   gl.attachShader(program, fragment);
   gl.linkProgram(program);
-  gl.deleteShader(vertex);
   gl.deleteShader(fragment);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
     gl.deleteProgram(program);
     return null;
   }
-  const uniforms = Object.fromEntries(
-    uniformNames.map((name) => [name, gl.getUniformLocation(program, name)]),
-  ) as Resources["uniforms"];
-  return { program, uniforms };
+  return program;
+}
+
+function build(gl: WebGL2RenderingContext): Resources | null {
+  const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
+  if (!vertex) return null;
+  const bakeProgram = linkProgram(gl, vertex, bakeFragmentSource);
+  const lightProgram = linkProgram(gl, vertex, lightFragmentSource);
+  gl.deleteShader(vertex);
+  const fbo = gl.createFramebuffer();
+  const maskTexture = gl.createTexture();
+  if (!bakeProgram || !lightProgram || !fbo || !maskTexture) {
+    if (bakeProgram) gl.deleteProgram(bakeProgram);
+    if (lightProgram) gl.deleteProgram(lightProgram);
+    if (fbo) gl.deleteFramebuffer(fbo);
+    if (maskTexture) gl.deleteTexture(maskTexture);
+    return null;
+  }
+
+  gl.bindTexture(gl.TEXTURE_2D, maskTexture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+
+  const bakeUniforms = Object.fromEntries(
+    bakeUniformNames.map((name) => [name, gl.getUniformLocation(bakeProgram, name)]),
+  ) as Resources["bakeUniforms"];
+  const lightUniforms = Object.fromEntries(
+    lightUniformNames.map((name) => [name, gl.getUniformLocation(lightProgram, name)]),
+  ) as Resources["lightUniforms"];
+
+  return { bakeProgram, bakeUniforms, lightProgram, lightUniforms, fbo, maskTexture };
 }
 
 function rgbTuple({ r, g, b }: LinearRgb): [number, number, number] {
@@ -387,8 +653,8 @@ function barCount(viewportWidth: number, gutterWidth: number) {
 
 /**
  * The WebGL2 rig. The caller sizes the canvas (backing store = viewport x
- * scale); this draws one full-screen triangle into it. Null when WebGL2 or the
- * shaders are unavailable.
+ * scale). Static room structure is baked into an RGBA8 mask texture on mount,
+ * resize, and context restore; each frame reads the mask and lights it.
  */
 export function createWebglRenderer(
   canvas: HTMLCanvasElement,
@@ -410,13 +676,120 @@ export function createWebglRenderer(
   const bg = scaled(themeTokens.bg, 1);
   const bgDeep = scaled(themeTokens["bg-deep"], 1);
   const beamData = new Float32Array(14 * 4);
+  const rowData = new Float32Array(maxRows * 4);
+  const spineData = new Float32Array(maxSpines * 4);
+  const slabData = new Float32Array(maxSlabs * 4);
+  const slabPoseData = new Float32Array(maxSlabs * 4);
+  const rowTrussData = new Float32Array(maxRows * 3);
   const degToRad = Math.PI / 180;
+
+  let lastBake: BakeKey | null = null;
+  let maskSize = { width: 0, height: 0 };
+
+  function bakeRoom(
+    ctx: WebGL2RenderingContext,
+    res: Resources,
+    room: RoomGeometry,
+    viewport: { width: number; height: number },
+  ) {
+    const width = Math.max(1, canvas.width);
+    const height = Math.max(1, canvas.height);
+
+    ctx.bindTexture(ctx.TEXTURE_2D, res.maskTexture);
+    if (maskSize.width !== width || maskSize.height !== height) {
+      ctx.texImage2D(
+        ctx.TEXTURE_2D,
+        0,
+        ctx.RGBA8,
+        width,
+        height,
+        0,
+        ctx.RGBA,
+        ctx.UNSIGNED_BYTE,
+        null,
+      );
+      maskSize = { width, height };
+    }
+
+    ctx.bindFramebuffer(ctx.FRAMEBUFFER, res.fbo);
+    ctx.framebufferTexture2D(
+      ctx.FRAMEBUFFER,
+      ctx.COLOR_ATTACHMENT0,
+      ctx.TEXTURE_2D,
+      res.maskTexture,
+      0,
+    );
+    ctx.disable(ctx.BLEND);
+    ctx.viewport(0, 0, width, height);
+    ctx.useProgram(res.bakeProgram);
+
+    rowData.fill(0);
+    for (let i = 0; i < Math.min(room.rows.length, maxRows); i += 1) {
+      const row = room.rows[i]!;
+      rowData[i * 4] = row.left;
+      rowData[i * 4 + 1] = row.right;
+      rowData[i * 4 + 2] = row.y;
+      rowData[i * 4 + 3] = row.scale;
+    }
+
+    spineData.fill(0);
+    for (let i = 0; i < Math.min(room.spines.length, maxSpines); i += 1) {
+      const spine = room.spines[i]!;
+      spineData[i * 4] = spine.start.x;
+      spineData[i * 4 + 1] = spine.start.y;
+      spineData[i * 4 + 2] = spine.end.x;
+      spineData[i * 4 + 3] = spine.end.y;
+    }
+
+    slabData.fill(0);
+    slabPoseData.fill(0);
+    for (let i = 0; i < Math.min(room.slabs.length, maxSlabs); i += 1) {
+      const slab = room.slabs[i]!;
+      slabData[i * 4] = slab.center.x;
+      slabData[i * 4 + 1] = slab.center.y;
+      slabData[i * 4 + 2] = slab.halfWidth;
+      slabData[i * 4 + 3] = slab.halfHeight;
+      slabPoseData[i * 4] = Math.cos(slab.angle);
+      slabPoseData[i * 4 + 1] = Math.sin(slab.angle);
+      slabPoseData[i * 4 + 2] = slab.depth;
+    }
+
+    const u = res.bakeUniforms;
+    ctx.uniform2f(u.uBacking, width, height);
+    ctx.uniform2f(u.uCss, viewport.width, viewport.height);
+    ctx.uniform1i(u.uRowCount, Math.min(room.rows.length, maxRows));
+    ctx.uniform4fv(u.uRows, rowData);
+    ctx.uniform1i(u.uSpineCount, Math.min(room.spines.length, maxSpines));
+    ctx.uniform4fv(u.uSpines, spineData);
+    ctx.uniform1i(u.uSlabCount, Math.min(room.slabs.length, maxSlabs));
+    ctx.uniform4fv(u.uSlabs, slabData);
+    ctx.uniform4fv(u.uSlabPose, slabPoseData);
+
+    ctx.drawArrays(ctx.TRIANGLES, 0, 3);
+    ctx.bindFramebuffer(ctx.FRAMEBUFFER, null);
+  }
 
   return {
     draw({ state, zones, master, viewport }) {
       if (!resources) return;
-      const { program, uniforms } = resources;
+      const room = computeRoom(viewport, zones);
+      const bakeKey: BakeKey = {
+        backingW: canvas.width,
+        backingH: canvas.height,
+        viewportW: viewport.width,
+        viewportH: viewport.height,
+        stageBottom: zones.stageBottom,
+        vanishX: room.vanish.x,
+        vanishY: room.vanish.y,
+      };
+      if (!lastBake || !bakeKeysEqual(lastBake, bakeKey)) {
+        bakeRoom(gl, resources, room, viewport);
+        lastBake = bakeKey;
+      }
+
+      const { lightProgram, lightUniforms: uniforms, maskTexture } = resources;
       const { column } = zones;
+      const frontRow = state.rows[0]!;
       const avgBars =
         state.bars.length > 0
           ? state.bars.reduce((sum, level) => sum + level, 0) / state.bars.length
@@ -433,13 +806,31 @@ export function createWebglRenderer(
         beamData[i * 4 + 3] = beam ? beam.intensity : 0;
       }
 
+      // Per-row steel truss lighting: cool metallic highlight tinted by row/room light.
+      const roomHazeRgb = clampToCeiling(nonNegativeLinear(state.room.haze), washPeak);
+      rowTrussData.fill(0);
+      for (let i = 0; i < Math.min(room.rows.length, maxRows); i += 1) {
+        const row = state.rows[i] ?? frontRow;
+        const steel = scaled(row.colors.slabs, 0.34);
+        const level = row.level * master;
+        rowTrussData[i * 3] = (steel[0] * 0.55 + roomHazeRgb.r * 0.75) * level;
+        rowTrussData[i * 3 + 1] = (steel[1] * 0.55 + roomHazeRgb.g * 0.75) * level;
+        rowTrussData[i * 3 + 2] = (steel[2] * 0.55 + roomHazeRgb.b * 0.75) * level;
+      }
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.useProgram(program);
+      gl.useProgram(lightProgram);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, maskTexture);
+      gl.uniform1i(uniforms.uMask, 0);
+
       gl.uniform2f(uniforms.uBacking, canvas.width, canvas.height);
       gl.uniform2f(uniforms.uCss, viewport.width, viewport.height);
       gl.uniform2f(uniforms.uBody, zones.body.top, zones.body.height);
       gl.uniform1f(uniforms.uFlyBottom, zones.flyBottom);
       gl.uniform1f(uniforms.uStage, zones.stageBottom);
+      gl.uniform2f(uniforms.uVanish, room.vanish.x, room.vanish.y);
       gl.uniform4f(uniforms.uColumn, ...rectUniform(column));
       gl.uniform4f(uniforms.uWordmark, ...rectUniform(zones.wordmark));
       gl.uniform4f(uniforms.uStripe, ...rectUniform(zones.stripe));
@@ -451,29 +842,49 @@ export function createWebglRenderer(
         zoneCeilings.wordmark,
         zoneCeilings.stripe,
       );
+      gl.uniform1i(uniforms.uRowCount, Math.min(room.rows.length, maxRows));
+      gl.uniform3fv(uniforms.uRowTruss, rowTrussData);
       gl.uniform3f(
-        uniforms.uFrame,
-        ...scaled(state.colors.frame, state.frame.intensity * master),
+        uniforms.uSlabColor,
+        ...scaled(frontRow.colors.slabs, frontRow.level * state.slabs.level * master),
+      );
+      gl.uniform3f(
+        uniforms.uStructure,
+        ...scaled(state.structure.color, state.structure.level * master),
+      );
+      gl.uniform3f(
+        uniforms.uBackWall,
+        ...scaled(state.room.backWall, state.room.backWallLevel * master, washPeak),
       );
       gl.uniform3f(
         uniforms.uBars,
-        ...scaled(state.colors.bars, avgBars > 0 ? master : 0),
+        ...scaled(frontRow.colors.battens, avgBars > 0 ? master : 0),
       );
       gl.uniform3f(
         uniforms.uBeams,
-        ...scaled(state.colors.beams, hasBeams ? master : 0, washPeak),
+        ...scaled(frontRow.colors.beams, hasBeams ? master : 0, washPeak),
       );
       gl.uniform3f(
         uniforms.uHaze,
-        ...scaled(state.colors.haze, state.haze.density * master, washPeak),
+        ...scaled(state.room.haze, state.haze.density * master, washPeak),
       );
       gl.uniform3f(
         uniforms.uFloorHaze,
-        ...rgbTuple(scaleToLuminance(state.colors.haze, floorLightBudget * state.haze.density * master)),
+        ...rgbTuple(
+          scaleToLuminance(
+            state.room.haze,
+            floorLightBudget * state.haze.density * master,
+          ),
+        ),
       );
       gl.uniform3f(
         uniforms.uFloorBars,
-        ...rgbTuple(scaleToLuminance(state.colors.bars, floorLightBudget * avgBars * master)),
+        ...rgbTuple(
+          scaleToLuminance(
+            frontRow.colors.battens,
+            floorLightBudget * avgBars * master,
+          ),
+        ),
       );
       gl.uniform2f(
         uniforms.uBarCount,
@@ -501,12 +912,21 @@ export function createWebglRenderer(
 
     restore() {
       resources = build(gl);
+      lastBake = null;
+      maskSize = { width: 0, height: 0 };
       return resources !== null;
     },
 
     dispose() {
-      if (resources) gl.deleteProgram(resources.program);
+      if (resources) {
+        gl.deleteProgram(resources.bakeProgram);
+        gl.deleteProgram(resources.lightProgram);
+        gl.deleteFramebuffer(resources.fbo);
+        gl.deleteTexture(resources.maskTexture);
+      }
       resources = null;
+      lastBake = null;
+      maskSize = { width: 0, height: 0 };
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     },
   };

@@ -309,7 +309,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
                 aria-hidden
                 data-rig-zone="open"
                 data-rig-stage
-                className="h-[min(22vh,180px)] lg:h-[min(30vh,260px)]"
+                className="h-[min(32vh,260px)] lg:h-[min(42vh,400px)]"
               />
               <LargeMasthead />
             </>

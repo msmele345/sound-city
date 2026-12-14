@@ -81,14 +81,19 @@ export function blobBase(remote: string, branch: string) {
 }
 
 /** The PR body's screenshot table: a row per side of each state, a column per width. */
-export function prTable(shots: readonly Shot[], out: string, base: string) {
+export function prTable(
+  shots: readonly Shot[],
+  out: string,
+  base: string,
+  widths: readonly Viewport[] = viewports,
+) {
   const header = [
-    `| | ${viewports.map((viewport) => viewport.label).join(" | ")} |`,
-    `|---|${viewports.map(() => "---").join("|")}|`,
+    `| | ${widths.map((viewport) => viewport.label).join(" | ")} |`,
+    `|---|${widths.map(() => "---").join("|")}|`,
   ];
   const rows = shots.flatMap((shot) =>
     (shot.sides ?? (["before", "after"] as const)).map((side) => {
-      const images = viewports.map(
+      const images = widths.map(
         (viewport) => `![](${base}${shotFile(out, side, shot.name, viewport)}?raw=true)`,
       );
       const sideLabel = side === "before" ? "Before" : "After";

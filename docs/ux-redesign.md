@@ -137,7 +137,7 @@ in `src/components/dashboard/rig/`. These invariants hold:
 2. **Rig color stays in the rig.** Rig colors exist only as data in the rig
    module. They are not Tailwind tokens, and no interface element uses them.
    No interface element gets glow, a text shadow, or a gradient because of the
-   rig. Lint blocks imports of `rig/looks`, `rig/color`, and
+   rig. Lint blocks imports of `rig/looks`, `rig/color`, `rig/room`, and
    `rig/webgl-renderer` from outside the rig folder.
 3. **Zone ceilings.** The background behind interface elements never exceeds
    its zone's luminance ceiling: none in the open zones (the fly space and the
@@ -153,16 +153,20 @@ in `src/components/dashboard/rig/`. These invariants hold:
    ±25°) at OKLCH chroma 0.03 or more, including every crossfade frame. Signal
    amber stays the only interface accent.
 5. **Motion caps.** No cuts. No fixture brightness reverses within 1 second.
-   Looks crossfade over 10 seconds and hold for 3 minutes. Beam pan and tilt
-   stay at or under 12° per second. No strobes, blinders, or beat pulses. The
-   first paint is the dark room, and the rig fades up over 2.4 s (ease-out).
+   Looks change over an 8-bar window (15 s) and hold for 3 minutes. Fixtures
+   change color only at zero intensity. Beam pan and tilt stay at or under
+   12° per second for every head, including the wordmark converge. Chases
+   step at most once per bar. No strobes, blinders, or beat pulses.
 6. **Listener control.** Reduce motion gets a still frame with no fade. The
    Lights button gets **house lights**. Both react live, with no reload.
 7. **Cost.** Render at half resolution, at most 30 fps. Pause when the tab is
    hidden. On phones, stop once the stage scrolls away. The renderer is
    lazy-loaded.
+8. **No new interface color.** The room's back wall, slabs, and lenses are rig
+   color. Like every rig color, they exist only in the rig module and pass the
+   amber exclusion.
 
-The fly space (`min(30vh, 260px)` at `lg` and up, `min(22vh, 180px)` below) is
+The fly space (`min(42vh, 400px)` at `lg` and up, `min(32vh, 260px)` below) is
 part of the layout on first paint, so the rig arriving never shifts anything.
 Events, Artists, Venues, and Saved have no rig and no fly space.
 `?rig-at=<seconds>` pins the **broadcast program** time outside production
