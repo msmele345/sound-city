@@ -9,7 +9,7 @@ const phrase8Ms = 8 * barMs; // 15 s
 const phrase16Ms = 16 * barMs; // 30 s
 const lookWindowMs = 3 * minute; // 96 bars
 const cycleMs = 18 * minute; // 1080 s
-const fixtureRoles = ["slabs", "battens", "beams", "lenses"] as const;
+const fixtureRoles = ["strips", "battens", "beams", "lenses"] as const;
 
 describe("broadcast program", () => {
   it("gives each look its own 3-minute window, in broadcast order", () => {
@@ -123,7 +123,7 @@ describe("rig state modes and periodicity", () => {
         expect(row.lenses).toHaveLength(8);
       }
       expect(atStart.structure.level).toBe(0);
-      expect(atStart.slabs.level).toBe(1);
+      expect(atStart.strips.level).toBe(1);
       expect(atStart.bars).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
       expect(atStart.beams.length).toBeGreaterThanOrEqual(12);
       expect(atStart.beams.every((b) => b.intensity === 1)).toBe(true);
@@ -149,7 +149,7 @@ describe("rig state modes and periodicity", () => {
       expect(state.structure.color.h).toBeGreaterThan(180);
       expect(state.structure.color.h).toBeLessThan(270);
       expect(state.structure.level).toBe(0.15);
-      expect(state.slabs.level).toBe(0);
+      expect(state.strips.level).toBe(0);
       expect(state.room.backWallLevel).toBe(0);
       expect(state.rows).toHaveLength(6);
       expect(state.rows.every((row) => row.level === 0)).toBe(true);
@@ -160,7 +160,7 @@ describe("rig state modes and periodicity", () => {
   });
 
   it("blends smoothly between show and house lights without dipping the combined structure light below 15%", () => {
-    // Check at the breath trough (t = 0, slabs.level = 0.65) where any double-scaling dips below 0.15.
+    // Check at the breath trough (t = 0, strips.level = 0.65) where any double-scaling dips below 0.15.
     const show = rigStateAt(0, "show");
     const house = rigStateAt(0, "house");
 
@@ -177,16 +177,16 @@ describe("rig state modes and periodicity", () => {
     );
     expect(mid.haze.density).toBeCloseTo(show.haze.density * 0.5, 6);
 
-    // Effective slab output (row level * slab level + structure work light) stays strictly
+    // Effective strip output (row level * strip level + structure work light) stays strictly
     // monotonic and never dips below 0.15 across the entire transition.
     let prev = 0.15;
     for (let step = 0; step <= 20; step += 1) {
       const sw = step / 20;
       const mixed = mixWithHouse(show, house, sw);
-      const effectiveSlab = mixed.rows[0]!.level * mixed.slabs.level + mixed.structure.level;
-      expect(effectiveSlab).toBeGreaterThanOrEqual(0.15 - 1e-9);
-      expect(effectiveSlab).toBeGreaterThanOrEqual(prev - 1e-9);
-      prev = effectiveSlab;
+      const effectiveStrip = mixed.rows[0]!.level * mixed.strips.level + mixed.structure.level;
+      expect(effectiveStrip).toBeGreaterThanOrEqual(0.15 - 1e-9);
+      expect(effectiveStrip).toBeGreaterThanOrEqual(prev - 1e-9);
+      prev = effectiveStrip;
     }
   });
 });
@@ -370,6 +370,36 @@ describe("rolling dark change", () => {
     }
   });
 
+  it("dims each row's strip with its row, so the roll travels down the lit truss", () => {
+    const old = looks[3]!;
+    const next = looks[4]!;
+    // 2.2 bars after the front row's fade ended: row 0 is dark, the back row has not begun to fade.
+    const state = rigStateAt(3 * lookWindowMs + 90.2 * barMs, "show");
+    const stripLight = (row: number) => state.strips.level * state.rows[row]!.level;
+
+    expect(stripLight(0)).toBe(0);
+    expect(stripLight(5)).toBeGreaterThan(0.6);
+    expect(state.rows[5]!.colors.strips).toEqual(old.fixtures.strips);
+    expect(sameColor(old.fixtures.strips, next.fixtures.strips)).toBe(false);
+    for (let r = 1; r < 5; r += 1) {
+      expect(stripLight(r), `row ${r} is no darker than the row in front of it`).toBeGreaterThanOrEqual(
+        stripLight(r - 1),
+      );
+    }
+  });
+
+  it("gives a row's strip the new look's color while the row is dark, before it rises", () => {
+    const old = looks[3]!;
+    const next = looks[4]!;
+    // 90.4 bars in: row 0 is past its swap, mid dark hold; the back row has not begun to fade.
+    const state = rigStateAt(3 * lookWindowMs + 90.4 * barMs, "show");
+
+    expect(state.rows[0]!.level).toBe(0);
+    expect(state.rows[0]!.colors.strips).toEqual(next.fixtures.strips);
+    expect(state.rows[5]!.level).toBe(1);
+    expect(state.rows[5]!.colors.strips).toEqual(old.fixtures.strips);
+  });
+
   it("takes the front-row bars and beams dark with the front row", () => {
     const dark = rigStateAt(90 * barMs, "show");
     expect(dark.rows[0]!.level).toBe(0);
@@ -386,14 +416,14 @@ describe("rolling dark change", () => {
 });
 
 describe("phrase clock choreography", () => {
-  it("breathes the slabs brightness smoothly over 16 bars", () => {
-    const start = rigStateAt(0, "show").slabs.level;
-    const mid = rigStateAt(phrase8Ms, "show").slabs.level;
-    const end = rigStateAt(phrase16Ms, "show").slabs.level;
+  it("breathes the strips brightness smoothly over 16 bars", () => {
+    const start = rigStateAt(0, "show").strips.level;
+    const mid = rigStateAt(phrase8Ms, "show").strips.level;
+    const end = rigStateAt(phrase16Ms, "show").strips.level;
 
     expect(mid).toBeGreaterThan(start + 0.2);
     expect(end).toBeCloseTo(start, 6);
-    expect(rigStateAt(phrase16Ms + phrase8Ms, "show").slabs.level).toBeCloseTo(mid, 6);
+    expect(rigStateAt(phrase16Ms + phrase8Ms, "show").strips.level).toBeCloseTo(mid, 6);
   });
 
   it("starts and ends beam pan and tilt sweeps on 8-bar boundaries", () => {
@@ -466,8 +496,8 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
     const windowSize = hz; // 1 second
 
     const first = rigStateAt(0, "show");
-    // slabs, back wall, haze, round-one bars and beams, then 4 roles per row.
-    const roundOneCount = 3 + first.bars.length + first.beams.length;
+    // back wall, haze, round-one bars and beams, then 4 roles per row.
+    const roundOneCount = 2 + first.bars.length + first.beams.length;
     const fixtureCount = roundOneCount + first.rows.length * fixtureRoles.length;
     const luminances = Array.from(
       { length: fixtureCount },
@@ -483,7 +513,6 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
     for (let s = 0; s < totalSamples; s += 1) {
       const state = rigStateAt(s * dtMs, "show");
       const frontRow = state.rows[0]!;
-      const slabsY = luminanceOf(frontRow.colors.slabs);
       const backWallY = luminanceOf(state.room.backWall);
       const barsY = luminanceOf(frontRow.colors.battens);
       const beamsY = luminanceOf(frontRow.colors.beams);
@@ -496,13 +525,15 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
         idx += 1;
       };
 
-      record(state.slabs.level * frontRow.level * slabsY);
       record(state.room.backWallLevel * backWallY);
       record(state.haze.density * hazeY);
       for (const level of state.bars) record(level * barsY);
       for (const beam of state.beams) record(beam.intensity * beamsY);
       for (const row of state.rows) {
-        for (const role of fixtureRoles) record(row.level * luminanceOf(row.colors[role]));
+        for (const role of fixtureRoles) {
+          const stripLevel = role === "strips" ? state.strips.level : 1;
+          record(stripLevel * row.level * luminanceOf(row.colors[role]));
+        }
       }
 
       if (s > 0) {

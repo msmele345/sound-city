@@ -129,37 +129,50 @@ describe("room geometry", () => {
     }
   });
 
-  it("hangs 4 to 6 angular slabs at crossing angles between the front two rows", () => {
+  it("lays one horizontal strip along the lower chord of every truss row, and none on the spines", () => {
     const cases = [
-      { label: "1440x900", viewport: desktopViewport, zones: desktopZones },
-      { label: "1024x768", viewport: laptopViewport, zones: laptopZones },
-      { label: "375x812", viewport: phoneViewport, zones: phoneZones },
+      { label: "1440x900", viewport: desktopViewport, zones: desktopZones, rows: 6 },
+      { label: "1024x768", viewport: laptopViewport, zones: laptopZones, rows: 6 },
+      { label: "375x812", viewport: phoneViewport, zones: phoneZones, rows: 4 },
     ];
 
-    for (const { label, viewport, zones } of cases) {
+    for (const { label, viewport, zones, rows } of cases) {
       const room = computeRoom(viewport, zones);
-      const row0 = room.rows[0]!;
-      const row1 = room.rows[1]!;
 
-      expect(room.slabs.length, `${label} slab count`).toBeGreaterThanOrEqual(4);
-      expect(room.slabs.length, `${label} slab count`).toBeLessThanOrEqual(6);
+      expect(room.rows, `${label} rows`).toHaveLength(rows);
+      expect(room.strips, `${label} one strip per row`).toHaveLength(rows);
 
-      const angles = room.slabs.map((slab) => slab.angle);
-      expect(angles.some((a) => a < 0), `${label} left-tilted slabs`).toBe(true);
-      expect(angles.some((a) => a > 0), `${label} right-tilted slabs`).toBe(true);
+      room.strips.forEach((strip, i) => {
+        const row = room.rows[i]!;
+        expect(strip.left, `${label} strip ${i} left`).toBe(row.left);
+        expect(strip.right, `${label} strip ${i} right`).toBe(row.right);
+        expect(strip.depth, `${label} strip ${i} depth`).toBe(row.depth);
+        // The lower chord is just below the row's center line (y grows downward).
+        expect(strip.y, `${label} strip ${i} below its row`).toBeGreaterThan(row.y);
+        expect(strip.y, `${label} strip ${i} above the next row`).toBeLessThan(
+          room.rows[i + 1]?.y ?? Number.POSITIVE_INFINITY,
+        );
+        if (i > 0) {
+          expect(strip.depth, `${label} strip ${i} deeper than the one in front`).toBeGreaterThan(
+            room.strips[i - 1]!.depth,
+          );
+        }
+      });
 
-      for (const slab of room.slabs) {
-        expect(slab.center.y, `${label} slab below row 0`).toBeGreaterThan(row0.y);
-        expect(slab.center.y, `${label} slab above row 1`).toBeLessThan(row1.y);
-        expect(slab.center.x, `${label} slab on screen`).toBeGreaterThan(0);
-        expect(slab.center.x, `${label} slab on screen`).toBeLessThan(viewport.width);
-        expect(slab.depth, `${label} slab depth > row 0`).toBeGreaterThan(row0.depth);
-        expect(slab.depth, `${label} slab depth < row 1`).toBeLessThan(row1.depth);
-        expect(slab.halfWidth).toBeGreaterThan(slab.halfHeight);
-        expect(slab.halfHeight).toBeGreaterThan(0);
-        expect(Math.abs(slab.angle)).toBeGreaterThan(0.05);
-      }
+      const front = room.strips[0]!;
+      expect(front.left, `${label} front strip runs past the left edge`).toBeLessThan(0);
+      expect(front.right, `${label} front strip runs past the right edge`).toBeGreaterThan(viewport.width);
     }
+  });
+
+  it("sits each strip on its row's lower chord, one chord half-height below the row", () => {
+    const room = computeRoom(desktopViewport, desktopZones);
+    room.rows.forEach((row, i) => {
+      expect(room.strips[i]!.y - row.y).toBeCloseTo(row.halfChord, 9);
+    });
+    // Chords thin out with perspective: 5.2 px at the front, 5.2 / 3.25 at the back.
+    expect(room.rows[0]!.halfChord).toBeCloseTo(5.2, 9);
+    expect(room.rows.at(-1)!.halfChord).toBeCloseTo(1.6, 9);
   });
 
   it("falls back cleanly when the wordmark rect has not been measured yet", () => {
@@ -172,6 +185,6 @@ describe("room geometry", () => {
     expect(room.vanish.x).toBe(desktopViewport.width * 0.5);
     expect(room.vanish.y).toBeGreaterThan(desktopZones.stageBottom);
     expect(room.rows).toHaveLength(6);
-    expect(room.slabs.length).toBeGreaterThanOrEqual(4);
+    expect(room.strips).toHaveLength(6);
   });
 });

@@ -103,6 +103,26 @@ describe("rig looks", () => {
     expect([...new Set(mixesToAmber)]).toEqual([]);
   });
 
+  it("light each look's truss strips in its room color", () => {
+    const strips = Object.fromEntries(
+      looks.map((look) => [look.name, look.fixtures.strips]),
+    );
+    const hues = Object.fromEntries(
+      Object.entries(strips).map(([name, color]) => [name, Math.round(color.h)]),
+    );
+    expect(hues).toEqual({
+      "Red room": 27,
+      "Cyan cut": 27,
+      "Violet haze": 300,
+      "Green rig": 150,
+      "Acid split": 330,
+      Cold: 265,
+    });
+    for (const color of Object.values(strips)) {
+      expect(color.c).toBeGreaterThan(0.1);
+    }
+  });
+
   it("keeps the work light a cold white", () => {
     expect(workLightColor.l).toBeGreaterThan(0.9);
     expect(workLightColor.c).toBeLessThan(0.03);
