@@ -1,5 +1,5 @@
-import { interpolateOklch, nonNegativeLinear, relativeLuminance } from "./color";
-import { looks } from "./looks";
+import { interpolateViaNeutral, nonNegativeLinear, relativeLuminance } from "./color";
+import { looks, type Oklch } from "./looks";
 import { lookAt, mixWithHouse, pinnedEpochMs, rigStateAt } from "./program";
 
 const second = 1000;
@@ -7,31 +7,44 @@ const minute = 60 * second;
 const barMs = 1875; // 128 BPM, 4 beats per bar
 const phrase8Ms = 8 * barMs; // 15 s
 const phrase16Ms = 16 * barMs; // 30 s
-const cycleMs = 12 * minute; // 720 s
+const lookWindowMs = 3 * minute; // 96 bars
+const cycleMs = 18 * minute; // 1080 s
+const fixtureRoles = ["slabs", "battens", "beams", "lenses"] as const;
 
 describe("broadcast program", () => {
-  it("gives each look its own 3-minute window", () => {
-    expect(lookAt(0).id).toBe("red-room");
-    expect(lookAt(3 * minute - 1).id).toBe("red-room");
-    expect(lookAt(3 * minute).id).toBe("violet-haze");
-    expect(lookAt(6 * minute - 1).id).toBe("violet-haze");
-    expect(lookAt(6 * minute).id).toBe("split");
-    expect(lookAt(9 * minute).id).toBe("cold");
-    expect(lookAt(12 * minute - 1).id).toBe("cold");
+  it("gives each look its own 3-minute window, in broadcast order", () => {
+    const order = [
+      "red-room",
+      "cyan-cut",
+      "violet-haze",
+      "green-rig",
+      "acid-split",
+      "cold",
+    ];
+    expect(looks.map((look) => look.id)).toEqual(order);
+    order.forEach((id, n) => {
+      expect(lookAt(n * lookWindowMs).id).toBe(id);
+      expect(lookAt((n + 1) * lookWindowMs - 1).id).toBe(id);
+    });
   });
 
-  it("wraps to the start of the 12-minute cycle", () => {
-    expect(lookAt(12 * minute).id).toBe("red-room");
-    expect(lookAt(15 * minute).id).toBe("violet-haze");
+  it("holds 96 bars per look: the window is exactly 96 bars at 128 BPM", () => {
+    expect(96 * barMs).toBe(lookWindowMs);
+  });
+
+  it("wraps to the start of the 18-minute cycle", () => {
+    expect(lookAt(18 * minute).id).toBe("red-room");
+    expect(lookAt(21 * minute).id).toBe("cyan-cut");
+    expect(lookAt(-1).id).toBe("cold");
   });
 
   it("gives every listener the same look at the same wall-clock time", () => {
     const now = Date.UTC(2026, 11, 10, 22, 4, 30);
     expect(lookAt(now)).toEqual(lookAt(now));
-    expect(lookAt(now + 12 * minute)).toEqual(lookAt(now));
-    // Days hold a whole number of cycles. 22:04:30 UTC is 1324.5 minutes into
-    // the day, so 4.5 minutes into a cycle: Violet haze.
-    expect(lookAt(now).id).toBe("violet-haze");
+    expect(lookAt(now + cycleMs)).toEqual(lookAt(now));
+    // Days hold a whole number of 18-minute cycles (80). 22:04:30 UTC is 1324.5
+    // minutes into the day, so 10.5 minutes into a cycle: Green rig.
+    expect(lookAt(now).id).toBe("green-rig");
   });
 });
 
@@ -39,7 +52,7 @@ describe("pinned program time", () => {
   it("pins program time to ?rig-at seconds outside production", () => {
     expect(pinnedEpochMs("?rig-at=200", "development")).toBe(200 * second);
     expect(lookAt(pinnedEpochMs("?rig-at=200", "development")!).name).toBe(
-      "Violet haze",
+      "Cyan cut",
     );
     expect(pinnedEpochMs("?style=techno&rig-at=0", "test")).toBe(0);
   });
@@ -57,7 +70,7 @@ describe("pinned program time", () => {
 });
 
 describe("rig state modes and periodicity", () => {
-  it("gives identical state at t and t + 720 s so every listener sees the same room", () => {
+  it("gives identical state at t and t + 1080 s so every listener sees the same room", () => {
     const samples = [
       0,
       12_345,
@@ -65,8 +78,17 @@ describe("rig state modes and periodicity", () => {
       175_000,
       179_999,
       200_000,
+      // Inside each look's rolling dark change.
+      ...looks.flatMap((_, n) => [
+        n * lookWindowMs + 165_000,
+        n * lookWindowMs + 168_400,
+        n * lookWindowMs + 172_500,
+        n * lookWindowMs + 176_100,
+        n * lookWindowMs + 178_900,
+      ]),
       450_500,
       715_250,
+      1_079_999,
       Date.UTC(2026, 11, 10, 22, 4, 30),
     ];
     for (const t of samples) {
@@ -77,29 +99,26 @@ describe("rig state modes and periodicity", () => {
 
   it("returns the same resting state at every time within a look in still mode", () => {
     for (let i = 0; i < looks.length; i += 1) {
-      const start = i * 3 * minute;
+      const look = looks[i]!;
+      const start = i * lookWindowMs;
       const atStart = rigStateAt(start, "still");
       const atMid = rigStateAt(start + 90 * second, "still");
-      const atCrossfade = rigStateAt(start + 175 * second, "still");
+      const inChange = rigStateAt(start + 172 * second, "still");
+      const atLastBar = rigStateAt(start + lookWindowMs - 1, "still");
 
       expect(atStart.look).toEqual({
-        current: looks[i]!.id,
+        current: look.id,
         next: looks[(i + 1) % looks.length]!.id,
-        crossfade: 0,
+        change: 0,
       });
       expect(atStart.room).toEqual({
-        haze: looks[i]!.colors.haze,
-        backWall: looks[i]!.colors.haze,
+        haze: look.room.haze,
+        backWall: look.room.backWall,
         backWallLevel: 1,
       });
       expect(atStart.rows).toHaveLength(6);
       for (const row of atStart.rows) {
-        expect(row.colors).toEqual({
-          slabs: looks[i]!.colors.frame,
-          battens: looks[i]!.colors.bars,
-          beams: looks[i]!.colors.beams,
-          lenses: looks[i]!.colors.beams,
-        });
+        expect(row.colors).toEqual(look.fixtures);
         expect(row.level).toBe(1);
         expect(row.lenses).toHaveLength(8);
       }
@@ -110,17 +129,20 @@ describe("rig state modes and periodicity", () => {
       expect(atStart.beams.every((b) => b.intensity === 1)).toBe(true);
       expect(atStart.haze).toEqual({ density: 1, drift: 0 });
       expect(atMid).toEqual(atStart);
-      expect(atCrossfade).toEqual(atStart);
+      expect(inChange).toEqual(atStart);
+      expect(atLastBar).toEqual(atStart);
     }
   });
 
   it("parks house lights: bare rig work light at 15% in cold white, with everything else off", () => {
     for (const look of looks) {
-      const now = looks.indexOf(look) * 3 * minute + second;
+      const now = looks.indexOf(look) * lookWindowMs + second;
       const state = rigStateAt(now, "house");
 
       expect(state.look.current).toBe(look.id);
-      expect(state.look.crossfade).toBe(0);
+      expect(state.look.change).toBe(0);
+      expect(state.room.haze).toEqual(look.room.haze);
+      expect(state.room.backWall).toEqual(look.room.backWall);
       // Cold white work light: near-white, barely tinted, on the cool side of the wheel.
       expect(state.structure.color.l).toBeGreaterThan(0.9);
       expect(state.structure.color.c).toBeLessThan(0.03);
@@ -169,44 +191,197 @@ describe("rig state modes and periodicity", () => {
   });
 });
 
-describe("look crossfades", () => {
-  it("holds each look steady until the last 10 s, then crossfades smoothly in OKLCH", () => {
-    for (let i = 0; i < looks.length; i += 1) {
-      const current = looks[i]!;
-      const next = looks[(i + 1) % looks.length]!;
-      const windowStart = i * 3 * minute;
+const changeStartMs = 165_000;
 
-      const midHold = rigStateAt(windowStart + 90 * second, "show");
-      expect(midHold.look).toEqual({ current: current.id, next: next.id, crossfade: 0 });
-      expect(midHold.room.haze).toEqual(current.colors.haze);
-      expect(midHold.room.backWall).toEqual(current.colors.haze);
-      expect(midHold.rows[0]!.colors.beams).toEqual(current.colors.beams);
+/** Program time of row k's first dark sample, in window ms. */
+const rowDarkStartMs = (k: number) => (90 + k / 2) * barMs;
 
-      const atFadeStart = rigStateAt(windowStart + 170 * second, "show");
-      expect(atFadeStart.look.crossfade).toBe(0);
+function sameColor(a: Oklch, b: Oklch) {
+  return a.l === b.l && a.c === b.c && a.h === b.h;
+}
 
-      const atMidFade = rigStateAt(windowStart + 175 * second, "show");
-      expect(atMidFade.look.current).toBe(current.id);
-      expect(atMidFade.look.next).toBe(next.id);
-      expect(atMidFade.look.crossfade).toBeCloseTo(0.5, 4);
-      expect(atMidFade.rows[0]!.colors.battens).toEqual(
-        interpolateOklch(current.colors.bars, next.colors.bars, atMidFade.look.crossfade),
-      );
-      expect(atMidFade.rows[0]!.colors.beams).toEqual(
-        interpolateOklch(current.colors.beams, next.colors.beams, atMidFade.look.crossfade),
-      );
-      const expectedHaze = interpolateOklch(
-        current.colors.haze,
-        next.colors.haze,
-        atMidFade.look.crossfade,
-      );
-      expect(atMidFade.room.haze).toEqual(expectedHaze);
-      expect(atMidFade.room.backWall).toEqual(expectedHaze);
-
-      const nearEnd = rigStateAt(windowStart + 179.9 * second, "show");
-      expect(nearEnd.look.crossfade).toBeGreaterThan(0.99);
-      expect(nearEnd.look.crossfade).toBeLessThan(1);
+describe("look change", () => {
+  it("changes look only at 180 s boundaries and wraps at 1080 s", () => {
+    let previous = rigStateAt(0, "show").look.current;
+    const boundaries: number[] = [];
+    for (let t = 1000; t <= cycleMs; t += 1000) {
+      const current = rigStateAt(t, "show").look.current;
+      if (current !== previous) boundaries.push(t);
+      previous = current;
     }
+    expect(boundaries).toEqual([180, 360, 540, 720, 900, 1080].map((s) => s * second));
+    expect(rigStateAt(cycleMs, "show").look.current).toBe("red-room");
+    expect(rigStateAt(cycleMs - 1, "show").look.current).toBe("cold");
+    expect(rigStateAt(cycleMs - 1, "show").look.next).toBe("red-room");
+  });
+
+  it("holds change at 0 until the last 8 bars, then rises 0 to 1 across them", () => {
+    for (let n = 0; n < looks.length; n += 1) {
+      const start = n * lookWindowMs;
+      for (const offset of [0, 90_000, 150_000, 165_000 - 1, 165_000]) {
+        expect(rigStateAt(start + offset, "show").look.change).toBe(0);
+      }
+
+      const samples = Array.from({ length: 150 }, (_, k) =>
+        rigStateAt(start + changeStartMs + k * 100, "show").look.change,
+      );
+      expect(samples[0]).toBe(0);
+      expect(samples[75]).toBeCloseTo(0.5, 9);
+      samples.forEach((change, k) => {
+        expect(change).toBeCloseTo(k / 150, 9);
+      });
+      expect(rigStateAt(start + lookWindowMs - 1, "show").look.change).toBeLessThan(1);
+      expect(rigStateAt(start + lookWindowMs - 1, "show").look.change).toBeGreaterThan(0.999);
+    }
+  });
+
+  it("holds each look's room and fixtures steady until the change window", () => {
+    for (let n = 0; n < looks.length; n += 1) {
+      const current = looks[n]!;
+      const midHold = rigStateAt(n * lookWindowMs + 90 * second, "show");
+      expect(midHold.look.current).toBe(current.id);
+      expect(midHold.look.next).toBe(looks[(n + 1) % looks.length]!.id);
+      expect(midHold.room.haze).toEqual(current.room.haze);
+      expect(midHold.room.backWall).toEqual(current.room.backWall);
+      expect(midHold.rows).toHaveLength(6);
+      for (const row of midHold.rows) {
+        expect(row.colors).toEqual(current.fixtures);
+        expect(row.level).toBe(1);
+      }
+    }
+  });
+
+  it("crossfades the room's haze and back wall through neutral over the change window", () => {
+    for (let n = 0; n < looks.length; n += 1) {
+      const current = looks[n]!;
+      const next = looks[(n + 1) % looks.length]!;
+      const start = n * lookWindowMs;
+
+      const mid = rigStateAt(start + 172_500, "show");
+      expect(mid.look.change).toBeCloseTo(0.5, 9);
+      // Halfway through the change the cosine ease is at 0.5: the neutral waypoint.
+      expect(mid.room.haze.l).toBeCloseTo((current.room.haze.l + next.room.haze.l) / 2, 9);
+      expect(mid.room.backWall.l).toBeCloseTo(
+        (current.room.backWall.l + next.room.backWall.l) / 2,
+        9,
+      );
+      expect(mid.room.haze.c).toBeLessThan(1e-6);
+
+      const quarter = rigStateAt(start + 168_750, "show");
+      expect(quarter.room.haze).toEqual(
+        interpolateViaNeutral(current.room.haze, next.room.haze, 0.5 - 0.5 * Math.cos(Math.PI * 0.25)),
+      );
+
+      const end = rigStateAt(start + lookWindowMs - 1, "show");
+      expect(end.room.haze.l).toBeCloseTo(next.room.haze.l, 4);
+      expect(end.room.haze.c).toBeCloseTo(next.room.haze.c, 4);
+    }
+  });
+});
+
+describe("rolling dark change", () => {
+  const stepMs = 0.5;
+  const samplesPerWindow = Math.round((lookWindowMs - changeStartMs) / stepMs);
+
+  it("takes each row dark half a bar after the row in front of it", () => {
+    const start = 2 * lookWindowMs;
+    const firstDark: number[] = Array(6).fill(Number.NaN);
+    for (let k = 0; k < samplesPerWindow; k += 1) {
+      const t = changeStartMs + k * stepMs;
+      const { rows } = rigStateAt(start + t, "show");
+      rows.forEach((row, r) => {
+        if (row.level === 0 && Number.isNaN(firstDark[r]!)) firstDark[r] = t;
+      });
+    }
+    firstDark.forEach((t, r) => {
+      expect(t, `row ${r}`).toBe(rowDarkStartMs(r));
+      if (r > 0) expect(t - firstDark[r - 1]!, `row ${r}`).toBe(barMs / 2);
+    });
+  });
+
+  it("fades each row down over 2 bars, holds dark for half a bar, and rises over 2 bars", () => {
+    const levelAt = (row: number, barsIntoWindow: number) =>
+      rigStateAt(barsIntoWindow * barMs, "show").rows[row]!.level;
+    for (let k = 0; k < 6; k += 1) {
+      const begin = 88 + k / 2;
+      expect(levelAt(k, begin)).toBe(1);
+      expect(levelAt(k, begin + 1)).toBeCloseTo(0.5, 9);
+      expect(levelAt(k, begin + 2)).toBe(0);
+      expect(levelAt(k, begin + 2.25)).toBe(0);
+      expect(levelAt(k, begin + 2.5 - 1e-6)).toBe(0);
+      expect(levelAt(k, begin + 3.5)).toBeCloseTo(0.5, 9);
+      expect(levelAt(k, begin + 4.5)).toBe(1);
+    }
+  });
+
+  it("is back at level 1 on every row before the window ends, so the roll ends inside it", () => {
+    for (let n = 0; n < looks.length; n += 1) {
+      const start = n * lookWindowMs;
+      for (const row of rigStateAt(start + 95 * barMs, "show").rows) expect(row.level).toBe(1);
+      for (const row of rigStateAt(start + lookWindowMs - 1, "show").rows) expect(row.level).toBe(1);
+    }
+  });
+
+  it("shows the old look's fixtures first and the new look's after the dark hold, never a blend", () => {
+    const old = looks[0]!;
+    const next = looks[1]!;
+    const row0 = (barsIn: number) => rigStateAt(barsIn * barMs, "show").rows[0]!.colors;
+    expect(row0(87)).toEqual(old.fixtures);
+    expect(row0(90.2)).toEqual(old.fixtures);
+    expect(row0(90.4)).toEqual(next.fixtures);
+    expect(row0(95)).toEqual(next.fixtures);
+    expect(row0(95.99)).toEqual(next.fixtures);
+    // The back row is still on the old look while the front row has finished.
+    const back = (barsIn: number) => rigStateAt(barsIn * barMs, "show").rows[5]!.colors;
+    expect(back(92)).toEqual(old.fixtures);
+    expect(back(92.7)).toEqual(old.fixtures);
+    expect(back(92.8)).toEqual(next.fixtures);
+    expect(back(94)).toEqual(next.fixtures);
+  });
+
+  it("changes a fixture's color only while its row is dark, and only ever between the old and new look", () => {
+    const hz = 60;
+    for (let n = 0; n < looks.length; n += 1) {
+      const old = looks[n]!;
+      const next = looks[(n + 1) % looks.length]!;
+      const start = n * lookWindowMs;
+      let previous = rigStateAt(start + 160 * second, "show");
+      for (let s = 1; s <= 24 * hz; s += 1) {
+        const state = rigStateAt(start + 160 * second + (s * second) / hz, "show");
+        state.rows.forEach((row, r) => {
+          for (const role of fixtureRoles) {
+            const color = row.colors[role];
+            const isOld = sameColor(color, old.fixtures[role]);
+            const isNew = sameColor(color, next.fixtures[role]);
+            if (!isOld && !isNew) {
+              throw new Error(`${old.name} -> ${next.name} row ${r} ${role} showed a blend at sample ${s}`);
+            }
+            if (!sameColor(color, previous.rows[r]!.colors[role])) {
+              if (row.level !== 0 || previous.rows[r]!.level !== 0) {
+                throw new Error(
+                  `${old.name} -> ${next.name} row ${r} ${role} changed color while lit at sample ${s}`,
+                );
+              }
+            }
+          }
+        });
+        previous = state;
+      }
+    }
+  });
+
+  it("takes the front-row bars and beams dark with the front row", () => {
+    const dark = rigStateAt(90 * barMs, "show");
+    expect(dark.rows[0]!.level).toBe(0);
+    expect(dark.bars.every((level) => level === 0)).toBe(true);
+    expect(dark.beams.every((beam) => beam.intensity === 0)).toBe(true);
+
+    const half = rigStateAt(89 * barMs, "show");
+    expect(half.rows[0]!.level).toBeCloseTo(0.5, 9);
+    const before = rigStateAt(87 * barMs, "show");
+    expect(before.rows[0]!.level).toBe(1);
+    expect(before.bars.some((level) => level > 0)).toBe(true);
+    expect(before.beams.every((beam) => beam.intensity > 0.8)).toBe(true);
   });
 });
 
@@ -283,20 +458,23 @@ describe("phrase clock choreography", () => {
   });
 });
 
-describe("flash guard (full 12-minute cycle at 60 Hz)", () => {
-  it("has no cuts, no 1 s brightness reversals >= 10% of peak, and beam speed <= 12°/s", () => {
+describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
+  it("has no cuts, no 1 s brightness reversals >= 10% of peak, and beam speed <= 12°/s", { timeout: 30_000 }, () => {
     const hz = 60;
     const dtMs = 1000 / hz;
-    const totalSamples = (cycleMs / 1000) * hz; // 43,200 samples
+    const totalSamples = (cycleMs / 1000) * hz; // 64,800 samples
     const windowSize = hz; // 1 second
 
     const first = rigStateAt(0, "show");
-    const fixtureCount = 1 + 1 + first.bars.length + first.beams.length + 1;
+    // slabs, back wall, haze, round-one bars and beams, then 4 roles per row.
+    const roundOneCount = 3 + first.bars.length + first.beams.length;
+    const fixtureCount = roundOneCount + first.rows.length * fixtureRoles.length;
     const luminances = Array.from(
       { length: fixtureCount },
       () => new Float64Array(totalSamples),
     );
     const peaks = new Float64Array(fixtureCount);
+    const luminanceOf = (color: Oklch) => relativeLuminance(nonNegativeLinear(color));
 
     let maxBeamPanSpeed = 0;
     let maxBeamTiltSpeed = 0;
@@ -305,11 +483,11 @@ describe("flash guard (full 12-minute cycle at 60 Hz)", () => {
     for (let s = 0; s < totalSamples; s += 1) {
       const state = rigStateAt(s * dtMs, "show");
       const frontRow = state.rows[0]!;
-      const slabsY = relativeLuminance(nonNegativeLinear(frontRow.colors.slabs));
-      const backWallY = relativeLuminance(nonNegativeLinear(state.room.backWall));
-      const barsY = relativeLuminance(nonNegativeLinear(frontRow.colors.battens));
-      const beamsY = relativeLuminance(nonNegativeLinear(frontRow.colors.beams));
-      const hazeY = relativeLuminance(nonNegativeLinear(state.room.haze));
+      const slabsY = luminanceOf(frontRow.colors.slabs);
+      const backWallY = luminanceOf(state.room.backWall);
+      const barsY = luminanceOf(frontRow.colors.battens);
+      const beamsY = luminanceOf(frontRow.colors.beams);
+      const hazeY = luminanceOf(state.room.haze);
 
       let idx = 0;
       const record = (lum: number) => {
@@ -320,9 +498,12 @@ describe("flash guard (full 12-minute cycle at 60 Hz)", () => {
 
       record(state.slabs.level * frontRow.level * slabsY);
       record(state.room.backWallLevel * backWallY);
+      record(state.haze.density * hazeY);
       for (const level of state.bars) record(level * barsY);
       for (const beam of state.beams) record(beam.intensity * beamsY);
-      record(state.haze.density * hazeY);
+      for (const row of state.rows) {
+        for (const role of fixtureRoles) record(row.level * luminanceOf(row.colors[role]));
+      }
 
       if (s > 0) {
         for (let b = 0; b < state.beams.length; b += 1) {
@@ -348,7 +529,7 @@ describe("flash guard (full 12-minute cycle at 60 Hz)", () => {
 
     // Check every fixture for cuts (> 0.01 per sample) and 1 s opposing changes (>= 10% of peak).
     // The first reversal is recorded and asserted once: an expect per window is
-    // ~780k calls, which pushed this test past the 5 s timeout on CI.
+    // ~780k calls, which pushed round one's test past the 5 s timeout on CI.
     let reversal: string | null = null;
     for (let f = 0; f < fixtureCount; f += 1) {
       const series = luminances[f]!;

@@ -17,19 +17,19 @@ export type { Rect };
  * check them against `rigStateAt`, so drift fails there).
  */
 const lookWindowSeconds = 180;
-const crossfadeSeconds = 10;
+const changeSeconds = 15;
 
-/** A program time to pin: the middle of one look's hold, or of a crossfade between two. */
+/** A program time to pin: the middle of one look's hold, or of the rolling dark change between two. */
 export type RigPin = { label: string; seconds: number } & (
   | { kind: "hold"; look: LookId }
-  | { kind: "crossfade"; from: LookId; to: LookId }
+  | { kind: "change"; from: LookId; to: LookId }
 );
 
 /**
  * Program times the ceiling check pins, in program order: the middle of each
- * look's hold, then the middle of its crossfade into the next look. The
- * crossfade is the last `crossfadeSeconds` of a look's window, and the last
- * look fades into the first.
+ * look's hold, then the middle of its rolling dark change into the next look.
+ * The change is the last `changeSeconds` (8 bars) of a look's window, and the
+ * last look changes into the first.
  */
 export const rigPins: readonly RigPin[] = looks.flatMap((look, n): RigPin[] => {
   const next = looks[(n + 1) % looks.length]!;
@@ -41,11 +41,11 @@ export const rigPins: readonly RigPin[] = looks.flatMap((look, n): RigPin[] => {
       seconds: n * lookWindowSeconds + lookWindowSeconds / 2,
     },
     {
-      kind: "crossfade",
+      kind: "change",
       from: look.id,
       to: next.id,
       label: `${look.name} → ${next.name}`,
-      seconds: (n + 1) * lookWindowSeconds - crossfadeSeconds / 2,
+      seconds: (n + 1) * lookWindowSeconds - changeSeconds / 2,
     },
   ];
 });

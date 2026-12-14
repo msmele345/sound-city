@@ -639,6 +639,12 @@ function scaled(color: Oklch, level: number, peak = Infinity): [number, number, 
  */
 const washPeak = 0.3;
 
+/**
+ * Battens share a luminance peak at red's, so Green rig's bright green lights
+ * the gutters, and their edge into the floor, no harder than Red room does.
+ */
+const battenPeak = 0.19;
+
 const rectUniform = ({ left, top, right, bottom }: RigZones["column"]) =>
   [left, top, right, bottom] as const;
 
@@ -858,7 +864,7 @@ export function createWebglRenderer(
       );
       gl.uniform3f(
         uniforms.uBars,
-        ...scaled(frontRow.colors.battens, avgBars > 0 ? master : 0),
+        ...scaled(frontRow.colors.battens, avgBars > 0 ? master : 0, battenPeak),
       );
       gl.uniform3f(
         uniforms.uBeams,

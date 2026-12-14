@@ -150,7 +150,8 @@ in `src/components/dashboard/rig/`. These invariants hold:
    haze color whose peak luminance is clamped to the floor ceiling (with
    headroom), so it holds the floor by construction too.
 4. **Amber exclusion.** No rig color has a hue from 39° to 89° (signal hue 64°,
-   ±25°) at OKLCH chroma 0.03 or more, including every crossfade frame. Signal
+   ±25°) at OKLCH chroma 0.03 or more, including every frame of a look change
+   and every additive mix of two lights that can share the screen. Signal
    amber stays the only interface accent.
 5. **Motion caps.** No cuts. No fixture brightness reverses within 1 second.
    Looks change over an 8-bar window (15 s) and hold for 3 minutes. Fixtures
@@ -170,7 +171,7 @@ The fly space (`min(42vh, 400px)` at `lg` and up, `min(32vh, 260px)` below) is
 part of the layout on first paint, so the rig arriving never shifts anything.
 Events, Artists, Venues, and Saved have no rig and no fly space.
 `?rig-at=<seconds>` pins the **broadcast program** time outside production
-(`?rig-at=200` shows Violet haze). See
+(`?rig-at=200` shows Cyan cut). See
 [screenshot-fixture.md](screenshot-fixture.md#pinning-the-rig-with-rig-at) for
 the look windows and the pins the shot lists use.
 
@@ -210,8 +211,8 @@ jsdom has no WebGL2, so component tests get the still.
   time per frame at 1440×900, and checks the phone stop at 375×812. See
   [screenshot-fixture.md](screenshot-fixture.md#rig-cost-checks).
 - **Pixel check.** `npm run rig:ceilings` hides the interface with
-  `visibility: hidden`, pins each look at mid-hold and each pair of looks at
-  mid-crossfade, and checks the brightest pixel in every zone against its
+  `visibility: hidden`, pins each look at mid-hold and the midpoint of each
+  rolling dark change, and checks the brightest pixel in every zone against its
   ceiling, the median luminance in the top 32px of floor against its lower
   bound, and 4px luminance steps across every zone edge at
   1440×900, 1024×768, and 375×812, at the top of the page and scrolled into the

@@ -1,8 +1,9 @@
 /**
  * Pixel ceiling check for the rig: pins every look at mid-hold and every pair
- * of consecutive looks at mid-crossfade, hides the interface without changing
- * layout, and checks that the brightest pixel in every zone is at or under that
- * zone's ceiling. Local tooling, like `screenshots:pr`.
+ * of consecutive looks at the midpoint of their rolling dark change, hides the
+ * interface without changing layout, and checks that the brightest pixel in
+ * every zone is at or under that zone's ceiling. Local tooling, like
+ * `screenshots:pr`.
  *
  *   npm run rig:ceilings
  *   npm run rig:ceilings -- --url http://localhost:3000 --renderer webgl --out /tmp/rig

@@ -1,7 +1,7 @@
 import {
   clampToCeiling,
   contrastRatio,
-  interpolateOklch,
+  interpolateViaNeutral,
   linearSrgbToOklch,
   oklchCss,
   oklchToLinearSrgb,
@@ -12,6 +12,10 @@ import {
 import { looks, type Oklch } from "./looks";
 
 const white = oklchToLinearSrgb({ l: 1, c: 0, h: 0 });
+const lookColors: Oklch[] = looks.flatMap((look) => [
+  ...Object.values(look.room),
+  ...Object.values(look.fixtures),
+]);
 
 describe("oklchToLinearSrgb", () => {
   it("maps white to linear 1,1,1 and black to 0,0,0", () => {
@@ -31,13 +35,11 @@ describe("oklchToLinearSrgb", () => {
   });
 
   it("round-trips through linearSrgbToOklch", () => {
-    for (const look of looks) {
-      for (const color of Object.values(look.colors)) {
-        const back = linearSrgbToOklch(oklchToLinearSrgb(color));
-        expect(back.l).toBeCloseTo(color.l, 4);
-        expect(back.c).toBeCloseTo(color.c, 4);
-        expect(back.h).toBeCloseTo(color.h, 2);
-      }
+    for (const color of lookColors) {
+      const back = linearSrgbToOklch(oklchToLinearSrgb(color));
+      expect(back.l).toBeCloseTo(color.l, 4);
+      expect(back.c).toBeCloseTo(color.c, 4);
+      expect(back.h).toBeCloseTo(color.h, 2);
     }
   });
 });
@@ -66,7 +68,7 @@ function hueDistance(a: number, b: number) {
   return Math.min(d, 360 - d);
 }
 
-const lookColors: Oklch[] = looks.flatMap((look) => Object.values(look.colors));
+
 const outOfRange = [
   { r: 4, g: 0.2, b: 0.1 },
   { r: 0.3, g: 6, b: 2 },
@@ -203,32 +205,104 @@ describe("oklchCss", () => {
   });
 });
 
-describe("interpolateOklch", () => {
-  it("returns the endpoints at t = 0 and t = 1", () => {
-    const a: Oklch = { l: 0.6, c: 0.23, h: 27 };
-    const b: Oklch = { l: 0.55, c: 0.25, h: 300 };
-    expect(interpolateOklch(a, b, 0)).toEqual(a);
-    expect(interpolateOklch(a, b, 1)).toEqual(b);
+const signalHue = 64;
+const amberHalfWidth = 25;
+const minVisibleChroma = 0.03;
+
+function isInAmberBand(color: Oklch) {
+  const hue = ((color.h % 360) + 360) % 360;
+  return (
+    hue >= signalHue - amberHalfWidth &&
+    hue <= signalHue + amberHalfWidth &&
+    color.c >= minVisibleChroma
+  );
+}
+
+/** Straight line in OKLab between two OKLCH colors, the path the waypoint exists to avoid. */
+function straightOklabLine(a: Oklch, b: Oklch, t: number): Oklch {
+  const lab = ({ l, c, h }: Oklch) => ({
+    l,
+    a: c * Math.cos((h * Math.PI) / 180),
+    b: c * Math.sin((h * Math.PI) / 180),
+  });
+  const from = lab(a);
+  const to = lab(b);
+  const mixed = {
+    l: from.l + (to.l - from.l) * t,
+    a: from.a + (to.a - from.a) * t,
+    b: from.b + (to.b - from.b) * t,
+  };
+  const c = Math.hypot(mixed.a, mixed.b);
+  const h = ((Math.atan2(mixed.b, mixed.a) * 180) / Math.PI + 360) % 360;
+  return { l: mixed.l, c, h };
+}
+
+describe("interpolateViaNeutral", () => {
+  const red: Oklch = { l: 0.6, c: 0.23, h: 27 };
+  const violet: Oklch = { l: 0.55, c: 0.25, h: 300 };
+
+  it("returns the endpoints exactly at t = 0 and t = 1, and clamps outside", () => {
+    expect(interpolateViaNeutral(red, violet, 0)).toEqual(red);
+    expect(interpolateViaNeutral(red, violet, 1)).toEqual(violet);
+    expect(interpolateViaNeutral(red, violet, -3)).toEqual(red);
+    expect(interpolateViaNeutral(red, violet, 7)).toEqual(violet);
   });
 
-  it("interpolates lightness, chroma, and hue along the shortest arc across 0/360", () => {
-    // Red (27°) to violet (300°): shortest arc is -87° through 0°/360°, midpoint at 343.5°.
+  it("passes through a neutral grey of mean lightness at t = 0.5", () => {
+    const mid = interpolateViaNeutral(red, violet, 0.5);
+    expect(mid.c).toBeLessThan(1e-6);
+    expect(mid.l).toBeCloseTo((red.l + violet.l) / 2, 6);
+  });
+
+  it("keeps each end color's hue on its own leg wherever the chroma is visible", () => {
+    for (let s = 0; s <= 100; s += 1) {
+      const t = s / 100;
+      const color = interpolateViaNeutral(red, violet, t);
+      if (color.c < minVisibleChroma) continue;
+      expect(hueDistance(color.h, t < 0.5 ? red.h : violet.h), `t = ${t}`).toBeLessThan(0.01);
+    }
+  });
+
+  it("fades chroma monotonically down to the waypoint and back up", () => {
+    let previous = interpolateViaNeutral(red, violet, 0).c;
+    for (let s = 1; s <= 50; s += 1) {
+      const c = interpolateViaNeutral(red, violet, s / 100).c;
+      expect(c).toBeLessThanOrEqual(previous + 1e-9);
+      previous = c;
+    }
+    for (let s = 51; s <= 100; s += 1) {
+      const c = interpolateViaNeutral(red, violet, s / 100).c;
+      expect(c).toBeGreaterThanOrEqual(previous - 1e-9);
+      previous = c;
+    }
+  });
+
+  it("stays out of the amber band between every pair of consecutive looks, room haze and back wall", () => {
+    for (let i = 0; i < looks.length; i += 1) {
+      const from = looks[i]!;
+      const to = looks[(i + 1) % looks.length]!;
+      for (const surface of ["haze", "backWall"] as const) {
+        for (let s = 0; s <= 100; s += 1) {
+          const color = interpolateViaNeutral(from.room[surface], to.room[surface], s / 100);
+          expect(
+            isInAmberBand(color),
+            `${from.name} -> ${to.name} ${surface} at ${s}/100 is oklch(${color.l} ${color.c} ${color.h})`,
+          ).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("is needed: a single straight OKLab line from deep green to red enters the amber band", () => {
+    const deepGreen: Oklch = { l: 0.45, c: 0.12, h: 150 };
     const red: Oklch = { l: 0.6, c: 0.23, h: 27 };
-    const violet: Oklch = { l: 0.55, c: 0.25, h: 300 };
-    const mid = interpolateOklch(red, violet, 0.5);
-    expect(mid.l).toBeCloseTo(0.575, 6);
-    expect(mid.c).toBeCloseTo(0.24, 6);
-    expect(mid.h).toBeCloseTo(343.5, 4);
-
-    // Reverse direction follows the exact same shortest arc in reverse.
-    const reverseMid = interpolateOklch(violet, red, 0.5);
-    expect(reverseMid.h).toBeCloseTo(343.5, 4);
-  });
-
-  it("keeps the chromatic hue when interpolating to or from an achromatic grey", () => {
-    const grey: Oklch = { l: 0.5, c: 0, h: 64 };
-    const violet: Oklch = { l: 0.55, c: 0.25, h: 300 };
-    expect(interpolateOklch(grey, violet, 0.5).h).toBeCloseTo(300, 4);
-    expect(interpolateOklch(violet, grey, 0.5).h).toBeCloseTo(300, 4);
+    const inBand = Array.from({ length: 101 }, (_, s) =>
+      straightOklabLine(deepGreen, red, s / 100),
+    ).filter(isInAmberBand);
+    expect(inBand.length).toBeGreaterThan(0);
+    const viaNeutral = Array.from({ length: 101 }, (_, s) =>
+      interpolateViaNeutral(deepGreen, red, s / 100),
+    ).filter(isInAmberBand);
+    expect(viaNeutral).toEqual([]);
   });
 });

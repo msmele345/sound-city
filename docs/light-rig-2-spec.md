@@ -173,7 +173,7 @@ Starting values. They can be tuned freely as long as the guard tests pass.
 | 02 | Cyan cut | red | red | cold white | red | cyan | cold white |
 | 03 | Violet haze | magenta | violet | cold white | violet | violet | violet |
 | 04 | Green rig | deep green, dim | deep green | cold white | green | green | green |
-| 05 | Acid split | red | red | cold white | red | green | red |
+| 05 | Acid split | magenta | violet | cold white | magenta | green | magenta |
 | 06 | Cold | deep blue | deep blue | cold white | deep blue | cold white | cold white |
 
 Colors (OKLCH), all in the sRGB gamut and clear of the amber band:
@@ -196,6 +196,17 @@ read as vivid, but the converge pool is brightest in looks 01, 03, and 05.
 
 Green-rig keeps its room dim so the hazard stripe stays the only warm thing on
 screen.
+
+Light adds where it overlaps, so the amber exclusion also covers mixes: every
+pair of colors that can share the screen (within a look, and across a change,
+when the roll shows both looks) stays out of the amber band at every additive
+ratio. Green on red fails that test. The beam pool reads yellow-amber, so Acid
+split puts its green beams in a magenta room instead. No beam hue under about
+190° clears red, and 190° is next to Cyan cut's cyan.
+
+Battens share a luminance peak at red's (0.19), as beams and haze share one, so
+Green rig's green battens light the gutters and their edge into the floor no
+harder than Red room's red ones.
 
 ### Look changes
 

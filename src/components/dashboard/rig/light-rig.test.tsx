@@ -111,7 +111,7 @@ describe("rig on For You", () => {
 
     renderShell();
 
-    expect(rigLayer()).toHaveAttribute("data-look", "violet-haze");
+    expect(rigLayer()).toHaveAttribute("data-look", "cyan-cut");
   });
 
   it.each(["/events", "/artists", "/venues", "/saved"])(
