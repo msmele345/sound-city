@@ -85,7 +85,7 @@ The rig's fixed 18-minute program, a pure function of wall-clock time, so every 
 One lateral truss across the rig's room at a fixed depth, numbered from the front. A **spine** is a truss running front to back.
 
 **Strip**:
-The LED line along a truss row, lit in the look's strip color. Each row's strip goes dark with its row in a rolling dark change.
+The LED line along a truss row's lower chord, lit in the look's strip color. Spines carry no strip. Each row's strip goes dark with its row in a rolling dark change.
 _Avoid_: Slab, light bar, panel
 
 **Dark change**:

@@ -11,7 +11,6 @@ import type { RigState } from "./program";
 import {
   computeRoom,
   maxRoomRows,
-  maxRoomSlabs,
   maxRoomSpines,
   type RoomGeometry,
 } from "./room";
@@ -41,7 +40,6 @@ const barPitchPx = 48;
 const maxBarsPerSide = 4;
 const maxRows = maxRoomRows;
 const maxSpines = maxRoomSpines;
-const maxSlabs = maxRoomSlabs;
 
 const vertexSource = `#version 300 es
 void main() {
@@ -52,7 +50,7 @@ void main() {
 
 /**
  * Bake pass: draws the room's static structure once into an RGBA8 mask texture
- * (r: truss intensity, g: slab intensity, b: truss depth, a: slab depth).
+ * (r: truss intensity, g: strip intensity, b: truss depth, a: strip depth).
  * Nothing in this shader depends on time.
  */
 const bakeFragmentSource = `#version 300 es
@@ -65,9 +63,9 @@ uniform int uRowCount;
 uniform vec4 uRows[${maxRows}];      // left, right, y, scale
 uniform int uSpineCount;
 uniform vec4 uSpines[${maxSpines}];  // start.x, start.y, end.x, end.y
-uniform int uSlabCount;
-uniform vec4 uSlabs[${maxSlabs}];    // cx, cy, halfW, halfH
-uniform vec4 uSlabPose[${maxSlabs}]; // cosA, sinA, depth, 0
+uniform float uRowHalfChord[${maxRows}];
+uniform int uStripCount;
+uniform vec4 uStrips[${maxRows}];    // left, right, y, scale
 
 out vec4 outMask;
 
@@ -98,7 +96,7 @@ void main() {
     backScale = sc;
     float depth = float(i) / rowDenom;
 
-    float halfChord = max(5.2 * sc, 1.4);
+    float halfChord = uRowHalfChord[i];
     float tUnused;
     float dTop = segmentDist(p, vec2(left, ry - halfChord), vec2(right, ry - halfChord), tUnused);
     float dBot = segmentDist(p, vec2(left, ry + halfChord), vec2(right, ry + halfChord), tUnused);
@@ -150,44 +148,34 @@ void main() {
     }
   }
 
-  // Angular, edge-lit LED slabs hung between the front two rows.
-  float slabVal = 0.0;
-  float slabDepth = 0.1;
-  float slabBest = 0.0;
-  float slabOcclude = 0.0;
-  for (int i = 0; i < ${maxSlabs}; i++) {
-    if (i >= uSlabCount) break;
-    vec4 sl = uSlabs[i];
-    vec4 pose = uSlabPose[i];
-    vec2 d0 = p - sl.xy;
-    vec2 lp = vec2(pose.x * d0.x + pose.y * d0.y, -pose.y * d0.x + pose.x * d0.y);
-    vec2 q = abs(lp) - sl.zw;
-    float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
-
-    float edgeDist = abs(sd);
-    float edgeW = max(1.5, 0.9 * px);
-    float edgeCore = exp(-(edgeDist * edgeDist) / (edgeW * edgeW));
-    float edgeHalo = 0.34 * exp(-edgeDist / 8.0);
-    float inside = 1.0 - smoothstep(-1.2, 1.2, sd);
-    float innerFace = inside * (0.14 + 0.16 * exp(-max(-sd, 0.0) / 10.0));
-    float val = clamp(edgeCore * 0.95 + edgeHalo + innerFace, 0.0, 1.0);
-
-    slabVal = max(slabVal, val);
-    slabOcclude = max(slabOcclude, inside);
-    if (val > slabBest) {
-      slabBest = val;
-      slabDepth = pose.z;
+  // LED strips along each truss row's lower chord: a bright thin core in a
+  // soft halo, ending smoothly where the row does.
+  float stripVal = 0.0;
+  float stripDepth = 1.0;
+  float stripBest = 0.0;
+  for (int i = 0; i < ${maxRows}; i++) {
+    if (i >= uStripCount) break;
+    vec4 st = uStrips[i];
+    float sc = st.w;
+    float tUnused;
+    float d = segmentDist(p, vec2(st.x, st.z), vec2(st.y, st.z), tUnused);
+    float coreW = max(1.6 * sc, 0.9 * px);
+    float core = exp(-(d * d) / (coreW * coreW));
+    float glow = 0.36 * exp(-d / (4.0 * sc + 1.5));
+    float ends = smoothstep(0.0, 6.0, p.x - st.x) * smoothstep(0.0, 6.0, st.y - p.x);
+    float val = clamp((core * 0.95 + glow) * ends, 0.0, 1.0);
+    stripVal = max(stripVal, val);
+    if (val > stripBest) {
+      stripBest = val;
+      stripDepth = float(i) / rowDenom;
     }
   }
 
-  // Slabs hang under the front truss bay, partially occluding ceiling steel behind them.
-  trussVal *= 1.0 - 0.78 * slabOcclude;
-
   outMask = vec4(
     clamp(trussVal, 0.0, 1.0),
-    clamp(slabVal, 0.0, 1.0),
+    clamp(stripVal, 0.0, 1.0),
     clamp(trussDepth, 0.0, 1.0),
-    clamp(slabDepth, 0.0, 1.0)
+    clamp(stripDepth, 0.0, 1.0)
   );
 }`;
 
@@ -210,7 +198,7 @@ uniform vec3 uBgDeep;
 uniform vec3 uCeil;        // floor, wordmark, stripe (relative luminance)
 uniform int uRowCount;
 uniform vec3 uRowTruss[${maxRows}]; // linear truss color x row level x master
-uniform vec3 uSlabColor;   // linear slab color x front row level x slab level x master
+uniform vec3 uRowStrip[${maxRows}]; // linear strip color x row level x strip level x master
 uniform vec3 uStructure;   // linear work light color x structure level x master
 uniform vec3 uBackWall;    // linear back-wall color x backWallLevel x master
 uniform vec3 uBars;
@@ -395,10 +383,17 @@ void main() {
     light += (trussShow + uStructure * atten) * mask.r * ceilingFade;
   }
   if (mask.g > 0.002 && ceilingFade > 0.0) {
+    float maxIdx = max(float(uRowCount - 1), 1.0);
+    float rf = clamp(mask.a * maxIdx, 0.0, maxIdx);
+    int r0 = int(floor(rf));
+    int r1 = min(r0 + 1, uRowCount - 1);
+    vec3 stripColor = mix(uRowStrip[r0], uRowStrip[r1], fract(rf));
     float fog = 1.0 - exp(-1.65 * mask.a);
     float atten = mix(1.0, 0.2, fog);
-    vec3 slabShow = mix(uSlabColor, uHaze * 0.6, fog * 0.45) * atten;
-    light += (slabShow + uStructure * atten) * mask.g * ceilingFade;
+    // A dark strip stays dark: the haze it fades toward only lends to a lit one.
+    float lit = smoothstep(0.0, 0.01, lum(stripColor));
+    vec3 stripShow = mix(stripColor, uHaze * 0.6 * lit, fog * 0.45) * atten;
+    light += stripShow * mask.g * ceilingFade;
   }
 
   // Back-wall wash glowing at the vanishing point, behind the wordmark,
@@ -486,9 +481,9 @@ const bakeUniformNames = [
   "uRows",
   "uSpineCount",
   "uSpines",
-  "uSlabCount",
-  "uSlabs",
-  "uSlabPose",
+  "uRowHalfChord",
+  "uStripCount",
+  "uStrips",
 ] as const;
 
 const lightUniformNames = [
@@ -507,7 +502,7 @@ const lightUniformNames = [
   "uCeil",
   "uRowCount",
   "uRowTruss",
-  "uSlabColor",
+  "uRowStrip",
   "uStructure",
   "uBackWall",
   "uBars",
@@ -640,10 +635,10 @@ function scaled(color: Oklch, level: number, peak = Infinity): [number, number, 
 const washPeak = 0.3;
 
 /**
- * Battens share a luminance peak at red's, so Green rig's bright green lights
- * the gutters, and their edge into the floor, no harder than Red room does.
+ * Battens and strips share a luminance peak at red's, so Green rig's green
+ * lights no harder than Red room's red.
  */
-const battenPeak = 0.19;
+const ledPeak = 0.19;
 
 const rectUniform = ({ left, top, right, bottom }: RigZones["column"]) =>
   [left, top, right, bottom] as const;
@@ -684,9 +679,10 @@ export function createWebglRenderer(
   const beamData = new Float32Array(14 * 4);
   const rowData = new Float32Array(maxRows * 4);
   const spineData = new Float32Array(maxSpines * 4);
-  const slabData = new Float32Array(maxSlabs * 4);
-  const slabPoseData = new Float32Array(maxSlabs * 4);
+  const rowChordData = new Float32Array(maxRows);
+  const stripData = new Float32Array(maxRows * 4);
   const rowTrussData = new Float32Array(maxRows * 3);
+  const rowStripData = new Float32Array(maxRows * 3);
   const degToRad = Math.PI / 180;
 
   let lastBake: BakeKey | null = null;
@@ -730,12 +726,14 @@ export function createWebglRenderer(
     ctx.useProgram(res.bakeProgram);
 
     rowData.fill(0);
+    rowChordData.fill(0);
     for (let i = 0; i < Math.min(room.rows.length, maxRows); i += 1) {
       const row = room.rows[i]!;
       rowData[i * 4] = row.left;
       rowData[i * 4 + 1] = row.right;
       rowData[i * 4 + 2] = row.y;
       rowData[i * 4 + 3] = row.scale;
+      rowChordData[i] = row.halfChord;
     }
 
     spineData.fill(0);
@@ -747,17 +745,13 @@ export function createWebglRenderer(
       spineData[i * 4 + 3] = spine.end.y;
     }
 
-    slabData.fill(0);
-    slabPoseData.fill(0);
-    for (let i = 0; i < Math.min(room.slabs.length, maxSlabs); i += 1) {
-      const slab = room.slabs[i]!;
-      slabData[i * 4] = slab.center.x;
-      slabData[i * 4 + 1] = slab.center.y;
-      slabData[i * 4 + 2] = slab.halfWidth;
-      slabData[i * 4 + 3] = slab.halfHeight;
-      slabPoseData[i * 4] = Math.cos(slab.angle);
-      slabPoseData[i * 4 + 1] = Math.sin(slab.angle);
-      slabPoseData[i * 4 + 2] = slab.depth;
+    stripData.fill(0);
+    for (let i = 0; i < Math.min(room.strips.length, maxRows); i += 1) {
+      const strip = room.strips[i]!;
+      stripData[i * 4] = strip.left;
+      stripData[i * 4 + 1] = strip.right;
+      stripData[i * 4 + 2] = strip.y;
+      stripData[i * 4 + 3] = strip.scale;
     }
 
     const u = res.bakeUniforms;
@@ -767,9 +761,9 @@ export function createWebglRenderer(
     ctx.uniform4fv(u.uRows, rowData);
     ctx.uniform1i(u.uSpineCount, Math.min(room.spines.length, maxSpines));
     ctx.uniform4fv(u.uSpines, spineData);
-    ctx.uniform1i(u.uSlabCount, Math.min(room.slabs.length, maxSlabs));
-    ctx.uniform4fv(u.uSlabs, slabData);
-    ctx.uniform4fv(u.uSlabPose, slabPoseData);
+    ctx.uniform1fv(u.uRowHalfChord, rowChordData);
+    ctx.uniform1i(u.uStripCount, Math.min(room.strips.length, maxRows));
+    ctx.uniform4fv(u.uStrips, stripData);
 
     ctx.drawArrays(ctx.TRIANGLES, 0, 3);
     ctx.bindFramebuffer(ctx.FRAMEBUFFER, null);
@@ -813,12 +807,20 @@ export function createWebglRenderer(
       }
 
       // Per-row steel truss lighting: cool metallic highlight tinted by row/room light.
+      // Steel is cold in every look, so it takes the work light's color, not the look's.
       const roomHazeRgb = clampToCeiling(nonNegativeLinear(state.room.haze), washPeak);
+      const steel = scaled(state.structure.color, 0.34);
       rowTrussData.fill(0);
+      rowStripData.fill(0);
       for (let i = 0; i < Math.min(room.rows.length, maxRows); i += 1) {
         const row = state.rows[i] ?? frontRow;
-        const steel = scaled(row.colors.slabs, 0.34);
         const level = row.level * master;
+        const strip = scaled(
+          row.colors.strips,
+          level * state.strips.level,
+          ledPeak,
+        );
+        rowStripData.set(strip, i * 3);
         rowTrussData[i * 3] = (steel[0] * 0.55 + roomHazeRgb.r * 0.75) * level;
         rowTrussData[i * 3 + 1] = (steel[1] * 0.55 + roomHazeRgb.g * 0.75) * level;
         rowTrussData[i * 3 + 2] = (steel[2] * 0.55 + roomHazeRgb.b * 0.75) * level;
@@ -850,10 +852,7 @@ export function createWebglRenderer(
       );
       gl.uniform1i(uniforms.uRowCount, Math.min(room.rows.length, maxRows));
       gl.uniform3fv(uniforms.uRowTruss, rowTrussData);
-      gl.uniform3f(
-        uniforms.uSlabColor,
-        ...scaled(frontRow.colors.slabs, frontRow.level * state.slabs.level * master),
-      );
+      gl.uniform3fv(uniforms.uRowStrip, rowStripData);
       gl.uniform3f(
         uniforms.uStructure,
         ...scaled(state.structure.color, state.structure.level * master),
@@ -864,7 +863,7 @@ export function createWebglRenderer(
       );
       gl.uniform3f(
         uniforms.uBars,
-        ...scaled(frontRow.colors.battens, avgBars > 0 ? master : 0, battenPeak),
+        ...scaled(frontRow.colors.battens, avgBars > 0 ? master : 0, ledPeak),
       );
       gl.uniform3f(
         uniforms.uBeams,

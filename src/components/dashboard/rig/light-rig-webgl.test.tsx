@@ -276,7 +276,7 @@ describe("what the renderer is asked to draw", () => {
 
     const frame = drawn.at(-1)!;
     expect(frame.state.look.current).toBe("red-room");
-    expect(frame.state.slabs.level).toBeGreaterThan(0.5);
+    expect(frame.state.strips.level).toBeGreaterThan(0.5);
     expect(frame.state.room.backWallLevel).toBeGreaterThan(0.5);
     expect(frame.state.beams.every((b) => b.intensity > 0.5)).toBe(true);
     expect(frame.state.bars.every((level) => level > 0)).toBe(true);
@@ -292,7 +292,7 @@ describe("what the renderer is asked to draw", () => {
     expect(drawn).toHaveLength(1);
     const { state, master } = drawn[0]!;
     expect(state.structure.level).toBe(0.15);
-    expect(state.slabs.level).toBe(0);
+    expect(state.strips.level).toBe(0);
     expect(state.room.backWallLevel).toBe(0);
     expect(state.rows.every((row) => row.level === 0)).toBe(true);
     expect(state.beams.every((b) => b.intensity === 0)).toBe(true);
@@ -435,7 +435,7 @@ describe("moving show loop, hidden tab, and reduced motion", () => {
     expect(frame.master).toBe(1);
     expect(frame.state.look.current).toBe("violet-haze");
     expect(frame.state.look.change).toBe(0);
-    expect(frame.state.slabs.level).toBe(1);
+    expect(frame.state.strips.level).toBe(1);
     expect(frame.state.room.backWallLevel).toBe(1);
     expect(frame.state.bars).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
     expect(frame.state.haze).toEqual({ density: 1, drift: 0 });
@@ -495,7 +495,7 @@ describe("moving show loop, hidden tab, and reduced motion", () => {
     reducedMotion.set(true);
     expect(queue.size).toBe(0);
     expect(rigLayer()).toHaveAttribute("data-rig-mode", "still");
-    expect(drawn.at(-1)!.state.slabs.level).toBe(1);
+    expect(drawn.at(-1)!.state.strips.level).toBe(1);
     expect(drawn.at(-1)!.state.haze.drift).toBe(0);
 
     // Turn reduce motion OFF: moving loop resumes immediately, already lit.
@@ -538,20 +538,20 @@ describe("arrival and Lights easing", () => {
     }
 
     // Intermediate frames eased down smoothly between full show and house lights.
-    const slabLight = drawn.map(
-      (f) => f.state.rows[0]!.level * f.state.slabs.level + f.state.structure.level,
+    const stripLight = drawn.map(
+      (f) => f.state.rows[0]!.level * f.state.strips.level + f.state.structure.level,
     );
-    const fullSlabLight =
-      fullShow.state.rows[0]!.level * fullShow.state.slabs.level +
+    const fullStripLight =
+      fullShow.state.rows[0]!.level * fullShow.state.strips.level +
       fullShow.state.structure.level;
-    expect(slabLight.some((v) => v > 0.15 && v < fullSlabLight)).toBe(true);
-    expect(slabLight).toEqual([...slabLight].sort((a, b) => b - a));
+    expect(stripLight.some((v) => v > 0.15 && v < fullStripLight)).toBe(true);
+    expect(stripLight).toEqual([...stripLight].sort((a, b) => b - a));
 
     // Final parked frame is exact house lights, and the animation loop is stopped.
     const parked = drawn.at(-1)!;
     expect(parked.master).toBe(1);
     expect(parked.state.structure.level).toBe(0.15);
-    expect(parked.state.slabs.level).toBe(0);
+    expect(parked.state.strips.level).toBe(0);
     expect(parked.state.room.backWallLevel).toBe(0);
     expect(parked.state.bars.every((level) => level === 0)).toBe(true);
     expect(parked.state.beams.every((b) => b.intensity === 0)).toBe(true);
@@ -580,15 +580,15 @@ describe("arrival and Lights easing", () => {
     }
 
     const beamLevels = drawn.map((f) => f.state.beams[0]!.intensity);
-    const slabLight = drawn.map(
-      (f) => f.state.rows[0]!.level * f.state.slabs.level + f.state.structure.level,
+    const stripLight = drawn.map(
+      (f) => f.state.rows[0]!.level * f.state.strips.level + f.state.structure.level,
     );
     expect(beamLevels[0]).toBe(0);
     expect(beamLevels.some((v) => v > 0 && v < beamLevels.at(-1)!)).toBe(true);
     expect(beamLevels).toEqual([...beamLevels].sort((a, b) => a - b));
     // Structure light never dips below house lights (0.15) when fading back up.
-    expect(Math.min(...slabLight)).toBeGreaterThanOrEqual(0.15);
-    expect(slabLight.at(-1)!).toBeGreaterThan(0.5);
+    expect(Math.min(...stripLight)).toBeGreaterThanOrEqual(0.15);
+    expect(stripLight.at(-1)!).toBeGreaterThan(0.5);
   });
 
   it("eases monotonically down without surging when Lights turns off mid-arrival", async () => {
@@ -659,14 +659,14 @@ describe("arrival and Lights easing", () => {
     expect(rafCalls).toBe(0);
     expect(queue.size).toBe(0);
     expect(drawn.at(-1)!.state.structure.level).toBe(0.15);
-    expect(drawn.at(-1)!.state.slabs.level).toBe(0);
+    expect(drawn.at(-1)!.state.strips.level).toBe(0);
     expect(drawn.at(-1)!.state.beams.every((b) => b.intensity === 0)).toBe(true);
 
     await user.click(screen.getByRole("button", { name: "Lights" }));
     expect(rafCalls).toBe(0);
     expect(queue.size).toBe(0);
     expect(drawn.at(-1)!.state.structure.level).toBe(0);
-    expect(drawn.at(-1)!.state.slabs.level).toBe(1);
+    expect(drawn.at(-1)!.state.strips.level).toBe(1);
     expect(drawn.at(-1)!.state.beams.every((b) => b.intensity === 1)).toBe(true);
   });
 });

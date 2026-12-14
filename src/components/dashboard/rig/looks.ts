@@ -16,7 +16,8 @@ export type LookId =
 
 /** What each fixture role shows. A row's fixtures all take one of these. */
 export type FixtureColors = {
-  slabs: Oklch;
+  /** The LED line along each truss row's lower chord. */
+  strips: Oklch;
   battens: Oklch;
   beams: Oklch;
   lenses: Oklch;
@@ -47,37 +48,37 @@ export const looks: readonly Look[] = [
     id: "red-room",
     name: "Red room",
     room: { haze: red, backWall: red },
-    fixtures: { slabs: coldWhite, battens: red, beams: red, lenses: red },
+    fixtures: { strips: red, battens: red, beams: red, lenses: red },
   },
   {
     id: "cyan-cut",
     name: "Cyan cut",
     room: { haze: red, backWall: red },
-    fixtures: { slabs: coldWhite, battens: red, beams: cyan, lenses: coldWhite },
+    fixtures: { strips: red, battens: red, beams: cyan, lenses: coldWhite },
   },
   {
     id: "violet-haze",
     name: "Violet haze",
     room: { haze: magenta, backWall: violet },
-    fixtures: { slabs: coldWhite, battens: violet, beams: violet, lenses: violet },
+    fixtures: { strips: violet, battens: violet, beams: violet, lenses: violet },
   },
   {
     id: "green-rig",
     name: "Green rig",
     room: { haze: deepGreen, backWall: deepGreen },
-    fixtures: { slabs: coldWhite, battens: green, beams: green, lenses: green },
+    fixtures: { strips: green, battens: green, beams: green, lenses: green },
   },
   {
     id: "acid-split",
     name: "Acid split",
     // Green on magenta, not on red: red and green light add up to amber.
     room: { haze: magenta, backWall: violet },
-    fixtures: { slabs: coldWhite, battens: magenta, beams: green, lenses: magenta },
+    fixtures: { strips: magenta, battens: magenta, beams: green, lenses: magenta },
   },
   {
     id: "cold",
     name: "Cold",
     room: { haze: deepBlue, backWall: deepBlue },
-    fixtures: { slabs: coldWhite, battens: deepBlue, beams: coldWhite, lenses: coldWhite },
+    fixtures: { strips: deepBlue, battens: deepBlue, beams: coldWhite, lenses: coldWhite },
   },
 ];

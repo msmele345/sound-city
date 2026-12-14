@@ -84,7 +84,9 @@ function createFakeGl() {
     uniform3f: (location: { name: string }, ...value: number[]) => {
       uniforms.set(location.name, value);
     },
-    uniform3fv: () => {},
+    uniform3fv: (location: { name: string }, value: ArrayLike<number>) => {
+      uniforms.set(location.name, Array.from(value));
+    },
     uniform4f: () => {},
     uniform4fv: () => {},
     uniform1fv: () => {},
@@ -212,6 +214,62 @@ describe("WebGL renderer light pass", () => {
 
     expect(battenLuminance(greenRigHold)).toBeGreaterThan(0);
     expect(battenLuminance(greenRigHold)).toBeLessThanOrEqual(battenLuminance(redRoomHold) * 1.03);
+    renderer.dispose();
+  });
+
+  it("lights the strips no harder with Green rig's green than with Red room's red", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const frontStripLuminance = (epochMs: number) => {
+      renderer.draw(makeFrame(epochMs));
+      const [r, g, b] = fake.uniforms.get("uRowStrip")!;
+      return relativeLuminance({ r: r!, g: g!, b: b! });
+    };
+    const redRoomHold = 90_000;
+    const greenRigHold = 3 * 180_000 + 90_000;
+
+    expect(frontStripLuminance(greenRigHold)).toBeGreaterThan(0);
+    expect(frontStripLuminance(greenRigHold)).toBeLessThanOrEqual(
+      frontStripLuminance(redRoomHold) * 1.03,
+    );
+    renderer.dispose();
+  });
+
+  it("takes each strip dark with its row while the change rolls down the truss", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    // 90.2 bars into Red room's window: the front row is dark, the back row has not begun to fade.
+    renderer.draw(makeFrame(90.2 * 1875));
+    const strips = fake.uniforms.get("uRowStrip")!;
+    const rowStrip = (row: number) => strips.slice(row * 3, row * 3 + 3);
+
+    expect(rowStrip(0)).toEqual([0, 0, 0]);
+    expect(Math.max(...rowStrip(5))).toBeGreaterThan(0);
+    renderer.dispose();
+  });
+
+  it("lights every row's strip, held still, under reduce motion", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const stripsAt = (epochMs: number) => {
+      renderer.draw(makeFrame(epochMs, { state: rigStateAt(epochMs, "still") }));
+      return fake.uniforms.get("uRowStrip")!;
+    };
+    const held = stripsAt(90_000);
+
+    for (let row = 0; row < 6; row += 1) {
+      expect(Math.max(...held.slice(row * 3, row * 3 + 3)), `row ${row} strip`).toBeGreaterThan(0);
+    }
+    expect(stripsAt(120_000)).toEqual(held);
+    renderer.dispose();
+  });
+
+  it("turns every strip off under house lights", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    renderer.draw(makeFrame(90_000, { state: rigStateAt(90_000, "house") }));
+
+    expect(fake.uniforms.get("uRowStrip")!.every((value) => value === 0)).toBe(true);
     renderer.dispose();
   });
 });

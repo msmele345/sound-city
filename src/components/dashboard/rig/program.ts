@@ -36,7 +36,7 @@ const phrase8Ms = barMs * 8;
 const phrase16Ms = barMs * 16;
 const hazeDriftPeriodMs = barMs * 32; // 60 s, divides the 1080 s cycle 18 times
 
-/** House lights: bare truss rows, spines, and slabs under work light. */
+/** House lights: bare truss rows and spines under work light. */
 const houseStructureLevel = 0.15;
 
 /** 6 truss rows front to back (phones use the first 4), 8 lenses per row. */
@@ -119,10 +119,13 @@ export type RigState = {
   room: { haze: Oklch; backWall: Oklch; backWallLevel: number };
   /** Front to back, 6 entries; phones use the first 4. */
   rows: readonly RigRowState[];
-  /** Work light on bare truss rows, spines, and slabs (house lights). */
+  /** Work light on bare truss rows and spines (house lights). */
   structure: { level: number; color: Oklch };
-  /** Show brightness of the angular LED slabs, 0..1. */
-  slabs: { level: number };
+  /**
+   * Show brightness of the LED strips, 0..1: the 16-bar breath. Each row's
+   * strip also takes its row's level.
+   */
+  strips: { level: number };
   /** 8 intensities: 4 left (outer to inner), then 4 right (outer to inner). */
   bars: readonly number[];
   /** 14 beams: 7 left fan, then 7 right fan. */
@@ -229,7 +232,7 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
       room: { ...current.room, backWallLevel: 1 },
       rows: makeRows(current.fixtures, 1),
       structure: { level: 0, color: workLightColor },
-      slabs: { level: 1 },
+      strips: { level: 1 },
       bars: fullBars,
       beams: stillBeams,
       haze: { density: 1, drift: 0 },
@@ -242,7 +245,7 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
       room: { ...current.room, backWallLevel: 0 },
       rows: makeRows(current.fixtures, 0),
       structure: { level: houseStructureLevel, color: workLightColor },
-      slabs: { level: 0 },
+      strips: { level: 0 },
       bars: zeroBars,
       beams: zeroBeams,
       haze: { density: 0, drift: 0 },
@@ -268,7 +271,7 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
     room: { ...room, backWallLevel: 0.86 + 0.14 * breath16 },
     rows,
     structure: { level: 0, color: workLightColor },
-    slabs: { level: 0.65 + 0.35 * breath16 },
+    strips: { level: 0.65 + 0.35 * breath16 },
     // Round one's bars and beams stand in for the front row's fixtures until the
     // battens and heads replace them, so they go dark with it.
     bars: showBarsAt(programMs).map((level) => level * frontLevel),
@@ -305,7 +308,7 @@ export function mixWithHouse(
       backWall: show.room.backWall,
       backWallLevel: show.room.backWallLevel * sw,
     },
-    // Scale row.level by sw once; fixture-level multipliers (slabs, lenses,
+    // Scale row.level by sw once; fixture-level multipliers (strips, lenses,
     // batten) stay unscaled so combined output scales linearly in sw.
     rows: show.rows.map((row) => ({
       ...row,
@@ -315,8 +318,8 @@ export function mixWithHouse(
       color: house.structure.color,
       level: show.structure.level * sw + house.structure.level * hw,
     },
-    slabs: {
-      level: sw > 0 ? show.slabs.level : house.slabs.level,
+    strips: {
+      level: sw > 0 ? show.strips.level : house.strips.level,
     },
     bars: show.bars.map((level) => level * sw),
     beams: show.beams.map((beam) => ({ ...beam, intensity: beam.intensity * sw })),
