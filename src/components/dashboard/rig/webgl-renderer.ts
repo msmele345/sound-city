@@ -10,6 +10,9 @@ import type { Oklch } from "./looks";
 import type { RigState } from "./program";
 import {
   computeRoom,
+  headsPerRow,
+  maxRoomHeads,
+  maxRoomLenses,
   maxRoomRows,
   maxRoomSpines,
   type RoomGeometry,
@@ -40,6 +43,22 @@ const barPitchPx = 48;
 const maxBarsPerSide = 4;
 const maxRows = maxRoomRows;
 const maxSpines = maxRoomSpines;
+const maxHeads = maxRoomHeads;
+const maxLenses = maxRoomLenses;
+/** The hero rows: the front two truss rows. */
+const maxHeroRows = maxRoomHeads / headsPerRow;
+
+/**
+ * Beams and haze are washes of light, so they share a luminance peak: cold
+ * white beams read as bright as red ones instead of burning out the stage.
+ */
+const washPeak = 0.3;
+
+/**
+ * Battens, strips and lenses share a luminance peak at red's, so Green rig's
+ * green and Cold's cold white light no harder than Red room's red.
+ */
+const ledPeak = 0.19;
 
 const vertexSource = `#version 300 es
 void main() {
@@ -202,15 +221,22 @@ uniform vec3 uRowStrip[${maxRows}]; // linear strip color x row level x strip le
 uniform vec3 uStructure;   // linear work light color x structure level x master
 uniform vec3 uBackWall;    // linear back-wall color x backWallLevel x master
 uniform vec3 uBars;
-uniform vec3 uBeams;
 uniform vec3 uHaze;
 uniform vec3 uFloorHaze;   // calibrated floor tint in haze color x density x master
 uniform vec3 uFloorBars;   // calibrated gutter spill in bar color x level x master
 uniform vec2 uBarCount;    // bars on the left, on the right
 uniform vec4 uBarLevelsL;  // 4 left bar intensities (outer to inner)
 uniform vec4 uBarLevelsR;  // 4 right bar intensities (outer to inner)
-uniform vec4 uBeam[14];    // (dir.x, dir.y, 1 / reach factor, intensity): 7 left, 7 right
-uniform float uHazeDrift;  // periodic haze phase in radians (0..2pi)
+uniform int uHeadCount;    // hero heads drawn: 16 at lg and up, 8 below
+uniform vec4 uHeadPos[${maxHeads}];   // x, y, scale, row
+uniform vec4 uHeadDir[${maxHeads}];   // dir.x, dir.y, falloff per px of throw, intensity x master
+uniform vec3 uRowBeam[${maxHeroRows}]; // each hero row's beam color, linear, at the wash peak
+uniform int uLensCount;    // lenses drawn: 32 at lg and up, 24 below
+uniform vec4 uLensPos[${maxLenses}];  // x, y, scale, depth
+uniform vec3 uLensColor[${maxLenses}]; // linear lens color x chase level x row level x master
+uniform float uLensReachY; // below this y no lens light reaches
+uniform float uHazeNear;   // near haze layer phase in radians (0..2pi)
+uniform float uHazeFar;    // far haze layer phase in radians (0..2pi)
 
 const float HEADROOM = ${renderHeadroom.toFixed(3)};
 const float KNEE = ${softClampKnee.toFixed(3)};
@@ -305,31 +331,45 @@ float fbm(vec2 p, int octaves) {
   return sum * 0.9375 / (1.0 - 2.0 * amp);
 }
 
-const float TIGHT_SIGMA = 0.04;
-const float WIDE_SIGMA = 0.15;
-// Past this angle both cones are under exp(-9) of their peak, so the beam is skipped.
-const float BEAM_CUTOFF = 3.0 * WIDE_SIGMA;
+const float CORE_SIGMA = 0.022;
+// The share of a beam left behind the content column, where it is a floor tint.
+const float BEAM_FLOOR_SHARE = 0.02;
+const float SCATTER_SIGMA = 0.075;
+// Past this angle the scatter is under exp(-9) of its peak, so the beam is skipped.
+const float BEAM_CUTOFF = 3.0 * SCATTER_SIGMA;
 
-// A fan of seven soft cones from one fixture, as tight rays (x) and the wider
-// haze they light (y). The direction and reach of each beam are set per frame.
-vec2 beamFan(vec2 p, vec2 origin, int offset, float reach) {
-  vec2 v = p - origin;
-  vec2 sum = vec2(0.0);
-  for (int i = 0; i < 7; i++) {
-    vec4 beam = uBeam[offset + i];
-    if (beam.w <= 0.0) continue;
-    float along = dot(v, beam.xy);
-    if (along <= 0.0) continue;
-    float phi = abs(v.x * beam.y - v.y * beam.x) / (along + 28.0);
-    if (phi > BEAM_CUTOFF) continue;
-    float phi2 = phi * phi;
-    float fall = along * beam.z / reach;
-    float base = beam.w * smoothstep(0.0, 36.0, along);
-    sum += base * vec2(
-      exp(-phi2 / (TIGHT_SIGMA * TIGHT_SIGMA) - fall),
-      exp(-phi2 / (WIDE_SIGMA * WIDE_SIGMA) - fall / 1.1));
-  }
-  return sum;
+// One hero head's beam: a tight core (x) inside a wider scatter cone that
+// lights the haze (y). Both are strongest at the head. The scatter thins and
+// narrows along the throw, and still holds a third of its strength at the
+// bottom of the viewport.
+vec2 heroBeam(vec2 p, vec4 pos, vec4 dir) {
+  vec2 v = p - pos.xy;
+  float along = dot(v, dir.xy);
+  if (along <= 0.0) return vec2(0.0);
+  float phi = abs(v.x * dir.y - v.y * dir.x) / (along + 28.0);
+  if (phi > BEAM_CUTOFF) return vec2(0.0);
+  float phi2 = phi * phi;
+  float fall = along * dir.z;
+  float scatterSigma = SCATTER_SIGMA * (1.0 - 0.3 * clamp(fall, 0.0, 1.0));
+  float base = dir.w * smoothstep(0.0, 36.0, along);
+  return base * vec2(
+    exp(-phi2 / (CORE_SIGMA * CORE_SIGMA) - fall),
+    exp(-phi2 / (scatterSigma * scatterSigma) - fall));
+}
+
+// One lens: a gaussian point in a soft halo (x, y) and a short soft cone
+// hanging below it (z). All fall off within tens of px, scaled by depth.
+vec3 lensShape(vec2 d, float sc) {
+  float coreR = 2.4 * sc + 1.0;
+  float haloR = 11.0 * sc + 3.5;
+  float core = exp(-dot(d, d) / (coreR * coreR));
+  float halo = exp(-dot(d, d) / (haloR * haloR));
+  float coneLen = 34.0 * sc + 8.0;
+  float coneW = (1.6 + 0.12 * max(d.y, 0.0)) * sc + 1.0;
+  float cone = d.y > 0.0
+    ? exp(-d.y / coneLen) * exp(-(d.x * d.x) / (coneW * coneW))
+    : 0.0;
+  return vec3(core, halo, cone);
 }
 
 float barProfile(float dx) {
@@ -363,8 +403,24 @@ void main() {
   vec3 bg = background(p);
 
   vec3 light = vec3(0.0);
-  vec2 drift = vec2(cos(uHazeDrift), sin(uHazeDrift)) * 0.65;
+  // Each haze layer drifts round a closed circle of its own phase, so it repeats exactly.
+  vec2 nearDrift = vec2(cos(uHazeNear), sin(uHazeNear)) * 0.65;
+  vec2 farDrift = vec2(cos(uHazeFar), sin(uHazeFar)) * 0.65;
   float stage = max(uStage, 120.0);
+
+  // Blend smoothly between zone ceilings in log-luminance space. Each feather
+  // runs inward from its zone's edge so the floor holds 0.0083 everywhere.
+  float flyW = ramp(uFlyBottom - p.y, INSET, clamp(0.48 * stage, 106.0, 124.0));
+  float gutterW = ramp(outsideDistance(p, uColumn), INSET, 56.0);
+  float openW = 1.0 - (1.0 - flyW) * (1.0 - gutterW);
+  float wordmarkW = ellipseWeight(p, uWordmark, INSET);
+  float stripeHalf = 0.5 * (uStripe.w - uStripe.y);
+  float stripeW = boxWeight(p, uStripe, 2.0, max(min(8.0, stripeHalf - 2.0), 1.0));
+
+  float ceiling = mixCeil(uCeil.x, 1.0, openW);
+  ceiling = max(ceiling, mixCeil(uCeil.x, uCeil.y, wordmarkW));
+  ceiling = max(ceiling, mixCeil(uCeil.x, uCeil.z, stripeW));
+  ceiling *= HEADROOM;
 
   // Read the baked room structure mask and light it with aerial perspective.
   // The overhead ceiling structure belongs to the fly space, so it fades out
@@ -414,28 +470,65 @@ void main() {
   if (uHaze.r + uHaze.g + uHaze.b > 0.0 && ceilingFade > 0.0) {
     float depthWash = exp(-max(p.y - 0.58 * stage, 0.0) / (0.28 * stage))
       * smoothstep(0.0, 0.48 * stage, p.y);
-    float fogNoise = 0.8 + 0.4 * fbm(p / 210.0 + drift * 0.6, 2);
+    float fogNoise = 0.8 + 0.4 * fbm(p / 210.0 + nearDrift * 0.6, 2);
     light += uHaze * depthWash * fogNoise * 0.22 * ceilingFade;
   }
 
   light += uBars * barGlow(p);
-  if (uBeams.r + uBeams.g + uBeams.b > 0.0 || uHaze.r + uHaze.g + uHaze.b > 0.0) {
-    float fixtureY = 0.16 * stage;
-    float reach = min(max(stage * 1.35, 240.0), max(uCss.x * 0.58, 180.0));
-    // Tight beam rays bloom through the fly space and dissolve before the floor;
-    // the wider atmospheric haze descends further to wash softly behind the wordmark.
-    float beamDrop = exp(-max(p.y - 0.42 * stage, 0.0) / (0.16 * stage));
-    float hazeDrop = exp(-max(p.y - 0.44 * stage, 0.0) / (0.29 * stage));
-    vec2 left = vec2(uCss.x * 0.4, fixtureY);
-    vec2 right = vec2(uCss.x * 0.6, fixtureY);
-    vec2 fans = beamFan(p, left, 0, reach) + beamFan(p, right, 7, reach);
-    light += uBeams * fans.x * 1.15 * beamDrop;
-    // Haze shows only where a beam lights it.
-    float hazeLight = fans.y * hazeDrop;
-    if (hazeLight > 1e-4) {
-      float haze = 0.35 + 1.3 * fbm(p / 170.0 + drift, 3);
-      light += uHaze * hazeLight * haze * 0.26;
+  // Hero beams run the whole height of the viewport. Behind the content column
+  // they carry on as a floor tint, so they read as passing behind the content.
+  // Across the open zone's feather they ease between full strength and that
+  // tint with the cube of the zone's own ramp: a full-strength beam meeting the
+  // log-space ceiling feather would clamp into a hard step at the column edge.
+  float hazeLight = 0.0;
+  vec3 beamLight = vec3(0.0);
+  for (int i = 0; i < ${maxHeads}; i++) {
+    if (i >= uHeadCount) break;
+    vec4 pos = uHeadPos[i];
+    vec4 dir = uHeadDir[i];
+    if (dir.w <= 0.0) continue;
+    vec3 beamColor = uRowBeam[int(pos.w)];
+    vec2 beam = heroBeam(p, pos, dir);
+    vec2 toHead = p - pos.xy;
+    float lampR = 3.0 * pos.z + 2.0;
+    // The lamp hangs from the truss, so it scrolls away with the fly space.
+    float lamp = dir.w * exp(-dot(toHead, toHead) / (lampR * lampR)) * ceilingFade;
+    beamLight += beamColor * (beam.x * 0.7 + lamp * 0.8);
+    hazeLight += beam.y;
+  }
+  float beamAllow = mix(BEAM_FLOOR_SHARE, 1.0, openW * openW * openW);
+  light += beamLight * beamAllow;
+  hazeLight *= beamAllow;
+
+  // Lenses hang in the fly space, so they fade out with it, and thin into the
+  // haze with depth the way the strips do.
+  if (uLensCount > 0 && p.y < uLensReachY && ceilingFade > 0.0) {
+    for (int i = 0; i < ${maxLenses}; i++) {
+      if (i >= uLensCount) break;
+      vec4 pos = uLensPos[i];
+      vec3 color = uLensColor[i];
+      float strength = lum(color);
+      if (strength <= 0.0) continue;
+      vec2 d = p - pos.xy;
+      float reach = 40.0 * pos.z + 12.0;
+      if (abs(d.x) > reach || d.y < -reach || d.y > 2.2 * reach) continue;
+      vec3 shape = lensShape(d, pos.z);
+      float fog = 1.0 - exp(-1.65 * pos.w);
+      float atten = mix(1.0, 0.2, fog);
+      vec3 hazed = mix(color, uHaze * 0.6, fog * 0.45);
+      float point = shape.x * 0.9 + shape.y * 0.34 + shape.z * 0.3;
+      light += hazed * point * atten * ceilingFade;
+      hazeLight += shape.y * 0.7 * min(strength / ${ledPeak.toFixed(3)}, 1.0);
     }
+  }
+
+  // Haze shows only where light falls on it, in two layers: a larger, slower
+  // near layer and a finer, slower-still far one.
+  if (hazeLight > 1e-4 && uHaze.r + uHaze.g + uHaze.b > 0.0) {
+    float nearNoise = fbm(p / 300.0 + nearDrift, 2);
+    float farNoise = fbm(p / 110.0 + farDrift, 3);
+    float haze = 0.35 + 1.3 * (0.55 * nearNoise + 0.45 * farNoise);
+    light += uHaze * hazeLight * haze * 0.18;
   }
 
   // Room haze spilling softly into the floor: strongest next to the fly space
@@ -451,22 +544,8 @@ void main() {
     : 0.0;
   float totalSpill = 1.0 - (1.0 - topSpill) * (1.0 - sideSpill);
   vec3 spillColor = (uFloorHaze * topSpill + uFloorBars * sideSpill) / max(topSpill + sideSpill, 1e-4);
-  float roomNoise = 0.9 + 0.2 * fbm(p / 220.0 + drift * 0.5, 2);
+  float roomNoise = 0.9 + 0.2 * fbm(p / 220.0 + nearDrift * 0.5, 2);
   light += spillColor * totalSpill * 0.96 * roomNoise;
-
-  // Blend smoothly between zone ceilings in log-luminance space. Each feather
-  // runs inward from its zone's edge so the floor holds 0.0083 everywhere.
-  float flyW = ramp(uFlyBottom - p.y, INSET, clamp(0.48 * stage, 106.0, 124.0));
-  float gutterW = ramp(outsideDistance(p, uColumn), INSET, 56.0);
-  float openW = 1.0 - (1.0 - flyW) * (1.0 - gutterW);
-  float wordmarkW = ellipseWeight(p, uWordmark, INSET);
-  float stripeHalf = 0.5 * (uStripe.w - uStripe.y);
-  float stripeW = boxWeight(p, uStripe, 2.0, max(min(8.0, stripeHalf - 2.0), 1.0));
-
-  float ceiling = mixCeil(uCeil.x, 1.0, openW);
-  ceiling = max(ceiling, mixCeil(uCeil.x, uCeil.y, wordmarkW));
-  ceiling = max(ceiling, mixCeil(uCeil.x, uCeil.z, stripeW));
-  ceiling *= HEADROOM;
 
   // Soft-clamp the added light, never the concrete background, so hue holds
   // and the floor never goes darker than --color-bg.
@@ -506,15 +585,22 @@ const lightUniformNames = [
   "uStructure",
   "uBackWall",
   "uBars",
-  "uBeams",
   "uHaze",
   "uFloorHaze",
   "uFloorBars",
   "uBarCount",
   "uBarLevelsL",
   "uBarLevelsR",
-  "uBeam",
-  "uHazeDrift",
+  "uHeadCount",
+  "uHeadPos",
+  "uHeadDir",
+  "uRowBeam",
+  "uLensCount",
+  "uLensPos",
+  "uLensColor",
+  "uLensReachY",
+  "uHazeNear",
+  "uHazeFar",
 ] as const;
 
 type BakeUniformName = (typeof bakeUniformNames)[number];
@@ -628,18 +714,6 @@ function scaled(color: Oklch, level: number, peak = Infinity): [number, number, 
   return [r * level, g * level, b * level];
 }
 
-/**
- * Beams and haze are washes of light, so they share a luminance peak: cold
- * white beams read as bright as red ones instead of burning out the stage.
- */
-const washPeak = 0.3;
-
-/**
- * Battens and strips share a luminance peak at red's, so Green rig's green
- * lights no harder than Red room's red.
- */
-const ledPeak = 0.19;
-
 const rectUniform = ({ left, top, right, bottom }: RigZones["column"]) =>
   [left, top, right, bottom] as const;
 
@@ -676,7 +750,11 @@ export function createWebglRenderer(
 
   const bg = scaled(themeTokens.bg, 1);
   const bgDeep = scaled(themeTokens["bg-deep"], 1);
-  const beamData = new Float32Array(14 * 4);
+  const headPosData = new Float32Array(maxHeads * 4);
+  const headDirData = new Float32Array(maxHeads * 4);
+  const rowBeamData = new Float32Array(maxHeroRows * 3);
+  const lensPosData = new Float32Array(maxLenses * 4);
+  const lensColorData = new Float32Array(maxLenses * 3);
   const rowData = new Float32Array(maxRows * 4);
   const spineData = new Float32Array(maxSpines * 4);
   const rowChordData = new Float32Array(maxRows);
@@ -794,17 +872,47 @@ export function createWebglRenderer(
         state.bars.length > 0
           ? state.bars.reduce((sum, level) => sum + level, 0) / state.bars.length
           : 0;
-      const hasBeams = state.beams.some((beam) => beam.intensity > 0);
-      // Direction and reach per beam, once per frame instead of per pixel.
-      for (let i = 0; i < 14; i += 1) {
-        const beam = state.beams[i];
-        const pan = beam ? beam.pan * degToRad : 0;
-        const tilt = beam ? beam.tilt * degToRad : 0;
-        beamData[i * 4] = Math.sin(pan);
-        beamData[i * 4 + 1] = Math.cos(pan);
-        beamData[i * 4 + 2] = 1 / (1 + 0.45 * Math.sin(tilt));
-        beamData[i * 4 + 3] = beam ? beam.intensity : 0;
+      // Each hero head's position, direction and falloff, once per frame instead of per pixel.
+      const heads = room.heads.slice(0, maxHeads);
+      headPosData.fill(0);
+      headDirData.fill(0);
+      heads.forEach((placed, i) => {
+        const head = state.heads[placed.row * headsPerRow + placed.index];
+        const pan = (head?.pan ?? 0) * degToRad;
+        const tilt = (head?.tilt ?? 0) * degToRad;
+        // The throw runs to the bottom of the viewport; a head tilted toward the
+        // listener foreshortens it, so its beam thins a little faster.
+        const throwPx = Math.max(viewport.height - placed.y, 240);
+        headPosData.set([placed.x, placed.y, placed.scale, placed.row], i * 4);
+        headDirData.set(
+          [
+            Math.sin(pan),
+            Math.cos(pan),
+            (1 + 0.3 * Math.sin(tilt)) / throwPx,
+            (head?.intensity ?? 0) * master,
+          ],
+          i * 4,
+        );
+      });
+      rowBeamData.fill(0);
+      for (let row = 0; row < maxHeroRows; row += 1) {
+        const colors = (state.rows[row] ?? frontRow).colors;
+        rowBeamData.set(scaled(colors.beams, 1, washPeak), row * 3);
       }
+
+      // Each lens's light: its row's lens color at the LED peak, at its chase level.
+      const lenses = room.lenses.slice(0, maxLenses);
+      lensPosData.fill(0);
+      lensColorData.fill(0);
+      let lensReachY = 0;
+      lenses.forEach((placed, i) => {
+        const row = state.rows[placed.row] ?? frontRow;
+        const level = (row.lenses[placed.index] ?? 0) * row.level * master;
+        lensPosData.set([placed.x, placed.y, placed.scale, placed.depth], i * 4);
+        lensColorData.set(scaled(row.colors.lenses, level, ledPeak), i * 3);
+        // The shader drops a lens past 2.2 × its reach (40 × scale + 12) below it.
+        lensReachY = Math.max(lensReachY, placed.y + 2.2 * (40 * placed.scale + 12));
+      });
 
       // Per-row steel truss lighting: cool metallic highlight tinted by row/room light.
       // Steel is cold in every look, so it takes the work light's color, not the look's.
@@ -866,10 +974,6 @@ export function createWebglRenderer(
         ...scaled(frontRow.colors.battens, avgBars > 0 ? master : 0, ledPeak),
       );
       gl.uniform3f(
-        uniforms.uBeams,
-        ...scaled(frontRow.colors.beams, hasBeams ? master : 0, washPeak),
-      );
-      gl.uniform3f(
         uniforms.uHaze,
         ...scaled(state.room.haze, state.haze.density * master, washPeak),
       );
@@ -910,8 +1014,16 @@ export function createWebglRenderer(
         state.bars[6] ?? 0,
         state.bars[7] ?? 0,
       );
-      gl.uniform4fv(uniforms.uBeam, beamData);
-      gl.uniform1f(uniforms.uHazeDrift, state.haze.drift * 2 * Math.PI);
+      gl.uniform1i(uniforms.uHeadCount, heads.length);
+      gl.uniform4fv(uniforms.uHeadPos, headPosData);
+      gl.uniform4fv(uniforms.uHeadDir, headDirData);
+      gl.uniform3fv(uniforms.uRowBeam, rowBeamData);
+      gl.uniform1i(uniforms.uLensCount, lenses.length);
+      gl.uniform4fv(uniforms.uLensPos, lensPosData);
+      gl.uniform3fv(uniforms.uLensColor, lensColorData);
+      gl.uniform1f(uniforms.uLensReachY, lensReachY);
+      gl.uniform1f(uniforms.uHazeNear, state.haze.nearDrift * 2 * Math.PI);
+      gl.uniform1f(uniforms.uHazeFar, state.haze.farDrift * 2 * Math.PI);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
 

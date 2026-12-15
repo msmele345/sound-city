@@ -57,7 +57,7 @@ function beamFan(state: RigState, x: string, from: number, step: number) {
   const balanced = linearSrgbToOklch(
     softClampToCeiling(nonNegativeLinear(beamColor), beamWashPeak),
   );
-  const beamLevel = average(state.beams.map((b) => b.intensity));
+  const beamLevel = average(state.heads.map((head) => head.intensity));
   const beam = oklchCss(balanced, 0.3 * beamLevel);
   const stops = Array.from({ length: 6 }, (_, i) => {
     const angle = i * step;

@@ -78,8 +78,12 @@ function createFakeGl() {
 
     disable: () => {},
     viewport: () => {},
-    uniform1i: () => {},
-    uniform1f: () => {},
+    uniform1i: (location: { name: string }, value: number) => {
+      uniforms.set(location.name, [value]);
+    },
+    uniform1f: (location: { name: string }, value: number) => {
+      uniforms.set(location.name, [value]);
+    },
     uniform2f: () => {},
     uniform3f: (location: { name: string }, ...value: number[]) => {
       uniforms.set(location.name, value);
@@ -88,8 +92,12 @@ function createFakeGl() {
       uniforms.set(location.name, Array.from(value));
     },
     uniform4f: () => {},
-    uniform4fv: () => {},
-    uniform1fv: () => {},
+    uniform4fv: (location: { name: string }, value: ArrayLike<number>) => {
+      uniforms.set(location.name, Array.from(value));
+    },
+    uniform1fv: (location: { name: string }, value: ArrayLike<number>) => {
+      uniforms.set(location.name, Array.from(value));
+    },
 
     drawArrays: () => {
       draws.push({ pass: boundFbo ? "bake" : "light", program: activeProgram });
@@ -107,6 +115,16 @@ function makeCanvas(width: number, height: number, gl: unknown) {
     getContext: () => gl,
   } as unknown as HTMLCanvasElement;
 }
+
+const phoneZones: RigZones = {
+  column: { left: 20, top: 32, right: 355, bottom: 2400 },
+  flyBottom: 292,
+  stageBottom: 292,
+  wordmark: { left: 20, top: 320, right: 355, bottom: 376 },
+  stripe: { left: 20, top: 400, right: 355, bottom: 408 },
+  body: { top: 0, height: 2400 },
+};
+const phoneFrame = { zones: phoneZones, viewport: { width: 375, height: 812 } };
 
 const baseZones: RigZones = {
   column: { left: 144, top: 32, right: 1296, bottom: 2400 },
@@ -270,6 +288,210 @@ describe("WebGL renderer light pass", () => {
     renderer.draw(makeFrame(90_000, { state: rigStateAt(90_000, "house") }));
 
     expect(fake.uniforms.get("uRowStrip")!.every((value) => value === 0)).toBe(true);
+    renderer.dispose();
+  });
+});
+
+/** A head's beam intensity, from the second vec4 of its direction uniform. */
+function headLevels(uniforms: Map<string, number[]>, count: number) {
+  const dirs = uniforms.get("uHeadDir")!;
+  return Array.from({ length: count }, (_, i) => dirs[i * 4 + 3]!);
+}
+
+/** A lens's light as drawn: each lens's linear color, three floats apiece. */
+function lensColors(uniforms: Map<string, number[]>, count: number) {
+  const colors = uniforms.get("uLensColor")!;
+  return Array.from({ length: count }, (_, i) => colors.slice(i * 3, i * 3 + 3));
+}
+
+const luminanceOfRgb = ([r, g, b]: number[]) => relativeLuminance({ r: r!, g: g!, b: b! });
+
+const redRoomHold = 90_000;
+const coldHold = 5 * 180_000 + 90_000;
+const cyanCutHold = 180_000 + 90_000;
+
+describe("WebGL renderer hero heads", () => {
+  it("draws 16 lit hero heads at 1440×900 and 8 at 375×812", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+
+    renderer.draw(makeFrame(redRoomHold));
+    expect(fake.uniforms.get("uHeadCount")).toEqual([16]);
+    expect(headLevels(fake.uniforms, 16).every((level) => level > 0.5)).toBe(true);
+
+    renderer.draw(makeFrame(redRoomHold, phoneFrame));
+    expect(fake.uniforms.get("uHeadCount")).toEqual([8]);
+    expect(headLevels(fake.uniforms, 8).every((level) => level > 0.5)).toBe(true);
+    renderer.dispose();
+  });
+
+  it("hangs each head where the room puts it, throwing down the page", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    renderer.draw(makeFrame(redRoomHold));
+    const pos = fake.uniforms.get("uHeadPos")!;
+    const dir = fake.uniforms.get("uHeadDir")!;
+
+    for (let i = 0; i < 16; i += 1) {
+      expect(pos[i * 4]!, `head ${i} x`).toBeGreaterThan(0);
+      expect(pos[i * 4]!, `head ${i} x`).toBeLessThan(1440);
+      expect(pos[i * 4 + 3], `head ${i} row`).toBe(Math.floor(i / 8));
+      // Beams throw downward (+y on screen) and are unit direction vectors.
+      expect(dir[i * 4 + 1]!, `head ${i} throws down`).toBeGreaterThan(0.9);
+      expect(Math.hypot(dir[i * 4]!, dir[i * 4 + 1]!)).toBeCloseTo(1, 5);
+    }
+    // The front row fans outward: its leftmost head points left, its rightmost right.
+    expect(dir[0]!).toBeLessThan(0);
+    expect(dir[7 * 4]!).toBeGreaterThan(0);
+    renderer.dispose();
+  });
+
+  it("takes row 0's heads dark with row 0 during the roll while row 1's stay lit", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    // 90 bars into Red room's window: row 0 is dark, row 1 is still fading down.
+    renderer.draw(makeFrame(90 * 1875));
+    const levels = headLevels(fake.uniforms, 16);
+
+    expect(levels.slice(0, 8).every((level) => level === 0)).toBe(true);
+    expect(levels.slice(8).every((level) => level > 0)).toBe(true);
+    renderer.dispose();
+  });
+
+  it("turns every head off under house lights", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    renderer.draw(makeFrame(redRoomHold, { state: rigStateAt(redRoomHold, "house") }));
+
+    expect(headLevels(fake.uniforms, 16).every((level) => level === 0)).toBe(true);
+    renderer.dispose();
+  });
+
+  it("holds every head lit and unchanged between two times in one look under reduce motion", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const snapshot = (epochMs: number) => {
+      renderer.draw(makeFrame(epochMs, { state: rigStateAt(epochMs, "still") }));
+      return {
+        pos: fake.uniforms.get("uHeadPos")!.slice(),
+        dir: fake.uniforms.get("uHeadDir")!.slice(),
+      };
+    };
+    const held = snapshot(redRoomHold);
+
+    expect(headLevels(fake.uniforms, 16).every((level) => level > 0.5)).toBe(true);
+    expect(snapshot(redRoomHold + 61_000)).toEqual(held);
+    renderer.dispose();
+  });
+
+  it("keeps each row's beam color within the wash peak, so Cyan cut's and Cold's bright beams burn no harder than red ones", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const beamLuminance = (epochMs: number) => {
+      renderer.draw(makeFrame(epochMs));
+      return luminanceOfRgb(fake.uniforms.get("uRowBeam")!.slice(0, 3));
+    };
+
+    expect(beamLuminance(cyanCutHold)).toBeGreaterThan(0);
+    expect(beamLuminance(cyanCutHold)).toBeLessThanOrEqual(0.3 + 1e-6);
+    expect(beamLuminance(coldHold)).toBeLessThanOrEqual(0.3 + 1e-6);
+    renderer.dispose();
+  });
+});
+
+describe("WebGL renderer lenses", () => {
+  it("draws 32 lit lenses at 1440×900 and 24 at 375×812", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+
+    renderer.draw(makeFrame(redRoomHold));
+    expect(fake.uniforms.get("uLensCount")).toEqual([32]);
+    expect(lensColors(fake.uniforms, 32).every((color) => luminanceOfRgb(color) > 0)).toBe(true);
+
+    renderer.draw(makeFrame(redRoomHold, phoneFrame));
+    expect(fake.uniforms.get("uLensCount")).toEqual([24]);
+    expect(lensColors(fake.uniforms, 24).every((color) => luminanceOfRgb(color) > 0)).toBe(true);
+    renderer.dispose();
+  });
+
+  it("turns every lens off under house lights", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    renderer.draw(makeFrame(redRoomHold, { state: rigStateAt(redRoomHold, "house") }));
+
+    expect(lensColors(fake.uniforms, 32).every((color) => color.every((v) => v === 0))).toBe(true);
+    renderer.dispose();
+  });
+
+  it("holds every lens lit and unchanged between two times in one look under reduce motion", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const lensesAt = (epochMs: number) => {
+      renderer.draw(makeFrame(epochMs, { state: rigStateAt(epochMs, "still") }));
+      return lensColors(fake.uniforms, 32);
+    };
+    const held = lensesAt(redRoomHold);
+
+    expect(held.every((color) => luminanceOfRgb(color) > 0)).toBe(true);
+    expect(lensesAt(redRoomHold + 61_000)).toEqual(held);
+    renderer.dispose();
+  });
+
+  it("lights Cold's cold-white lenses no harder than Red room's red ones", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const brightestLens = (epochMs: number) => {
+      renderer.draw(makeFrame(epochMs, { state: rigStateAt(epochMs, "still") }));
+      return Math.max(...lensColors(fake.uniforms, 32).map(luminanceOfRgb));
+    };
+
+    expect(brightestLens(coldHold)).toBeGreaterThan(0);
+    expect(brightestLens(coldHold)).toBeLessThanOrEqual(brightestLens(redRoomHold) * 1.03);
+    renderer.dispose();
+  });
+
+  it("takes each row's lenses dark with their row while the change rolls down the truss", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    // 90.9 bars into Red room's window: row 2 is all but dark, and the back row has only begun to fade.
+    renderer.draw(makeFrame(90.9 * 1875));
+    const lenses = lensColors(fake.uniforms, 32).map(luminanceOfRgb);
+    const rowTwo = lenses.slice(0, 8);
+    const rowFive = lenses.slice(24);
+
+    expect(Math.max(...rowTwo)).toBeLessThan(0.05 * Math.min(...rowFive));
+    renderer.dispose();
+  });
+});
+
+describe("WebGL renderer haze", () => {
+  it("drifts the near and far layers at different rates", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const phases = (epochMs: number) => {
+      renderer.draw(makeFrame(epochMs));
+      return { near: fake.uniforms.get("uHazeNear")![0]!, far: fake.uniforms.get("uHazeFar")![0]! };
+    };
+    const start = phases(10_000);
+    const later = phases(10_000 + 4 * 1875);
+
+    const nearTravel = later.near - start.near;
+    const farTravel = later.far - start.far;
+    expect(nearTravel).toBeGreaterThan(0);
+    expect(farTravel).toBeGreaterThan(0);
+    expect(nearTravel / farTravel).toBeCloseTo(2, 5);
+    renderer.dispose();
+  });
+
+  it("holds the haze still under reduce motion", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const phases = (epochMs: number) => {
+      renderer.draw(makeFrame(epochMs, { state: rigStateAt(epochMs, "still") }));
+      return [fake.uniforms.get("uHazeNear")![0], fake.uniforms.get("uHazeFar")![0]];
+    };
+
+    expect(phases(10_000)).toEqual(phases(70_000));
     renderer.dispose();
   });
 });
