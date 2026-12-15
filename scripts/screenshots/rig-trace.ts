@@ -229,7 +229,7 @@ async function main() {
       if (process.env.RIG_TRACE_DEBUG) {
         console.log(
           moment.label,
-          live.gpuQueryMs.map((v) => v.toFixed(2)).sort((a, b) => a - b).join(" "),
+          [...live.gpuQueryMs].sort((a, b) => a - b).map((v) => v.toFixed(2)).join(" "),
         );
       }
       save(`desktop-1440-${moment.name}.json`, live.trace);
