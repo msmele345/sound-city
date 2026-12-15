@@ -13,10 +13,8 @@ export const viewports: readonly Viewport[] = [
 /** Outlasts the show's 2.4 s arrival fade and the masthead's rise. */
 const arrivalFadeMs = 2800;
 
-async function settle(page: Page, reducedMotion: boolean) {
-  await page.emulateMedia({
-    reducedMotion: reducedMotion ? "reduce" : "no-preference",
-  });
+async function settle(page: Page) {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.waitForLoadState("networkidle");
   await page.waitForSelector('[data-rig]:not([data-rig="pending"])', {
     state: "attached",
@@ -33,12 +31,12 @@ async function flushFrames(page: Page) {
 }
 
 /** Shots at one width share a page, so Lights may be off from the shot before. */
-async function lightsOn(page: Page, reducedMotion = false) {
-  await settle(page, reducedMotion);
+async function lightsOn(page: Page) {
+  await settle(page);
   const off = page.getByRole("button", { name: "Lights", pressed: false });
   if (await off.count()) await off.click();
   await page.mouse.move(0, 0);
-  if (!reducedMotion) await page.waitForTimeout(arrivalFadeMs);
+  await page.waitForTimeout(arrivalFadeMs);
   await flushFrames(page);
   return undefined;
 }

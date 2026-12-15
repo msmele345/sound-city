@@ -226,12 +226,6 @@ async function main() {
     console.log(`GPU: ${await gpuName(desktop)}; CPU throttle ${options.throttle}×\n`);
     for (const moment of traceMoments) {
       const live = await record(browser, desktop, moment.programSeconds);
-      if (process.env.RIG_TRACE_DEBUG) {
-        console.log(
-          moment.label,
-          [...live.gpuQueryMs].sort((a, b) => a - b).map((v) => v.toFixed(2)).join(" "),
-        );
-      }
       save(`desktop-1440-${moment.name}.json`, live.trace);
       const { animationFramesMs, gpuTasksMs } = summarizeTrace(live.events);
       const framesPerSecond = live.frames / (recordMs / 1000);

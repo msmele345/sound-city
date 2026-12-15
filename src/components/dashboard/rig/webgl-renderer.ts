@@ -305,7 +305,7 @@ vec3 decode(vec3 c) {
   return mix(low, high, step(vec3(0.04045), c));
 }`;
 
-const lightFragmentSource = (hazeEncoded: boolean) => `#version 300 es
+const lightFragmentSource = (hazeInBytes: boolean) => `#version 300 es
 ${fragmentSharedSource}
 
 uniform sampler2D uMask;
@@ -332,7 +332,7 @@ uniform int uBattenCount;  // battens drawn: 12 at lg and up, none below
 uniform vec4 uBattenPos[${maxBattens}];   // x, top, bottom, scale
 uniform vec2 uBattenInfo[${maxBattens}];  // depth, in a gutter (1) or hung in the fly space (0)
 uniform vec3 uBattenColor[${maxBattens}]; // linear batten color x chase level x row level x master
-uniform vec2 uBattenTint[${maxBattens}];  // per-frame fade: color x, haze x
+uniform vec2 uBattenFade[${maxBattens}];  // per-frame fade: color x, haze x
 uniform int uHeadCount;    // hero heads drawn: 16 at lg and up, 8 below
 uniform vec4 uHeadPos[${maxHeads}];   // x, y, scale, row
 uniform vec4 uHeadDir[${maxHeads}];   // dir.x, dir.y, falloff per px of throw, intensity x master
@@ -489,8 +489,8 @@ void main() {
     vec2 info = uBattenInfo[i];
     float ends = smoothstep(pos.y - 1.0, pos.y + 5.0, p.y)
       * (1.0 - smoothstep(pos.z - 6.0, pos.z + 1.0, p.y));
-    vec2 tint = uBattenTint[i];
-    vec3 battenShow = color * tint.x + uHaze * 0.6 * tint.y;
+    vec2 fade = uBattenFade[i];
+    vec3 battenShow = color * fade.x + uHaze * 0.6 * fade.y;
     float hung = mix(ceilingFade, 1.0, info.y);
     light += battenShow * battenProfile(dx, pos.w) * ends * battenGlow * hung;
   }
@@ -559,7 +559,7 @@ void main() {
 
   // The soft haze and floor spill arrive upsampled from their quarter-res pass.
   vec3 hazeSample = texture(uHazeMap, gl_FragCoord.xy / uBacking).rgb;
-  light += ${hazeEncoded ? "decode(hazeSample)" : "hazeSample"};
+  light += ${hazeInBytes ? "decode(hazeSample)" : "hazeSample"};
 
   // Soft-clamp the added light, never the concrete background, so hue holds
   // and the floor never goes darker than --color-bg.
@@ -572,7 +572,7 @@ void main() {
  * beams and lenses throw into the haze, and the floor spill — drawn at a
  * quarter of the backing resolution and upsampled by the light pass.
  */
-const hazeFragmentSource = (hazeEncoded: boolean) => `#version 300 es
+const hazeFragmentSource = (hazeInBytes: boolean) => `#version 300 es
 ${fragmentSharedSource}
 
 uniform vec2 uBacking;     // quarter-resolution backing store, px
@@ -662,7 +662,7 @@ void main() {
   light += spillColor * totalSpill * 0.96 * roomNoise;
 
   // The light pass adds this back to linear light before its soft clamp.
-  outHaze = vec4(${hazeEncoded ? "encode(light)" : "light"}, 1.0);
+  outHaze = vec4(${hazeInBytes ? "encode(light)" : "light"}, 1.0);
 }`;
 
 const bakeUniformNames = [
@@ -702,7 +702,7 @@ const lightUniformNames = [
   "uBattenPos",
   "uBattenInfo",
   "uBattenColor",
-  "uBattenTint",
+  "uBattenFade",
   "uHeadCount",
   "uHeadPos",
   "uHeadDir",
@@ -890,6 +890,13 @@ function scaled(color: Oklch, level: number, peak = Infinity): [number, number, 
 const linearLuminance = ([r, g, b]: [number, number, number]) =>
   0.2126 * r + 0.7152 * g + 0.0722 * b;
 
+/** A fixture's aerial-perspective blend at a row's depth: direct light and haze share. */
+function fogBlend(depth: number) {
+  const fog = 1 - Math.exp(-1.65 * depth);
+  const atten = 1 - 0.8 * fog;
+  return { atten, hazeShare: fog * 0.45 };
+}
+
 function smoothstepValue(edge0: number, edge1: number, x: number) {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
@@ -941,7 +948,7 @@ export function createWebglRenderer(
   const battenPosData = new Float32Array(maxBattens * 4);
   const battenInfoData = new Float32Array(maxBattens * 2);
   const battenColorData = new Float32Array(maxBattens * 3);
-  const battenTintData = new Float32Array(maxBattens * 2);
+  const battenFadeData = new Float32Array(maxBattens * 2);
   const rowData = new Float32Array(maxRows * 4);
   const spineData = new Float32Array(maxSpines * 4);
   const rowChordData = new Float32Array(maxRows);
@@ -1100,16 +1107,12 @@ export function createWebglRenderer(
       lenses.forEach((placed, i) => {
         const row = state.rows[placed.row] ?? frontRow;
         const level = (row.lenses[placed.index] ?? 0) * row.level * master;
-        lensPosData.set(
-          [placed.x, placed.y, placed.scale, 40 * placed.scale + 12],
-          i * 4,
-        );
+        const reach = 40 * placed.scale + 12;
+        lensPosData.set([placed.x, placed.y, placed.scale, reach], i * 4);
         const lensColor = scaled(row.colors.lenses, level, ledPeak);
         lensColorData.set(lensColor, i * 3);
         const lit = linearLuminance(lensColor) > 0;
-        const fog = 1 - Math.exp(-1.65 * placed.depth);
-        const atten = 1 - 0.8 * fog;
-        const hazeShare = fog * 0.45;
+        const { atten, hazeShare } = fogBlend(placed.depth);
         lensFadeData.set(
           lit ? [atten * (1 - hazeShare), atten * hazeShare] : [0, 0],
           i * 2,
@@ -1117,8 +1120,8 @@ export function createWebglRenderer(
         lensGlowData[i] = lit
           ? 0.7 * Math.min(linearLuminance(lensColor) / ledPeak, 1)
           : 0;
-        // The shader drops a lens past 2.2 × its reach (40 × scale + 12) below it.
-        lensReachY = Math.max(lensReachY, placed.y + 2.2 * (40 * placed.scale + 12));
+        // The shader drops a lens past 2.2 × its reach below it.
+        lensReachY = Math.max(lensReachY, placed.y + 2.2 * reach);
       });
 
       // Each batten's light: its row's batten color at the LED peak, at the
@@ -1128,7 +1131,7 @@ export function createWebglRenderer(
       battenPosData.fill(0);
       battenInfoData.fill(0);
       battenColorData.fill(0);
-      battenTintData.fill(0);
+      battenFadeData.fill(0);
       const gutterSpill = { r: 0, g: 0, b: 0 };
       let gutterBattenCount = 0;
       battens.forEach((placed, i) => {
@@ -1138,11 +1141,9 @@ export function createWebglRenderer(
         battenInfoData.set([placed.depth, placed.inGutter ? 1 : 0], i * 2);
         const battenColor = scaled(row.colors.battens, level, ledPeak);
         battenColorData.set(battenColor, i * 3);
-        const fog = 1 - Math.exp(-1.65 * placed.depth);
-        const atten = 1 - 0.8 * fog;
+        const { atten, hazeShare } = fogBlend(placed.depth);
         const lit = smoothstepValue(0, 0.01, linearLuminance(battenColor));
-        const hazeShare = fog * 0.45;
-        battenTintData.set([atten * (1 - hazeShare), atten * hazeShare * lit], i * 2);
+        battenFadeData.set([atten * (1 - hazeShare), atten * hazeShare * lit], i * 2);
         if (placed.inGutter) {
           const spill = scaleToLuminance(row.colors.battens, floorLightBudget * level);
           gutterSpill.r += spill.r;
@@ -1276,7 +1277,7 @@ export function createWebglRenderer(
       gl.uniform4fv(uniforms.uBattenPos, battenPosData);
       gl.uniform2fv(uniforms.uBattenInfo, battenInfoData);
       gl.uniform3fv(uniforms.uBattenColor, battenColorData);
-      gl.uniform2fv(uniforms.uBattenTint, battenTintData);
+      gl.uniform2fv(uniforms.uBattenFade, battenFadeData);
       gl.uniform1i(uniforms.uHeadCount, heads.length);
       gl.uniform4fv(uniforms.uHeadPos, headPosData);
       gl.uniform4fv(uniforms.uHeadDir, headDirData);

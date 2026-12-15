@@ -183,7 +183,7 @@ Events, Artists, Venues, and Saved have no rig and no fly space.
 the look windows and the pins the shot lists use.
 
 **Renderers.** After mount, the rig draws with a lazily loaded WebGL2 renderer
-(`rig/webgl-renderer.ts`, about 11.5 kB gzipped against a 12 kB budget). The CSS still takes over when
+(`rig/webgl-renderer.ts`, about 11.6 kB gzipped against a 12 kB budget). The CSS still takes over when
 WebGL2 is missing, the chunk fails to load, or the context is lost, and WebGL
 takes back over when the context is restored. `data-rig` on the layer names the
 renderer: `pending` (the dark room while the chunk loads), `webgl`, or `still`.
