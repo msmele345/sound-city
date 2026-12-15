@@ -1,5 +1,7 @@
-import { relativeLuminance } from "./color";
+import { floorLightBudget } from "./ceilings";
+import { nonNegativeLinear, relativeLuminance } from "./color";
 import { rigStateAt } from "./program";
+import { computeRoom } from "./room";
 import { createWebglRenderer, type RigFrame } from "./webgl-renderer";
 import type { RigZones } from "./zones";
 
@@ -85,6 +87,9 @@ function createFakeGl() {
       uniforms.set(location.name, [value]);
     },
     uniform2f: () => {},
+    uniform2fv: (location: { name: string }, value: ArrayLike<number>) => {
+      uniforms.set(location.name, Array.from(value));
+    },
     uniform3f: (location: { name: string }, ...value: number[]) => {
       uniforms.set(location.name, value);
     },
@@ -219,19 +224,25 @@ describe("WebGL renderer bake pass", () => {
 });
 
 describe("WebGL renderer light pass", () => {
-  it("lights the gutters no brighter with Green rig's green battens than with Red room's red ones", () => {
+  it("lights the battens and the gutters no harder with Green rig's green battens than with Red room's red ones", () => {
     const fake = createFakeGl();
     const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
-    const battenLuminance = (epochMs: number) => {
-      renderer.draw(makeFrame(epochMs));
-      const [r, g, b] = fake.uniforms.get("uBars")!;
-      return relativeLuminance({ r: r!, g: g!, b: b! });
+    const lit = (epochMs: number) => {
+      renderer.draw(makeFrame(epochMs, { state: rigStateAt(epochMs, "still") }));
+      return {
+        brightestBatten: Math.max(...battenColors(fake.uniforms, 12).map(luminanceOfRgb)),
+        gutterSpill: luminanceOfRgb(fake.uniforms.get("uFloorBattens")!),
+      };
     };
     const redRoomHold = 90_000;
     const greenRigHold = 3 * 180_000 + 90_000;
+    const red = lit(redRoomHold);
+    const green = lit(greenRigHold);
 
-    expect(battenLuminance(greenRigHold)).toBeGreaterThan(0);
-    expect(battenLuminance(greenRigHold)).toBeLessThanOrEqual(battenLuminance(redRoomHold) * 1.03);
+    expect(green.brightestBatten).toBeGreaterThan(0);
+    expect(green.brightestBatten).toBeLessThanOrEqual(red.brightestBatten * 1.03);
+    expect(green.gutterSpill).toBeGreaterThan(0);
+    expect(green.gutterSpill).toBeLessThanOrEqual(red.gutterSpill * 1.03);
     renderer.dispose();
   });
 
@@ -291,6 +302,12 @@ describe("WebGL renderer light pass", () => {
     renderer.dispose();
   });
 });
+
+/** A batten's light as drawn: each batten's linear color, three floats apiece. */
+function battenColors(uniforms: Map<string, number[]>, count: number) {
+  const colors = uniforms.get("uBattenColor")!;
+  return Array.from({ length: count }, (_, i) => colors.slice(i * 3, i * 3 + 3));
+}
 
 /** A head's beam intensity, from the second vec4 of its direction uniform. */
 function headLevels(uniforms: Map<string, number[]>, count: number) {
@@ -492,6 +509,146 @@ describe("WebGL renderer haze", () => {
     };
 
     expect(phases(10_000)).toEqual(phases(70_000));
+    renderer.dispose();
+  });
+});
+
+describe("WebGL renderer battens", () => {
+  const laptopFrame = {
+    zones: {
+      column: { left: 48, top: 32, right: 976, bottom: 2200 },
+      flyBottom: 355,
+      stageBottom: 355,
+      wordmark: { left: 48, top: 383, right: 540, bottom: 485 },
+      stripe: { left: 48, top: 509, right: 976, bottom: 517 },
+      body: { top: 0, height: 2200 },
+    } satisfies RigZones,
+    viewport: { width: 1024, height: 768 },
+  };
+
+  it("draws 12 lit battens at 1440×900 and 1024×768, and none at 375×812", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+
+    for (const frame of [{}, laptopFrame]) {
+      renderer.draw(makeFrame(redRoomHold, frame));
+      expect(fake.uniforms.get("uBattenCount")).toEqual([12]);
+      expect(battenColors(fake.uniforms, 12).every((color) => luminanceOfRgb(color) > 0)).toBe(true);
+    }
+
+    renderer.draw(makeFrame(redRoomHold, phoneFrame));
+    expect(fake.uniforms.get("uBattenCount")).toEqual([0]);
+    renderer.dispose();
+  });
+
+  it("hangs each batten where the room puts it, and says which ones hang in the gutters", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    renderer.draw(makeFrame(redRoomHold));
+    const room = computeRoom({ width: 1440, height: 900 }, baseZones);
+    const pos = fake.uniforms.get("uBattenPos")!;
+    const info = fake.uniforms.get("uBattenInfo")!;
+
+    expect(room.battens).toHaveLength(12);
+    room.battens.forEach((batten, i) => {
+      expect(pos.slice(i * 4, i * 4 + 4), `batten ${i}`).toEqual(
+        [batten.x, batten.top, batten.bottom, batten.scale].map((v) => Math.fround(v)),
+      );
+      expect(info.slice(i * 2, i * 2 + 2), `batten ${i}`).toEqual([
+        Math.fround(batten.depth),
+        batten.inGutter ? 1 : 0,
+      ]);
+    });
+    renderer.dispose();
+  });
+
+  it("lights each batten in its row's batten color, at its row's chase and row level", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    // 90.9 bars into Red room's window: the front row has already risen in Cyan cut's colors, the back row has only begun to fade in red.
+    const frame = makeFrame(90.9 * 1875);
+    renderer.draw(frame);
+    const { rows } = frame.state;
+    expect(rows[0]!.colors).not.toBe(rows[5]!.colors);
+    expect(rows[0]!.batten * rows[0]!.level).toBeGreaterThan(0);
+    expect(rows[5]!.batten * rows[5]!.level).toBeGreaterThan(0);
+
+    const room = computeRoom(frame.viewport, frame.zones);
+    const colors = battenColors(fake.uniforms, 12);
+    const lightPerLevel = new Map<object, number[]>();
+    room.battens.forEach((batten, i) => {
+      const row = rows[batten.row]!;
+      const rowLevel = row.batten * row.level;
+      if (rowLevel < 1e-3) return;
+      // The hue is the row's batten color.
+      const wanted = nonNegativeLinear(row.colors.battens);
+      const [r, g, b] = colors[i]!;
+      const y = luminanceOfRgb(colors[i]!);
+      const wantedY = relativeLuminance(wanted);
+      expect(r! / y, `batten ${i} red`).toBeCloseTo(wanted.r / wantedY, 3);
+      expect(g! / y, `batten ${i} green`).toBeCloseTo(wanted.g / wantedY, 3);
+      expect(b! / y, `batten ${i} blue`).toBeCloseTo(wanted.b / wantedY, 3);
+      lightPerLevel.set(row.colors, [...(lightPerLevel.get(row.colors) ?? []), y / rowLevel]);
+    });
+    // Within one look's colors, a batten is as bright as its chase level times its row level.
+    expect(lightPerLevel.size).toBe(2);
+    for (const values of lightPerLevel.values()) {
+      for (const value of values) expect(value).toBeCloseTo(values[0]!, 6);
+    }
+    renderer.dispose();
+  });
+
+  it("takes each row's battens dark with their row while the change rolls down the truss", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    // 90.2 bars into Red room's window: the front row is dark, the back row has not begun to fade.
+    renderer.draw(makeFrame(90.2 * 1875));
+    const room = computeRoom({ width: 1440, height: 900 }, baseZones);
+    const colors = battenColors(fake.uniforms, 12);
+    const ofRow = (row: number) =>
+      room.battens.flatMap((batten, i) => (batten.row === row ? [colors[i]!] : []));
+
+    expect(ofRow(0).every((color) => color.every((v) => v === 0))).toBe(true);
+    expect(ofRow(5).every((color) => luminanceOfRgb(color) > 0)).toBe(true);
+    renderer.dispose();
+  });
+
+  it("turns every batten off under house lights", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    renderer.draw(makeFrame(redRoomHold, { state: rigStateAt(redRoomHold, "house") }));
+
+    expect(battenColors(fake.uniforms, 12).every((color) => color.every((v) => v === 0))).toBe(true);
+    expect(fake.uniforms.get("uFloorBattens")).toEqual([0, 0, 0]);
+    renderer.dispose();
+  });
+
+  it("holds every batten lit and unchanged between two times in one look under reduce motion", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const battensAt = (epochMs: number) => {
+      renderer.draw(makeFrame(epochMs, { state: rigStateAt(epochMs, "still") }));
+      return battenColors(fake.uniforms, 12);
+    };
+    const held = battensAt(redRoomHold);
+
+    expect(held.every((color) => luminanceOfRgb(color) > 0)).toBe(true);
+    expect(battensAt(redRoomHold + 61_000)).toEqual(held);
+    renderer.dispose();
+  });
+
+  it("spills the gutter battens' light onto the floor only where a batten stands in a gutter", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+
+    renderer.draw(makeFrame(redRoomHold, { state: rigStateAt(redRoomHold, "still") }));
+    // Every gutter batten at full level: the spill is exactly the floor budget.
+    expect(luminanceOfRgb(fake.uniforms.get("uFloorBattens")!)).toBeCloseTo(floorLightBudget, 6);
+    expect(fake.uniforms.get("uGutterBattenCount")).toEqual([4]);
+
+    renderer.draw(makeFrame(redRoomHold, phoneFrame));
+    expect(fake.uniforms.get("uGutterBattenCount")).toEqual([0]);
+    expect(fake.uniforms.get("uFloorBattens")).toEqual([0, 0, 0]);
     renderer.dispose();
   });
 });

@@ -281,7 +281,7 @@ describe("what the renderer is asked to draw", () => {
     expect(frame.state.heads).toHaveLength(16);
     expect(frame.state.heads.every((head) => head.intensity > 0.5)).toBe(true);
     expect(frame.state.rows.every((row) => row.lenses.every((lens) => lens > 0))).toBe(true);
-    expect(frame.state.bars.every((level) => level > 0)).toBe(true);
+    expect(frame.state.rows.every((row) => row.batten * row.level > 0)).toBe(true);
   });
 
   it("parks house lights directly when Lights was stored off, with no animation loop", async () => {
@@ -299,7 +299,7 @@ describe("what the renderer is asked to draw", () => {
     expect(state.rows.every((row) => row.level === 0)).toBe(true);
     expect(state.heads.every((head) => head.intensity === 0)).toBe(true);
     expect(state.rows.every((row) => row.lenses.every((lens) => lens === 0))).toBe(true);
-    expect(state.bars.every((level) => level === 0)).toBe(true);
+    expect(state.rows.every((row) => row.batten === 0)).toBe(true);
     expect(state.haze.density).toBe(0);
     expect(master).toBe(1);
   });
@@ -441,7 +441,7 @@ describe("moving show loop, hidden tab, and reduced motion", () => {
     expect(frame.state.look.change).toBe(0);
     expect(frame.state.strips.level).toBe(1);
     expect(frame.state.room.backWallLevel).toBe(1);
-    expect(frame.state.bars).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+    expect(frame.state.rows.every((row) => row.batten === 1)).toBe(true);
     expect(frame.state.haze).toEqual({ density: 1, nearDrift: 0, farDrift: 0 });
     expect(frame.state.heads.every((head) => head.intensity === 1)).toBe(true);
     expect(frame.state.rows.every((row) => row.lenses.every((lens) => lens === 1))).toBe(true);
@@ -561,7 +561,7 @@ describe("arrival and Lights easing", () => {
     expect(parked.state.structure.level).toBe(0.15);
     expect(parked.state.strips.level).toBe(0);
     expect(parked.state.room.backWallLevel).toBe(0);
-    expect(parked.state.bars.every((level) => level === 0)).toBe(true);
+    expect(parked.state.rows.every((row) => row.batten === 0)).toBe(true);
     expect(parked.state.heads.every((head) => head.intensity === 0)).toBe(true);
     expect(parked.state.rows.every((row) => row.lenses.every((lens) => lens === 0))).toBe(true);
     expect(parked.state.haze.density).toBe(0);

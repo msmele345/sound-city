@@ -49,10 +49,8 @@ const fullLenses: readonly number[] = Array(lensesPerRow).fill(1);
 /** The state always carries every hero head: the front two rows, 8 each. */
 const headCount = maxRoomHeads;
 
-/** 4 bars per side (outer to inner), symmetrical left and right. */
-const barsPerSide = 4;
 /**
- * 8-bar step chase, shared by the LED bars and the lenses: rises over 2 bars,
+ * 8-bar step chase, shared by the lenses and the battens: rises over 2 bars,
  * holds at peak for 1 full bar (1.875 s), falls over 2 bars, and rests for 3
  * bars. Holding at peak and trough keeps brightness reversals well outside any
  * 1 s flash window.
@@ -125,6 +123,10 @@ export type RigRowState = {
    * it does the strip.
    */
   lenses: readonly number[];
+  /**
+   * The row's battens' chase level, 0..1, the same on both sides. The row's
+   * `level` multiplies it, as it does the strip.
+   */
   batten: number;
 };
 
@@ -141,8 +143,6 @@ export type RigState = {
    * strip also takes its row's level.
    */
   strips: { level: number };
-  /** 8 intensities: 4 left (outer to inner), then 4 right (outer to inner). */
-  bars: readonly number[];
   /** 16 hero heads: the front row left to right, then the second row. Phones use the first 8. */
   heads: readonly HeadState[];
   /**
@@ -152,13 +152,13 @@ export type RigState = {
   haze: { density: number; nearDrift: number; farDrift: number };
 };
 
-function makeRows(colors: FixtureColors, level: number, lenses: readonly number[]): RigRowState[] {
-  return Array.from({ length: rowCount }, () => ({
-    colors,
-    level,
-    lenses,
-    batten: 0,
-  }));
+function makeRows(
+  colors: FixtureColors,
+  level: number,
+  lenses: readonly number[],
+  batten: number,
+): RigRowState[] {
+  return Array.from({ length: rowCount }, () => ({ colors, level, lenses, batten }));
 }
 
 /**
@@ -188,15 +188,16 @@ function makeRollingRows(
   current: Look,
   next: Look,
   sinceWindowMs: number,
-  lensChase: (row: number) => number,
+  chase: (row: number) => number,
 ): RigRowState[] {
   return Array.from({ length: rowCount }, (_, row) => {
     const { level, isNew } = rollOf(row, sinceWindowMs);
+    const rowChase = chase(row);
     return {
       colors: (isNew ? next : current).fixtures,
       level,
-      lenses: Array(lensesPerRow).fill(lensChase(row)),
-      batten: 0,
+      lenses: Array(lensesPerRow).fill(rowChase),
+      batten: rowChase,
     };
   });
 }
@@ -223,21 +224,6 @@ function makeHeads(intensityOf: (index: number) => number): HeadState[] {
   }));
 }
 
-function showBarsAt(programMs: number): number[] {
-  const barIndex = Math.floor(programMs / barMs);
-  const ease = cosineEase((programMs % barMs) / barMs);
-  const side: number[] = [];
-  for (let i = 0; i < barsPerSide; i += 1) {
-    // Space adjacent bars by 2 steps in the 8-bar table so one peak always walks
-    // cleanly across the wall and total gutter light stays steady.
-    side.push(chaseLevel(barIndex - 2 * i, ease));
-  }
-  return [...side, ...side];
-}
-
-const fullBars: readonly number[] = [1, 1, 1, 1, 1, 1, 1, 1];
-const zeroBars: readonly number[] = [0, 0, 0, 0, 0, 0, 0, 0];
-
 /**
  * What the rig shows at a wall-clock time. Pure: the same time and mode give
  * the same state, and `t` matches `t + 1080 s`.
@@ -252,10 +238,9 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
     return {
       look: { current: current.id, next: next.id, change: 0 },
       room: { ...current.room, backWallLevel: 1 },
-      rows: makeRows(current.fixtures, 1, fullLenses),
+      rows: makeRows(current.fixtures, 1, fullLenses, 1),
       structure: { level: 0, color: workLightColor },
       strips: { level: 1 },
-      bars: fullBars,
       heads: makeHeads(() => 1),
       haze: { density: 1, nearDrift: 0, farDrift: 0 },
     };
@@ -265,10 +250,9 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
     return {
       look: { current: current.id, next: next.id, change: 0 },
       room: { ...current.room, backWallLevel: 0 },
-      rows: makeRows(current.fixtures, 0, zeroLenses),
+      rows: makeRows(current.fixtures, 0, zeroLenses, 0),
       structure: { level: houseStructureLevel, color: workLightColor },
       strips: { level: 0 },
-      bars: zeroBars,
       heads: makeHeads(() => 0),
       haze: { density: 0, nearDrift: 0, farDrift: 0 },
     };
@@ -277,13 +261,13 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
   const windowMs = programMs % lookWindowMs;
   const change = windowMs < changeStartMs ? 0 : (windowMs - changeStartMs) / changeMs;
   const roomMix = cosineEase(change);
-  // Row k trails row k - 1 by one step, so the peak travels front to back one row per bar.
+  // Row k trails row k - 1 by one step, so the peak travels front to back one
+  // row per bar, along the lenses and the battens.
   const barIndex = Math.floor(programMs / barMs);
   const barEase = cosineEase((programMs % barMs) / barMs);
   const rows = makeRollingRows(current, next, windowMs, (row) =>
     chaseLevel(barIndex - row, barEase),
   );
-  const frontLevel = rows[0]!.level;
   const room = {
     haze: interpolateViaNeutral(current.room.haze, next.room.haze, roomMix),
     backWall: interpolateViaNeutral(current.room.backWall, next.room.backWall, roomMix),
@@ -298,9 +282,6 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
     rows,
     structure: { level: 0, color: workLightColor },
     strips: { level: 0.65 + 0.35 * breath16 },
-    // Round one's bars stand in for the front row's battens until the battens
-    // replace them, so they go dark with the front row.
-    bars: showBarsAt(programMs).map((level) => level * frontLevel),
     // A head goes dark with its row in the rolling dark change.
     heads: makeHeads((index) => rows[Math.floor(index / headsPerRow)]!.level),
     haze: {
@@ -345,7 +326,6 @@ export function mixWithHouse(
     strips: {
       level: sw > 0 ? show.strips.level : house.strips.level,
     },
-    bars: show.bars.map((level) => level * sw),
     heads: show.heads.map((head) => ({ ...head, intensity: head.intensity * sw })),
     haze: { ...show.haze, density: show.haze.density * sw },
   };

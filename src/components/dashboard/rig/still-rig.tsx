@@ -19,11 +19,11 @@ import type { RigState } from "./program";
  */
 const columnMaxWidth = "78rem";
 const columnPaddingLg = "3rem";
-/** Edge LED bars: one per 48px of gutter, at most four per side. */
-const barPitchPx = 48;
-/** Where a bar's core starts inside its 48px pitch (36px clear of the column). */
-const barOffsetPx = 12;
-const maxBars = 4;
+/** Gutter battens: one per 48px of gutter, at most four per side. */
+const battenPitchPx = 48;
+/** Where a batten's core starts inside its 48px pitch (36px clear of the column). */
+const battenOffsetPx = 12;
+const maxGutterBattensPerSide = 4;
 /** Beams share a luminance peak so Cold's white stays balanced with red and violet. */
 const beamWashPeak = 0.22;
 
@@ -87,27 +87,27 @@ function flySpaceStyle(state: RigState): CSSProperties {
 }
 
 function gutterStyle(state: RigState, side: "left" | "right"): CSSProperties {
-  const barColor = state.rows[0]?.colors.battens ?? state.room.haze;
-  const level = average(state.bars);
-  const core = oklchCss(barColor, 0.6 * level);
-  const halo = oklchCss(barColor, 0.1 * level);
+  const battenColor = state.rows[0]?.colors.battens ?? state.room.haze;
+  const level = average(state.rows.map((row) => row.batten * row.level));
+  const core = oklchCss(battenColor, 0.6 * level);
+  const halo = oklchCss(battenColor, 0.1 * level);
   const toward = side === "left" ? "to right" : "to left";
-  const coreStart = barOffsetPx;
+  const coreStart = battenOffsetPx;
   return {
     [side]: 0,
     width: `calc(max(0px, (100% - ${columnMaxWidth}) / 2) + ${columnPaddingLg})`,
-    // Ease the bar halo softly into the floor tint across the side padding.
+    // Ease the batten halo softly into the floor tint across the side padding.
     maskImage: [
       `linear-gradient(${toward}, #000 calc(100% - ${columnPaddingLg}), rgb(0 0 0 / 0.35) calc(100% - 24px), rgb(0 0 0 / 0.08) calc(100% - 10px), transparent)`,
       "linear-gradient(to bottom, #000, rgb(0 0 0 / 0.35))",
     ].join(", "),
     maskComposite: "intersect",
     backgroundImage: [
-      // Each bar is a soft core with a halo, never a hard on/off edge.
-      `repeating-linear-gradient(${toward}, transparent 0 ${coreStart - 8}px, ${halo} ${coreStart - 3}px, ${core} ${coreStart}px ${coreStart + 2}px, ${halo} ${coreStart + 5}px, transparent ${barPitchPx}px)`,
-      `linear-gradient(${toward}, ${oklchCss(barColor, 0.18 * level)}, transparent)`,
+      // Each batten is a soft core with a halo, never a hard on/off edge.
+      `repeating-linear-gradient(${toward}, transparent 0 ${coreStart - 8}px, ${halo} ${coreStart - 3}px, ${core} ${coreStart}px ${coreStart + 2}px, ${halo} ${coreStart + 5}px, transparent ${battenPitchPx}px)`,
+      `linear-gradient(${toward}, ${oklchCss(battenColor, 0.18 * level)}, transparent)`,
     ].join(", "),
-    backgroundSize: `min(100%, ${barPitchPx * maxBars}px) 100%, 100% 100%`,
+    backgroundSize: `min(100%, ${battenPitchPx * maxGutterBattensPerSide}px) 100%, 100% 100%`,
     backgroundPosition: `${side} 0, 0 0`,
     backgroundRepeat: "no-repeat",
   };

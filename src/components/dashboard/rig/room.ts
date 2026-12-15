@@ -53,6 +53,24 @@ export type Lens = {
   depth: number;
 };
 
+/** An LED batten hung from one end of a truss row, running down toward the floor. */
+export type Batten = {
+  /** Truss row, 0 is closest to the listener. */
+  row: number;
+  side: "left" | "right";
+  /** Centre, in CSS px. */
+  x: number;
+  /** Hangs from its row's lower chord: `row.y + row.halfChord`. */
+  top: number;
+  bottom: number;
+  /** The row's perspective scale. */
+  scale: number;
+  /** The row's normalized depth, for aerial perspective. */
+  depth: number;
+  /** A front batten that runs down the open gutter below the fly space. */
+  inGutter: boolean;
+};
+
 export type RoomGeometry = {
   vanish: Point;
   rows: readonly TrussRow[];
@@ -62,6 +80,8 @@ export type RoomGeometry = {
   heads: readonly Head[];
   /** Lenses on every other row: 8 per row, front to back. */
   lenses: readonly Lens[];
+  /** Battens hung from both ends of each row at `lg` and up, front to back, left then right per row. None below. */
+  battens: readonly Batten[];
   isDesktop: boolean;
 };
 
@@ -71,6 +91,7 @@ export const headsPerRow = 8;
 export const lensesPerRow = 8;
 export const maxRoomHeads = 2 * headsPerRow;
 export const maxRoomLenses = 4 * lensesPerRow;
+export const maxRoomBattens = 2 * maxRoomRows;
 
 /** How many front truss rows carry hero heads. */
 export function heroRowCount(isDesktop: boolean) {
@@ -89,6 +110,13 @@ const headEdgeMarginPx = 24;
 /** How far a head or lens hangs below its row's lower chord, at the front plane. */
 const headHangPx = 4;
 const lensHangPx = 3;
+/** A batten's centre keeps this far from its viewport edge, and rear battens at least this far apart. */
+const battenEdgeInsetPx = 12;
+/** Gutter battens stand one per 48px. The innermost core stays 36px clear of the column so its halo feathers into the floor. */
+const battenGutterPitchPx = 48;
+const battenColumnClearancePx = 36;
+/** A rear batten stands at least this far (at the front plane, scaled by depth) inside the one in front. */
+const battenRearGapPx = 24;
 const desktopZStep = 0.45;
 const phoneZStep = 0.55;
 
@@ -98,6 +126,71 @@ function project(front: Point, vanish: Point, scale: number): Point {
     x: vanish.x + (front.x - vanish.x) * scale,
     y: vanish.y + (front.y - vanish.y) * scale,
   };
+}
+
+/**
+ * Hang a batten from each end of each row. Per side, front to back: while a
+ * row's own end is at or outside the next gutter slot and that slot clears the
+ * content column, the batten stands in the gutter at that slot. The first row
+ * that misses ends the gutter run for good. Every later batten hangs in the
+ * fly space, inside the one in front and no lower than the fly space.
+ */
+function placeBattens(
+  rows: readonly TrussRow[],
+  vanish: Point,
+  viewport: { width: number; height: number },
+  zones: RigZones,
+  stageBottom: number,
+): Batten[] {
+  // An unmeasured column has no gutter to stand in.
+  const measured = zones.column.right > zones.column.left;
+  const gutterWidth = {
+    left: measured ? Math.max(zones.column.left, 0) : 0,
+    right: measured ? Math.max(viewport.width - zones.column.right, 0) : 0,
+  };
+  const bySide = (["left", "right"] as const).map((side) => {
+    const out: Batten[] = [];
+    let gutterOpen = true;
+    let gutterCount = 0;
+    let previousInset = 0;
+    for (const row of rows) {
+      const naturalInset = side === "left" ? row.left : viewport.width - row.right;
+      const slot = battenEdgeInsetPx + battenGutterPitchPx * gutterCount;
+      const floor = vanish.y + (viewport.height - vanish.y) * row.scale;
+      let inset: number;
+      let inGutter = false;
+      if (
+        gutterOpen &&
+        naturalInset <= slot &&
+        slot <= gutterWidth[side] - battenColumnClearancePx
+      ) {
+        inset = slot;
+        inGutter = true;
+        gutterCount += 1;
+      } else {
+        gutterOpen = false;
+        inset = Math.max(
+          naturalInset,
+          previousInset + battenRearGapPx * row.scale,
+          battenEdgeInsetPx,
+        );
+      }
+      previousInset = inset;
+      out.push({
+        row: row.index,
+        side,
+        x: side === "left" ? inset : viewport.width - inset,
+        top: row.y + row.halfChord,
+        bottom: inGutter ? floor : Math.min(floor, stageBottom),
+        scale: row.scale,
+        depth: row.depth,
+        inGutter,
+      });
+    }
+    return out;
+  });
+  // Left then right within each row.
+  return rows.flatMap((row) => bySide.map((side) => side[row.index]!));
 }
 
 /**
@@ -204,5 +297,9 @@ export function computeRoom(
     }
   }
 
-  return { vanish, rows, spines, strips, heads, lenses, isDesktop };
+  const battens = isDesktop
+    ? placeBattens(rows, vanish, viewport, zones, stage)
+    : [];
+
+  return { vanish, rows, spines, strips, heads, lenses, battens, isDesktop };
 }
