@@ -71,7 +71,7 @@ The default button style: low emphasis, square, ruled.
 _Avoid_: Secondary button, ghost button
 
 **Rig**:
-The live light show behind the For You view: a room of truss rows lined with LED strips, with hero heads on the front rows throwing beams through the haze and lenses glowing on the rear rows, drawn behind the interface and capped so it never costs legibility. The one sanctioned exception to the no-glow rule. The invariants are in [docs/ux-redesign.md](docs/ux-redesign.md).
+The live light show behind the For You view: a room of truss rows lined with LED strips, with hero heads on the front rows throwing beams through the haze, lenses glowing on the rear rows and battens hung down the side walls, drawn behind the interface and capped so it never costs legibility. The one sanctioned exception to the no-glow rule. The invariants are in [docs/ux-redesign.md](docs/ux-redesign.md).
 _Avoid_: Visualizer, background animation, effects
 
 **Look**:
@@ -95,6 +95,10 @@ _Avoid_: Spotlight
 **Lens**:
 A head on a rear truss row, drawn as a glowing point in the haze with a short soft cone and no long throw. Lenses fade toward the haze color with depth and chase from the front row to the back, one step per bar.
 
+**Batten**:
+A vertical LED bar hung from one end of a truss row, lit in the look's batten color. Each row has one at each end, so the battens form side walls that recede toward the vanishing point: rear battens are shorter, closer to the center and fade toward the haze color. The front battens run on down the open gutters below the fly space, at most one per 48px of gutter, and never enter the content column. None below `lg`. Battens chase from the front row to the back, one row per bar, and go dark with their row in a rolling dark change.
+_Avoid_: Edge bar
+
 **Haze**:
 The atmosphere in the rig's room, in the look's room color. Two layers drift at different speeds (a larger near layer over 32 bars, a finer far layer over 64), and haze shows only where light falls on it.
 _Avoid_: Fog effect, smoke
@@ -115,4 +119,4 @@ The listener's switch for the rig: a toggle in the For You masthead, on by defau
 _Avoid_: Light show toggle, effects switch
 
 **House lights**:
-The rig's parked, dim state when Lights is off: the bare truss rows and spines at 15% in cold white, with no strips, bars, hero heads, lenses or haze.
+The rig's parked, dim state when Lights is off: the bare truss rows and spines at 15% in cold white, with no strips, battens, hero heads, lenses or haze.
