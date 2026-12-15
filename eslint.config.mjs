@@ -4,7 +4,13 @@ import nextTs from "eslint-config-next/typescript";
 // Rig colors are data in the rig module, not theme tokens. Interface code must
 // not import them or the math that turns them into pixels.
 const rigColorImports = {
-  group: ["**/rig/looks", "**/rig/color", "**/rig/room", "**/rig/webgl-renderer"],
+  group: [
+    "**/rig/looks",
+    "**/rig/color",
+    "**/rig/room",
+    "**/rig/cues",
+    "**/rig/webgl-renderer",
+  ],
   message:
     "Rig colors stay in src/components/dashboard/rig. Interface elements use the warehouse tokens.",
 };

@@ -120,6 +120,16 @@ const battenRearGapPx = 24;
 const desktopZStep = 0.45;
 const phoneZStep = 0.55;
 
+/**
+ * A head's pan once it has gathered toward `target` by `converge` (0 to 1): the
+ * program's pan at 0, the angle that points exactly at the target at 1. Pan is
+ * degrees from straight down, positive right, as the renderer reads it.
+ */
+export function convergedPan(pan: number, converge: number, head: Point, target: Point): number {
+  const aimPan = (Math.atan2(target.x - head.x, target.y - head.y) * 180) / Math.PI;
+  return pan + converge * (aimPan - pan);
+}
+
 /** Project a point on the front plane (z = 1) toward the vanishing point by `scale = 1 / z`. */
 function project(front: Point, vanish: Point, scale: number): Point {
   return {

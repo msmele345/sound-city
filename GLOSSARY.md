@@ -89,7 +89,7 @@ The LED line along a truss row's lower chord, lit in the look's strip color. Spi
 _Avoid_: Slab, light bar, panel
 
 **Hero head**:
-A moving head hung from one of the front truss rows (the front two at `lg` and up, the front one below) that throws a long beam the full height of the viewport. Each head carries its own pan, tilt and intensity, and goes dark with its row in a rolling dark change.
+A moving head hung from one of the front truss rows (the front two at `lg` and up, the front one below) that throws a long beam the full height of the viewport. Each head carries its own pan, tilt, intensity and converge weight, performs the look's cues, and goes dark with its row in a rolling dark change.
 _Avoid_: Spotlight
 
 **Lens**:
@@ -105,6 +105,16 @@ _Avoid_: Fog effect, smoke
 
 **Dark change**:
 A fixture changing color at zero intensity, so no color is ever blended. A **rolling** dark change travels from the front truss row to the back, half a bar per row, while the room's haze crossfades through neutral underneath.
+
+**Cue**:
+One of the five moves the hero heads perform: fan, cross, tilt wave, parallel rake and converge. Each look runs six 16-bar cue slots, and each slot's first 8 bars morph from the move before.
+_Avoid_: Animation, preset
+
+**Phrase arc**:
+A look's build, peak and breakdown over its 96 bars: it rises over bars 0 to 64, holds through the converge, and falls into the look change. It sets how many hero heads are lit, the haze density and the lens brightness.
+
+**Converge**:
+The cue in bars 64 to 80 of every look, where the hero beams gather toward the wordmark and meet behind it at bar 72, then release. Reduce motion holds this pose.
 
 **Fly space**:
 The headroom above the For You masthead where the front of the rig's room hangs.

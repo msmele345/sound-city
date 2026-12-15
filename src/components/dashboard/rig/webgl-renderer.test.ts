@@ -2,6 +2,7 @@ import { floorLightBudget } from "./ceilings";
 import { nonNegativeLinear, relativeLuminance } from "./color";
 import { rigStateAt } from "./program";
 import { computeRoom } from "./room";
+import { standardLayouts } from "./room-fixtures";
 import { createWebglRenderer, type RigFrame } from "./webgl-renderer";
 import type { RigZones } from "./zones";
 
@@ -324,19 +325,21 @@ function lensColors(uniforms: Map<string, number[]>, count: number) {
 const luminanceOfRgb = ([r, g, b]: number[]) => relativeLuminance({ r: r!, g: g!, b: b! });
 
 const redRoomHold = 90_000;
+/** Bar 72 of Red room's window: the converge peak. */
+const redRoomConverge = 72 * 1875;
 const coldHold = 5 * 180_000 + 90_000;
 const cyanCutHold = 180_000 + 90_000;
 
 describe("WebGL renderer hero heads", () => {
-  it("draws 16 lit hero heads at 1440×900 and 8 at 375×812", () => {
+  it("draws 16 lit hero heads at 1440×900 and 8 at 375×812 once the phrase has built", () => {
     const fake = createFakeGl();
     const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
 
-    renderer.draw(makeFrame(redRoomHold));
+    renderer.draw(makeFrame(redRoomConverge));
     expect(fake.uniforms.get("uHeadCount")).toEqual([16]);
     expect(headLevels(fake.uniforms, 16).every((level) => level > 0.5)).toBe(true);
 
-    renderer.draw(makeFrame(redRoomHold, phoneFrame));
+    renderer.draw(makeFrame(redRoomConverge, phoneFrame));
     expect(fake.uniforms.get("uHeadCount")).toEqual([8]);
     expect(headLevels(fake.uniforms, 8).every((level) => level > 0.5)).toBe(true);
     renderer.dispose();
@@ -357,9 +360,55 @@ describe("WebGL renderer hero heads", () => {
       expect(dir[i * 4 + 1]!, `head ${i} throws down`).toBeGreaterThan(0.9);
       expect(Math.hypot(dir[i * 4]!, dir[i * 4 + 1]!)).toBeCloseTo(1, 5);
     }
-    // The front row fans outward: its leftmost head points left, its rightmost right.
-    expect(dir[0]!).toBeLessThan(0);
-    expect(dir[7 * 4]!).toBeGreaterThan(0);
+    renderer.dispose();
+  });
+
+  it("aims every head at the measured wordmark center at the converge peak, at each standard width", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    for (const { label, viewport, zones } of standardLayouts) {
+      const room = computeRoom(viewport, zones);
+      renderer.draw(makeFrame(redRoomConverge, { viewport, zones }));
+      const pos = fake.uniforms.get("uHeadPos")!;
+      const dir = fake.uniforms.get("uHeadDir")!;
+      for (let i = 0; i < room.heads.length; i += 1) {
+        const toTarget = { x: room.vanish.x - pos[i * 4]!, y: room.vanish.y - pos[i * 4 + 1]! };
+        const length = Math.hypot(toTarget.x, toTarget.y);
+        expect(dir[i * 4]!, `${label} head ${i} x`).toBeCloseTo(toTarget.x / length, 5);
+        expect(dir[i * 4 + 1]!, `${label} head ${i} y`).toBeCloseTo(toTarget.y / length, 5);
+      }
+    }
+    renderer.dispose();
+  });
+
+  it("points the heads along the program's own pan when nothing is converging", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    // Bar 40 of Red room: a fan, no converge weight.
+    const epochMs = 40 * 1875;
+    const state = rigStateAt(epochMs, "show");
+    renderer.draw(makeFrame(epochMs, { state }));
+    const dir = fake.uniforms.get("uHeadDir")!;
+    state.heads.forEach((head, i) => {
+      expect(head.converge).toBe(0);
+      expect(dir[i * 4]!, `head ${i}`).toBeCloseTo(Math.sin((head.pan * Math.PI) / 180), 5);
+    });
+    renderer.dispose();
+  });
+
+  it("lets more tilt shorten a beam: a head tilted to 30° thins out well before one pointing straight down", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const state = rigStateAt(redRoomConverge, "show");
+    const falloffAt = (tilt: number) => {
+      renderer.draw(
+        makeFrame(redRoomConverge, { state: { ...state, heads: state.heads.map((head) => ({ ...head, tilt })) } }),
+      );
+      return fake.uniforms.get("uHeadDir")![2]!;
+    };
+
+    expect(falloffAt(30)).toBeGreaterThan(1.5 * falloffAt(0));
+    expect(falloffAt(0)).toBeGreaterThan(0);
     renderer.dispose();
   });
 
@@ -371,7 +420,8 @@ describe("WebGL renderer hero heads", () => {
     const levels = headLevels(fake.uniforms, 16);
 
     expect(levels.slice(0, 8).every((level) => level === 0)).toBe(true);
-    expect(levels.slice(8).every((level) => level > 0)).toBe(true);
+    // The heads that have joined by now are still lit with their row; the extra ones have left already.
+    for (const head of [8, 10, 13, 15]) expect(levels[head], `head ${head}`).toBeGreaterThan(0);
     renderer.dispose();
   });
 

@@ -278,6 +278,13 @@ that weight. The program eases the weight over 8 bars. The speed guard checks
 the blended angles against the room geometry at 1440×900, 1024×768, and
 375×812.
 
+Slice 5 shipped the weight rising over bars 64 to 72 and falling over 72 to
+80, so the beams meet at bar 72. The wordmark's pool is each beam's wide soft
+cone, weighted only where the wordmark zone is. Crisp beam cores stay out of the
+wordmark zone, because 16 cores meeting there broke the 4px edge step into the
+floor. The pool passes every ceiling check but is faint (wordmark peak about
+0.03 against its 0.231 ceiling), so it is left open for slice 7's tuning.
+
 ### Resting states
 
 - **Reduce motion:** the converge pose of the look at mount time, at full

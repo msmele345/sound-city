@@ -1,42 +1,22 @@
 import {
   computeRoom,
+  convergedPan,
   heroRowCount,
   maxRoomBattens,
   maxRoomHeads,
   maxRoomLenses,
   type Batten,
 } from "./room";
+import {
+  desktopViewport,
+  desktopZones,
+  laptopViewport,
+  laptopZones,
+  phoneViewport,
+  phoneZones,
+  standardLayouts,
+} from "./room-fixtures";
 import type { RigZones } from "./zones";
-
-const desktopViewport = { width: 1440, height: 900 };
-const desktopZones: RigZones = {
-  column: { left: 144, top: 32, right: 1296, bottom: 2400 },
-  flyBottom: 410,
-  stageBottom: 410,
-  wordmark: { left: 144, top: 438, right: 660, bottom: 550 },
-  stripe: { left: 144, top: 574, right: 1296, bottom: 582 },
-  body: { top: 0, height: 2400 },
-};
-
-const laptopViewport = { width: 1024, height: 768 };
-const laptopZones: RigZones = {
-  column: { left: 48, top: 32, right: 976, bottom: 2200 },
-  flyBottom: 355,
-  stageBottom: 355,
-  wordmark: { left: 48, top: 383, right: 540, bottom: 485 },
-  stripe: { left: 48, top: 509, right: 976, bottom: 517 },
-  body: { top: 0, height: 2200 },
-};
-
-const phoneViewport = { width: 375, height: 812 };
-const phoneZones: RigZones = {
-  column: { left: 20, top: 32, right: 355, bottom: 2400 },
-  flyBottom: 292,
-  stageBottom: 292,
-  wordmark: { left: 20, top: 320, right: 355, bottom: 376 },
-  stripe: { left: 20, top: 400, right: 355, bottom: 408 },
-  body: { top: 0, height: 2400 },
-};
 
 describe("room geometry", () => {
   it("places the vanishing point at the center of the wordmark box, anchored at scroll 0", () => {
@@ -423,5 +403,54 @@ describe("battens", () => {
     const room = computeRoom(desktopViewport, unmeasured);
     expect(room.battens).toHaveLength(12);
     expect(room.battens.some((batten) => batten.inGutter)).toBe(false);
+  });
+});
+
+describe("converged aim", () => {
+  const target = { x: 400, y: 500 };
+  const degrees = (radians: number) => (radians * 180) / Math.PI;
+
+  it("keeps the program's pan at weight 0", () => {
+    expect(convergedPan(12.5, 0, { x: 100, y: 40 }, target)).toBe(12.5);
+    expect(convergedPan(-30, 0, { x: 900, y: 40 }, target)).toBe(-30);
+  });
+
+  it("points exactly at the target at weight 1, whatever the pan was", () => {
+    const head = { x: 100, y: 40 };
+    const expected = degrees(Math.atan2(300, 460));
+    expect(convergedPan(-25, 1, head, target)).toBeCloseTo(expected, 9);
+    expect(convergedPan(40, 1, head, target)).toBeCloseTo(expected, 9);
+    // A head left of the target aims right; a head right of it aims left; one straight above aims straight down.
+    expect(convergedPan(0, 1, head, target)).toBeGreaterThan(0);
+    expect(convergedPan(0, 1, { x: 900, y: 40 }, target)).toBeLessThan(0);
+    expect(convergedPan(17, 1, { x: 400, y: 40 }, target)).toBeCloseTo(0, 9);
+  });
+
+  it("slides from the program's pan to the aim without overshooting", () => {
+    const head = { x: 100, y: 40 };
+    const aim = convergedPan(0, 1, head, target);
+    let last = -10;
+    for (let w = 0; w <= 20; w += 1) {
+      const pan = convergedPan(-10, w / 20, head, target);
+      expect(pan).toBeGreaterThanOrEqual(last);
+      expect(pan).toBeLessThanOrEqual(aim + 1e-9);
+      last = pan;
+    }
+    expect(last).toBeCloseTo(aim, 9);
+  });
+
+  it("aims at the wordmark's measured center from every head at each standard width", () => {
+    for (const { label, viewport, zones } of standardLayouts) {
+      const room = computeRoom(viewport, zones);
+      for (const head of room.heads) {
+        const pan = convergedPan(0, 1, head, room.vanish);
+        // Walking along the beam from the head reaches the target.
+        const reach = (room.vanish.y - head.y) / Math.cos((pan * Math.PI) / 180);
+        expect(head.x + reach * Math.sin((pan * Math.PI) / 180), `${label} head ${head.row}/${head.index}`).toBeCloseTo(
+          room.vanish.x,
+          6,
+        );
+      }
+    }
   });
 });

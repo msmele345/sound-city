@@ -246,21 +246,41 @@ describe("edgeScanlines and maxLuminanceStep", () => {
 describe("rigPins", () => {
   const stateAt = (seconds: number) => rigStateAt(seconds * 1000, "show");
 
-  it("reads in program order: each look's hold, then its rolling dark change into the next", () => {
+  it("reads in program order: each look's hold, its converge peak, then its rolling dark change into the next", () => {
     expect(rigPins.map((pin) => pin.label)).toEqual([
       "Red room",
+      "Red room converge",
       "Red room → Cyan cut",
       "Cyan cut",
+      "Cyan cut converge",
       "Cyan cut → Violet haze",
       "Violet haze",
+      "Violet haze converge",
       "Violet haze → Green rig",
       "Green rig",
+      "Green rig converge",
       "Green rig → Acid split",
       "Acid split",
+      "Acid split converge",
       "Acid split → Cold",
       "Cold",
+      "Cold converge",
       "Cold → Red room",
     ]);
+  });
+
+  it("pins every converge where the show program has every beam gathered at the peak of a full phrase arc", () => {
+    const converges = rigPins.filter((pin) => pin.kind === "converge");
+
+    expect(converges.map((pin) => pin.look)).toEqual(looks.map((look) => look.id));
+    for (const pin of converges) {
+      const state = stateAt(pin.seconds);
+      expect(state.look.current).toBe(pin.look);
+      expect(state.cue.current).toBe("converge");
+      expect(state.arc).toBe(1);
+      expect(state.heads.every((head) => head.converge === 1)).toBe(true);
+      expect(state.heads.every((head) => head.intensity === 1)).toBe(true);
+    }
   });
 
   it("pins every hold where the show program is fully on that look", () => {
