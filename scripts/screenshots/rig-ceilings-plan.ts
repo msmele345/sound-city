@@ -19,15 +19,20 @@ export type { Rect };
 const lookWindowSeconds = 180;
 const changeSeconds = 15;
 
-/** A program time to pin: the middle of one look's hold, or of the rolling dark change between two. */
+/** Bar 72 of a look's 96, the converge peak, in seconds into its window (1 bar = 1.875 s at 128 BPM). */
+const convergePeakSeconds = 72 * 1.875;
+
+/** A program time to pin: the middle of one look's hold, its converge peak, or the middle of the rolling dark change between two. */
 export type RigPin = { label: string; seconds: number } & (
   | { kind: "hold"; look: LookId }
+  | { kind: "converge"; look: LookId }
   | { kind: "change"; from: LookId; to: LookId }
 );
 
 /**
  * Program times the ceiling check pins, in program order: the middle of each
- * look's hold, then the middle of its rolling dark change into the next look.
+ * look's hold, its converge peak, then the middle of its rolling dark change
+ * into the next look.
  * The change is the last `changeSeconds` (8 bars) of a look's window, and the
  * last look changes into the first.
  */
@@ -39,6 +44,12 @@ export const rigPins: readonly RigPin[] = looks.flatMap((look, n): RigPin[] => {
       look: look.id,
       label: look.name,
       seconds: n * lookWindowSeconds + lookWindowSeconds / 2,
+    },
+    {
+      kind: "converge",
+      look: look.id,
+      label: `${look.name} converge`,
+      seconds: n * lookWindowSeconds + convergePeakSeconds,
     },
     {
       kind: "change",

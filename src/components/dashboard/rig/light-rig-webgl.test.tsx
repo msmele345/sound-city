@@ -279,7 +279,11 @@ describe("what the renderer is asked to draw", () => {
     expect(frame.state.strips.level).toBeGreaterThan(0.5);
     expect(frame.state.room.backWallLevel).toBeGreaterThan(0.5);
     expect(frame.state.heads).toHaveLength(16);
-    expect(frame.state.heads.every((head) => head.intensity > 0.5)).toBe(true);
+    // 48 bars into the phrase: the base heads are lit and the rest have joined or left with the arc.
+    for (const head of [0, 2, 5, 7, 8, 10, 13, 15]) {
+      expect(frame.state.heads[head]!.intensity, `head ${head}`).toBeGreaterThan(0.5);
+    }
+    expect(frame.state.arc).toBeGreaterThan(0.5);
     expect(frame.state.rows.every((row) => row.lenses.every((lens) => lens > 0))).toBe(true);
     expect(frame.state.rows.every((row) => row.batten * row.level > 0)).toBe(true);
   });
@@ -444,6 +448,9 @@ describe("moving show loop, hidden tab, and reduced motion", () => {
     expect(frame.state.rows.every((row) => row.batten === 1)).toBe(true);
     expect(frame.state.haze).toEqual({ density: 1, nearDrift: 0, farDrift: 0 });
     expect(frame.state.heads.every((head) => head.intensity === 1)).toBe(true);
+    // The converge pose at full phrase arc: every beam gathered toward the wordmark, nothing moving.
+    expect(frame.state.heads.every((head) => head.converge === 1)).toBe(true);
+    expect(frame.state.arc).toBe(1);
     expect(frame.state.rows.every((row) => row.lenses.every((lens) => lens === 1))).toBe(true);
     expect(rigLayer()).toHaveAttribute("data-rig-mode", "still");
 

@@ -7,6 +7,7 @@
  *
  *   npm run rig:ceilings
  *   npm run rig:ceilings -- --url http://localhost:3000 --renderer webgl --out /tmp/rig
+ *   npm run rig:ceilings -- --url http://localhost:3000 --only converge
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -45,13 +46,13 @@ const pinLabelWidth = Math.max(...rigPins.map((pin) => pin.label.length));
 const settleMs = 3000;
 
 const usage =
-  "Usage: npm run rig:ceilings -- [--url <origin>] [--renderer webgl|still|both] [--out <dir>]";
+  "Usage: npm run rig:ceilings -- [--url <origin>] [--renderer webgl|still|both] [--only <text in a pin label>] [--out <dir>]";
 
 function parseArgs(argv: readonly string[]) {
   const flags: Record<string, string> = {};
   for (let i = 0; i < argv.length; i += 2) {
     const [flag, value] = [argv[i], argv[i + 1]];
-    if (!["--url", "--renderer", "--out"].includes(flag) || value === undefined) {
+    if (!["--url", "--renderer", "--out", "--only"].includes(flag) || value === undefined) {
       throw new Error(usage);
     }
     flags[flag] = value;
@@ -62,6 +63,7 @@ function parseArgs(argv: readonly string[]) {
     url: flags["--url"] ?? null,
     renderers: (renderer === "both" ? ["webgl", "still"] : [renderer]) as Renderer[],
     out: flags["--out"] ?? null,
+    only: flags["--only"]?.toLowerCase() ?? null,
   };
 }
 
@@ -110,6 +112,8 @@ async function main() {
 
   const browser = await chromium.launch();
   const failures: string[] = [];
+  const pins = rigPins.filter((pin) => !options.only || pin.label.toLowerCase().includes(options.only));
+  if (pins.length === 0) throw new Error(`No pin label contains "${options.only}".`);
   try {
     for (const renderer of options.renderers) {
       for (const viewport of viewports) {
@@ -132,7 +136,7 @@ async function main() {
         const errors: string[] = [];
         page.on("pageerror", (error) => errors.push(error.message));
 
-        for (const pin of rigPins) {
+        for (const pin of pins) {
           await page.goto(`${origin}/?rig-at=${pin.seconds}`);
           await page.waitForSelector(`[data-rig="${renderer}"]`, { state: "attached" });
           await page.waitForLoadState("networkidle");

@@ -1,4 +1,5 @@
 import { interpolateViaNeutral } from "./color";
+import { convergePeakBars, cosineEase, cueAt, cueMove, type CueId, type HeadPose } from "./cues";
 import {
   looks,
   workLightColor,
@@ -69,7 +70,55 @@ function chaseLevel(barIndex: number, barEase: number) {
   return from + (to - from) * barEase;
 }
 
-const cosineEase = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * t);
+/**
+ * The phrase arc, 0 to 1, `bars` into a look's 96: a cosine rise over bars 0 to
+ * 64, 1 through the converge (64 to 80), a cosine fall over 80 to 96. It is 0
+ * at both ends, so it is continuous across looks.
+ */
+function phraseArc(bars: number) {
+  if (bars < 64) return cosineEase(bars / 64);
+  if (bars <= 80) return 1;
+  return 1 - cosineEase((bars - 80) / 16);
+}
+
+const barInLook = (barIndex: number) =>
+  ((barIndex % lookWindowBars) + lookWindowBars) % lookWindowBars;
+
+/** Heads 0, 2, 5, 7 and 8, 10, 13, 15 are always lit when their row is. The rest join in symmetric pairs as the arc rises. */
+const joinPairs = [
+  // Every threshold sits above 0.5: arc(88) = 0.5, so each pair has begun to leave by bar 88,
+  // before the rolling dark change brings its row back up, and no fade fights its row's roll.
+  { heads: [1, 6], threshold: 0.625 },
+  { heads: [9, 14], threshold: 0.75 },
+  { heads: [3, 4], threshold: 0.875 },
+  { heads: [11, 12], threshold: 1 },
+] as const;
+const joinFadeBars = 2;
+
+/**
+ * How lit a joining pair is `bars` into a look: on at a bar boundary when the
+ * arc at that bar index reaches its threshold, off when it drops back under.
+ * Each change is a 2-bar cosine fade starting on that boundary.
+ */
+function joinFade(threshold: number, bars: number) {
+  const on = (barIndex: number) => phraseArc(barInLook(barIndex)) >= threshold;
+  const bar = Math.floor(bars);
+  for (const start of [bar, bar - 1]) {
+    if (on(start) === on(start - 1)) continue;
+    const eased = cosineEase((bars - start) / joinFadeBars);
+    return on(start) ? eased : 1 - eased;
+  }
+  return on(bar) ? 1 : 0;
+}
+
+/** Each head's lit share, 0 to 1, before its row's level: 1 for the base heads. */
+function joinFades(bars: number): number[] {
+  const fades: number[] = Array(headCount).fill(1);
+  for (const { heads, threshold } of joinPairs) {
+    for (const head of heads) fades[head] = joinFade(threshold, bars);
+  }
+  return fades;
+}
 
 function wrapProgramMs(epochMs: number) {
   return ((epochMs % cycleMs) + cycleMs) % cycleMs;
@@ -133,6 +182,15 @@ export type RigRowState = {
 export type RigState = {
   /** `change` runs 0 to 1, linearly, across the last 8 bars of a look's window. */
   look: { current: LookId; next: LookId; change: number };
+  /**
+   * The hero heads' cue. For the first 8 bars of a 16-bar slot, `current` is the
+   * previous slot's move, `next` is this slot's, and `morph` runs 0 to 1. For
+   * the last 8, `current` is this slot's move, `next` the upcoming slot's, and
+   * `morph` is 0.
+   */
+  cue: { current: CueId; next: CueId; morph: number };
+  /** The phrase arc, 0 to 1: rises over a look's first 64 bars, holds through the converge, falls to the look change. */
+  arc: number;
   room: { haze: Oklch; backWall: Oklch; backWallLevel: number };
   /** Front to back, 6 entries; phones use the first 4. */
   rows: readonly RigRowState[];
@@ -189,6 +247,7 @@ function makeRollingRows(
   next: Look,
   sinceWindowMs: number,
   chase: (row: number) => number,
+  lensGain: number,
 ): RigRowState[] {
   return Array.from({ length: rowCount }, (_, row) => {
     const { level, isNew } = rollOf(row, sinceWindowMs);
@@ -196,33 +255,31 @@ function makeRollingRows(
     return {
       colors: (isNew ? next : current).fixtures,
       level,
-      lenses: Array(lensesPerRow).fill(rowChase),
+      lenses: Array(lensesPerRow).fill(rowChase * lensGain),
       batten: rowChase,
     };
   });
 }
 
-/**
- * Each head's fixed pose, a pure function of its index. The front row fans
- * outward and the second row crosses inward, so no two heads point alike.
- */
-function headPose(index: number): Pick<HeadState, "pan" | "tilt"> {
-  const slot = (index % headsPerRow) - (headsPerRow - 1) / 2;
-  return index < headsPerRow
-    ? { pan: slot * 5, tilt: 8 }
-    : { pan: -slot * 3, tilt: 16 };
-}
-
-const headPoses = Array.from({ length: headCount }, (_, index) => headPose(index));
-
-/** Every head at its pose, lit to `intensityOf(headIndex)`. */
-function makeHeads(intensityOf: (index: number) => number): HeadState[] {
-  return headPoses.map((pose, index) => ({
-    ...pose,
+/** Every head at its pose, lit to `intensityOf(headIndex)` and gathered to `converge`. */
+function makeHeads(
+  poses: readonly HeadPose[],
+  intensityOf: (index: number) => number,
+  converge: number,
+): HeadState[] {
+  return poses.map((pose, index) => ({
+    pan: pose.pan,
+    tilt: pose.tilt,
     intensity: intensityOf(index),
-    converge: 0,
+    converge,
   }));
 }
+
+/** The converge move at its peak: the pose of the still and house rigs. */
+const convergePoses: readonly HeadPose[] = Array.from({ length: headCount }, (_, head) =>
+  cueMove("converge", head, convergePeakBars),
+);
+const stillCue = { current: "converge", next: "converge", morph: 0 } as const;
 
 /**
  * What the rig shows at a wall-clock time. Pure: the same time and mode give
@@ -233,15 +290,18 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
   const lookIndex = Math.floor(programMs / lookWindowMs);
   const current = looks[lookIndex]!;
   const next = looks[(lookIndex + 1) % looks.length]!;
+  const previous = looks[(lookIndex - 1 + looks.length) % looks.length]!;
 
   if (mode === "still") {
     return {
       look: { current: current.id, next: next.id, change: 0 },
+      cue: stillCue,
+      arc: 1,
       room: { ...current.room, backWallLevel: 1 },
       rows: makeRows(current.fixtures, 1, fullLenses, 1),
       structure: { level: 0, color: workLightColor },
       strips: { level: 1 },
-      heads: makeHeads(() => 1),
+      heads: makeHeads(convergePoses, () => 1, 1),
       haze: { density: 1, nearDrift: 0, farDrift: 0 },
     };
   }
@@ -249,11 +309,13 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
   if (mode === "house") {
     return {
       look: { current: current.id, next: next.id, change: 0 },
+      cue: stillCue,
+      arc: 0,
       room: { ...current.room, backWallLevel: 0 },
       rows: makeRows(current.fixtures, 0, zeroLenses, 0),
       structure: { level: houseStructureLevel, color: workLightColor },
       strips: { level: 0 },
-      heads: makeHeads(() => 0),
+      heads: makeHeads(convergePoses, () => 0, 1),
       haze: { density: 0, nearDrift: 0, farDrift: 0 },
     };
   }
@@ -265,9 +327,18 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
   // row per bar, along the lenses and the battens.
   const barIndex = Math.floor(programMs / barMs);
   const barEase = cosineEase((programMs % barMs) / barMs);
-  const rows = makeRollingRows(current, next, windowMs, (row) =>
-    chaseLevel(barIndex - row, barEase),
+  const bars = windowMs / barMs;
+  const arc = phraseArc(bars);
+  // The arc scales the lenses' brightness; the chase steps ride on top of it.
+  const rows = makeRollingRows(
+    current,
+    next,
+    windowMs,
+    (row) => chaseLevel(barIndex - row, barEase),
+    0.55 + 0.45 * arc,
   );
+  const performance = cueAt(current.id, previous.id, next.id, bars);
+  const joins = joinFades(bars);
   const room = {
     haze: interpolateViaNeutral(current.room.haze, next.room.haze, roomMix),
     backWall: interpolateViaNeutral(current.room.backWall, next.room.backWall, roomMix),
@@ -278,14 +349,20 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
 
   return {
     look: { current: current.id, next: next.id, change },
+    cue: performance.cue,
+    arc,
     room: { ...room, backWallLevel: 0.86 + 0.14 * breath16 },
     rows,
     structure: { level: 0, color: workLightColor },
     strips: { level: 0.65 + 0.35 * breath16 },
     // A head goes dark with its row in the rolling dark change.
-    heads: makeHeads((index) => rows[Math.floor(index / headsPerRow)]!.level),
+    heads: makeHeads(
+      performance.poses,
+      (index) => joins[index]! * rows[Math.floor(index / headsPerRow)]!.level,
+      performance.converge,
+    ),
     haze: {
-      density: 0.86 + 0.14 * breath16,
+      density: (0.86 + 0.14 * breath16) * (0.8 + 0.2 * arc),
       nearDrift: (programMs % nearHazePeriodMs) / nearHazePeriodMs,
       farDrift: (programMs % farHazePeriodMs) / farHazePeriodMs,
     },
@@ -308,6 +385,8 @@ export function mixWithHouse(
   if (sw === 1 && hw === 0) return show;
   return {
     look: show.look,
+    cue: show.cue,
+    arc: show.arc,
     room: {
       haze: show.room.haze,
       backWall: show.room.backWall,

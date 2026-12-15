@@ -10,6 +10,7 @@ import type { Oklch } from "./looks";
 import type { RigState } from "./program";
 import {
   computeRoom,
+  convergedPan,
   headsPerRow,
   maxRoomBattens,
   maxRoomHeads,
@@ -334,6 +335,9 @@ float fbm(vec2 p, int octaves) {
 const float CORE_SIGMA = 0.022;
 // The share of a beam left behind the content column, where it is a floor tint.
 const float BEAM_FLOOR_SHARE = 0.02;
+// The wordmark's pool: each beam's soft cone (angular width, radians) and how much of their sum the zone takes.
+const float POOL_SIGMA = 0.2;
+const float WORDMARK_POOL = 0.005;
 const float SCATTER_SIGMA = 0.075;
 // Past this angle the scatter is under exp(-9) of its peak, so the beam is skipped.
 const float BEAM_CUTOFF = 3.0 * SCATTER_SIGMA;
@@ -498,6 +502,7 @@ void main() {
   // log-space ceiling feather would clamp into a hard step at the column edge.
   float hazeLight = 0.0;
   vec3 beamLight = vec3(0.0);
+  vec3 poolLight = vec3(0.0);
   for (int i = 0; i < ${maxHeads}; i++) {
     if (i >= uHeadCount) break;
     vec4 pos = uHeadPos[i];
@@ -511,9 +516,21 @@ void main() {
     float lamp = dir.w * exp(-dot(toHead, toHead) / (lampR * lampR)) * ceilingFade;
     beamLight += beamColor * (beam.x * 0.7 + lamp * 0.8);
     hazeLight += beam.y;
+    // A wide, soft cone of the same beam, only where the wordmark can take it.
+    float along = dot(toHead, dir.xy);
+    if (wordmarkW > 0.0 && along > 0.0) {
+      float poolPhi = abs(toHead.x * dir.y - toHead.y * dir.x) / (along + 28.0);
+      poolLight += beamColor * dir.w * smoothstep(0.0, 36.0, along)
+        * exp(-(poolPhi * poolPhi) / (POOL_SIGMA * POOL_SIGMA) - along * dir.z);
+    }
   }
   float beamAllow = mix(BEAM_FLOOR_SHARE, 1.0, openW * openW * openW);
-  light += beamLight * beamAllow;
+  // The crisp cores and the lamps stay out of the wordmark zone, where its higher
+  // ceiling would let a converged apex of cores show as a spike. The wordmark
+  // takes a wide soft cone of each beam instead: where they meet it stands in a
+  // pool of the beams' color, and the pool is smooth, so the edge into the floor holds.
+  light += beamLight * beamAllow * (1.0 - smoothstep(0.0, 0.1, wordmarkW));
+  light += poolLight * WORDMARK_POOL * wordmarkW * wordmarkW;
   hazeLight *= beamAllow;
 
   // Lenses hang in the fly space, so they fade out with it, and thin into the
@@ -885,7 +902,9 @@ export function createWebglRenderer(
       headDirData.fill(0);
       heads.forEach((placed, i) => {
         const head = state.heads[placed.row * headsPerRow + placed.index];
-        const pan = (head?.pan ?? 0) * degToRad;
+        // The program only says how far the beam has gathered; the room says where the wordmark is.
+        const pan =
+          convergedPan(head?.pan ?? 0, head?.converge ?? 0, placed, room.vanish) * degToRad;
         const tilt = (head?.tilt ?? 0) * degToRad;
         // The throw runs to the bottom of the viewport; a head tilted toward the
         // listener foreshortens it, so its beam thins a little faster.
@@ -895,7 +914,7 @@ export function createWebglRenderer(
           [
             Math.sin(pan),
             Math.cos(pan),
-            (1 + 0.3 * Math.sin(tilt)) / throwPx,
+            (1 + 1.5 * Math.sin(tilt)) / throwPx,
             (head?.intensity ?? 0) * master,
           ],
           i * 4,
