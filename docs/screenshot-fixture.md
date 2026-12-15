@@ -174,23 +174,26 @@ on `next dev`.
 
 Each look's change into the next fills the last 8 bars (15 s) of its window:
 a rolling dark change for the fixtures, front row to back, and a crossfade
-through neutral for the room.
+through neutral for the room. The hero heads run a cue list of 16-bar slots,
+and bars 64 to 80 of every look are the converge. Its peak, bar 72 (135 s into
+the window), is when the beams meet behind the wordmark and every hero head is
+lit.
 
-| Look | Window | Mid-hold | Change into the next look | Mid-change |
-|---|---|---|---|---|
-| Red room | 0–180 s | 90 | 165–180 s, into Cyan cut | 172.5 |
-| Cyan cut | 180–360 s | 270 | 345–360 s, into Violet haze | 352.5 |
-| Violet haze | 360–540 s | 450 | 525–540 s, into Green rig | 532.5 |
-| Green rig | 540–720 s | 630 | 705–720 s, into Acid split | 712.5 |
-| Acid split | 720–900 s | 810 | 885–900 s, into Cold | 892.5 |
-| Cold | 900–1080 s | 990 | 1065–1080 s, into Red room | 1072.5 |
+| Look | Window | Mid-hold | Converge peak | Change into the next look | Mid-change |
+|---|---|---|---|---|---|
+| Red room | 0–180 s | 90 | 135 | 165–180 s, into Cyan cut | 172.5 |
+| Cyan cut | 180–360 s | 270 | 315 | 345–360 s, into Violet haze | 352.5 |
+| Violet haze | 360–540 s | 450 | 495 | 525–540 s, into Green rig | 532.5 |
+| Green rig | 540–720 s | 630 | 675 | 705–720 s, into Acid split | 712.5 |
+| Acid split | 720–900 s | 810 | 855 | 885–900 s, into Cold | 892.5 |
+| Cold | 900–1080 s | 990 | 1035 | 1065–1080 s, into Red room | 1072.5 |
 
 The pin sets program time only. The other rig states still apply on top of it:
 
 - **Lights off** shows house lights at any pinned time. A shot list that needs
   the show turns Lights back on first, because shots at one width share a page
   and its localStorage.
-- **Reduce motion** shows a still frame of the pinned look.
+- **Reduce motion** shows the pinned look's converge pose, held still.
 - **No WebGL2** shows the CSS still of the pinned look. The still never
   changes look, so a pin inside a change shows one look, and only the WebGL
   renderer draws the rolling dark change.
@@ -215,10 +218,12 @@ npm run rig:ceilings -- --url http://localhost:3000 --renderer webgl --out /tmp/
 |---|---|---|
 | `--url <origin>` | starts its own server | Check a server that is already running |
 | `--renderer webgl\|still\|both` | `both` | Check one renderer. `still` removes WebGL2 from the page |
+| `--only <text>` | every pin | Check only the pins whose label contains the text, such as `converge` or `Cold` |
 | `--out <dir>` | none | Save every capture, to look at a failure |
 
-It pins each look at mid-hold and each pair of consecutive looks at the
-midpoint of the rolling dark change (twelve pins, including Cold into Red room)
+It pins each look at mid-hold and at its converge peak, and each pair of
+consecutive looks at the midpoint of the rolling dark change (eighteen pins,
+including Cold into Red room)
 with
 [`?rig-at=`](#pinning-the-rig-with-rig-at), hides the content column with
 `visibility: hidden` (the layout and zone rects do not move), and checks:

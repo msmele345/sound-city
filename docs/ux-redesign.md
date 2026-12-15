@@ -143,8 +143,8 @@ in `src/components/dashboard/rig/`. These invariants hold:
 2. **Rig color stays in the rig.** Rig colors exist only as data in the rig
    module. They are not Tailwind tokens, and no interface element uses them.
    No interface element gets glow, a text shadow, or a gradient because of the
-   rig. Lint blocks imports of `rig/looks`, `rig/color`, `rig/room`, and
-   `rig/webgl-renderer` from outside the rig folder.
+   rig. Lint blocks imports of `rig/looks`, `rig/color`, `rig/cues`,
+   `rig/room`, and `rig/webgl-renderer` from outside the rig folder.
 3. **Zone ceilings.** The background behind interface elements never exceeds
    its zone's luminance ceiling: none in the open zones (the fly space and the
    gutters), 0.231 behind the wordmark, 0.110 behind the hazard stripe, and
@@ -164,7 +164,8 @@ in `src/components/dashboard/rig/`. These invariants hold:
    change color only at zero intensity. Beam pan and tilt stay at or under
    12° per second for every head, including the wordmark converge. Chases
    step at most once per bar. No strobes, blinders, or beat pulses.
-6. **Listener control.** Reduce motion gets a still frame with no fade. The
+6. **Listener control.** Reduce motion gets a still frame with no fade: the
+   look's converge pose at full phrase arc, beams meeting behind the wordmark. The
    Lights button gets **house lights**. Both react live, with no reload.
 7. **Cost.** Render at half resolution, at most 30 fps. Pause when the tab is
    hidden. On phones, stop once the stage scrolls away. The renderer is
@@ -217,8 +218,8 @@ jsdom has no WebGL2, so component tests get the still.
   time per frame at 1440×900, and checks the phone stop at 375×812. See
   [screenshot-fixture.md](screenshot-fixture.md#rig-cost-checks).
 - **Pixel check.** `npm run rig:ceilings` hides the interface with
-  `visibility: hidden`, pins each look at mid-hold and the midpoint of each
-  rolling dark change, and checks the brightest pixel in every zone against its
+  `visibility: hidden`, pins each look at mid-hold and at its converge peak,
+  and the midpoint of each rolling dark change, and checks the brightest pixel in every zone against its
   ceiling, the median luminance in the top 32px of floor against its lower
   bound, and 4px luminance steps across every zone edge at
   1440×900, 1024×768, and 375×812, at the top of the page and scrolled into the
