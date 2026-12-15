@@ -265,15 +265,19 @@ npm run rig:trace -- --url http://localhost:3000 --cpu-throttle 4 --out /tmp/rig
 | `--cpu-throttle <rate>` | `1` | Slow the CPU, as DevTools does, to stress the JS numbers |
 | `--out <dir>` | none | Save each trace, to open in the DevTools Performance panel |
 
-At 1440×900 it records 5 s of the live show (no `?rig-at=`, so frames are not
-skipped) and reports main-thread JS per animation frame, the trace's GPU
-process time per rig frame, and, where Chrome exposes
-`EXT_disjoint_timer_query_webgl2`, GPU time per rig draw from timer queries.
-The timer queries measure the shader itself and are the number to hold to the
-4 ms budget. At 375×812 it checks that the rig draws at the top of the page and
-draws nothing once the feed is on screen. Against `next dev` the JS numbers
-include development React, so they are an upper bound. The budgets name an
-Apple M1–class machine: report the GPU the script prints.
+At 1440×900 it records 5 s of the live show at two moments: the converge peak
+and the middle of a rolling dark change. It starts the broadcast clock at a
+program time before each and lets it run, so frames are not skipped. It reports
+main-thread JS per animation frame, the trace's GPU process time per rig frame,
+and, where Chrome exposes `EXT_disjoint_timer_query_webgl2`, the summed GPU
+time of every draw in a frame (the haze and light passes) from timer queries.
+The timer queries measure the shaders themselves and are the number to hold to
+the 4 ms budget. At 375×812 it checks that the rig draws at the top of the
+page, that the page has no horizontal scrolling, that the nav and the top of
+For You are on the first screen, and that no rig frames are drawn once the feed
+is on screen. Against `next dev` the JS numbers include development React, so
+they are an upper bound. The budgets name an Apple M1–class machine: report the
+GPU the script prints.
 
 ### The Next.js dev badge
 

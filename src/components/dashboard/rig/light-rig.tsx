@@ -25,9 +25,9 @@ type Engine = "pending" | "webgl" | "still";
 const arriveMs = 2400;
 /** Lights off eases to house lights over 1 s, then stops the loop. */
 const lightsOffMs = 1000;
-/** The canvas is half resolution: backing pixels per CSS pixel, per device pixel. */
-const renderScale = 0.5;
-/** Below lg: backing pixels per CSS pixel, per device pixel; lower than the desktop's half resolution. */
+/** The canvas is 0.4 × device resolution: backing pixels per CSS pixel, per device pixel. */
+const renderScale = 0.4;
+/** Below lg: backing pixels per CSS pixel, per device pixel; lower than the desktop's 0.4 × scale. */
 const phoneRenderScale = 0.3;
 /** Hard cap on the WebGL loop: at most 30 frames per second. */
 const frameIntervalMs = 1000 / 30;

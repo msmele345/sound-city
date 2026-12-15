@@ -342,18 +342,18 @@ describe("what the renderer is asked to draw", () => {
     expect(zones.flyBottom).toBe(260);
   });
 
-  it("sizes the backing store at half the device pixel ratio", async () => {
+  it("sizes the backing store at 0.4 × the device pixel ratio", async () => {
     vi.stubGlobal("innerWidth", 1440);
     vi.stubGlobal("innerHeight", 900);
     vi.stubGlobal("devicePixelRatio", 2);
     await renderWithWebgl();
     await flushRealtimeFrames();
 
-    expect(canvas()).toHaveProperty("width", 1440);
-    expect(canvas()).toHaveProperty("height", 900);
+    expect(canvas()).toHaveProperty("width", 1152);
+    expect(canvas()).toHaveProperty("height", 720);
     const frame = drawn.at(-1)!;
     expect(frame.viewport).toEqual({ width: 1440, height: 900 });
-    expect(frame.scale).toBe(1);
+    expect(frame.scale).toBe(0.8);
   });
 
   it("redraws when the page moves under it, and skips redundant draws when pinned and settled", async () => {
@@ -780,13 +780,14 @@ describe("phones", () => {
     vi.stubGlobal("devicePixelRatio", 3);
   });
 
-  it("renders below lg at a lower scale than the desktop's half resolution", async () => {
+  it("renders below lg at 0.3 × the device pixel ratio", async () => {
     await renderWithWebgl();
     await flushRealtimeFrames();
 
     const frame = drawn.at(-1)!;
-    expect(frame.scale).toBeLessThan(0.5 * 3);
-    expect(canvas()!.width).toBeLessThan(Math.round(375 * 1.5));
+    expect(frame.scale).toBeCloseTo(0.3 * 3, 9);
+    expect(canvas()!.width).toBe(Math.round(frame.viewport.width * (0.3 * 3)));
+    expect(canvas()!.height).toBe(Math.round(frame.viewport.height * (0.3 * 3)));
   });
 
   it("keeps drawing while only the fly space has left, and stops drawing once the masthead has left too", async () => {

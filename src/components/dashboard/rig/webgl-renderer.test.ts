@@ -6,13 +6,37 @@ import { standardLayouts } from "./room-fixtures";
 import { createWebglRenderer, type RigFrame } from "./webgl-renderer";
 import type { RigZones } from "./zones";
 
-function createFakeGl() {
+type FakeAllocation = {
+  width: number;
+  height: number;
+  internalFormat: number;
+  type: number;
+};
+
+type FakeDraw = {
+  pass: "bake" | "haze" | "light";
+  program: object | null;
+  fbo: object | null;
+  viewport: { x: number; y: number; width: number; height: number };
+  textures: Map<number, object | null>;
+  uniforms: Map<string, number[]>;
+};
+
+function createFakeGl(options: { floatColor?: boolean } = {}) {
   let boundFbo: object | null = null;
-  const draws: { pass: "bake" | "light"; program: object | null }[] = [];
-  let activeProgram: object | null = null;
+  let activeProgram: { sources: string[] } | null = null;
+  let activeTextureUnit = 0;
+  let boundTexture: object | null = null;
+  const draws: FakeDraw[] = [];
   const textureAllocations: { width: number; height: number }[] = [];
-  const deleted = { programs: 0, framebuffers: 0, textures: 0 };
+  const allocations = new Map<object, FakeAllocation[]>();
+  const fboTextures = new Map<object, object>();
+  const bindings = new Map<number, object | null>();
+  const viewport = { x: 0, y: 0, width: 0, height: 0 };
   const uniforms = new Map<string, number[]>();
+  const shaderSources = new Map<object, string>();
+  const deleted = { programs: 0, framebuffers: 0, textures: 0 };
+  const floatColor = options.floatColor ?? true;
 
   const gl = {
     VERTEX_SHADER: 0x8b31,
@@ -24,6 +48,7 @@ function createFakeGl() {
     COLOR_ATTACHMENT0: 0x8ce0,
     TEXTURE_2D: 0x0de1,
     TEXTURE0: 0x84c0,
+    TEXTURE1: 0x84c1,
     TEXTURE_MIN_FILTER: 0x2801,
     TEXTURE_MAG_FILTER: 0x2800,
     TEXTURE_WRAP_S: 0x2802,
@@ -32,62 +57,95 @@ function createFakeGl() {
     CLAMP_TO_EDGE: 0x812f,
     RGBA: 0x1908,
     RGBA8: 0x8058,
+    RGBA16F: 0x881a,
     UNSIGNED_BYTE: 0x1401,
+    HALF_FLOAT: 0x140b,
     BLEND: 0x0be2,
 
     createShader: () => ({}),
-    shaderSource: () => {},
+    shaderSource: (shader: object, source: string) => {
+      shaderSources.set(shader, source);
+    },
     compileShader: () => {},
     getShaderParameter: () => true,
     deleteShader: () => {},
 
-    createProgram: () => ({}),
-    attachShader: () => {},
+    createProgram: () => ({ sources: [] as string[] }),
+    attachShader: (program: { sources: string[] }, shader: object) => {
+      program.sources.push(shaderSources.get(shader) ?? "");
+    },
     linkProgram: () => {},
     getProgramParameter: () => true,
     deleteProgram: () => {
       deleted.programs += 1;
     },
-    useProgram: (program: object | null) => {
+    useProgram: (program: { sources: string[] } | null) => {
       activeProgram = program;
     },
     getUniformLocation: (_program: object, name: string) => ({ name }),
 
     createTexture: () => ({}),
-    bindTexture: () => {},
+    bindTexture: (_target: number, texture: object | null) => {
+      boundTexture = texture;
+      bindings.set(activeTextureUnit, texture);
+    },
     texParameteri: () => {},
     texImage2D: (
       _target: number,
       _level: number,
-      _internalFormat: number,
+      internalFormat: number,
       width: number,
       height: number,
+      _border: number,
+      _format: number,
+      type: number,
     ) => {
       textureAllocations.push({ width, height });
+      if (boundTexture) {
+        const list = allocations.get(boundTexture) ?? [];
+        list.push({ width, height, internalFormat, type });
+        allocations.set(boundTexture, list);
+      }
     },
     deleteTexture: () => {
       deleted.textures += 1;
     },
-    activeTexture: () => {},
+    activeTexture: (unit: number) => {
+      activeTextureUnit = unit - gl.TEXTURE0;
+    },
 
     createFramebuffer: () => ({}),
     bindFramebuffer: (_target: number, fbo: object | null) => {
       boundFbo = fbo;
     },
-    framebufferTexture2D: () => {},
+    framebufferTexture2D: (
+      _target: number,
+      _attachment: number,
+      _textureTarget: number,
+      texture: object | null,
+    ) => {
+      if (boundFbo && texture) fboTextures.set(boundFbo, texture);
+    },
     deleteFramebuffer: () => {
       deleted.framebuffers += 1;
     },
 
     disable: () => {},
-    viewport: () => {},
+    viewport: (x: number, y: number, width: number, height: number) => {
+      viewport.x = x;
+      viewport.y = y;
+      viewport.width = width;
+      viewport.height = height;
+    },
     uniform1i: (location: { name: string }, value: number) => {
       uniforms.set(location.name, [value]);
     },
     uniform1f: (location: { name: string }, value: number) => {
       uniforms.set(location.name, [value]);
     },
-    uniform2f: () => {},
+    uniform2f: (location: { name: string }, x: number, y: number) => {
+      uniforms.set(location.name, [x, y]);
+    },
     uniform2fv: (location: { name: string }, value: ArrayLike<number>) => {
       uniforms.set(location.name, Array.from(value));
     },
@@ -97,7 +155,9 @@ function createFakeGl() {
     uniform3fv: (location: { name: string }, value: ArrayLike<number>) => {
       uniforms.set(location.name, Array.from(value));
     },
-    uniform4f: () => {},
+    uniform4f: (location: { name: string }, ...value: number[]) => {
+      uniforms.set(location.name, value);
+    },
     uniform4fv: (location: { name: string }, value: ArrayLike<number>) => {
       uniforms.set(location.name, Array.from(value));
     },
@@ -106,12 +166,42 @@ function createFakeGl() {
     },
 
     drawArrays: () => {
-      draws.push({ pass: boundFbo ? "bake" : "light", program: activeProgram });
+      const source = activeProgram?.sources.join("\n") ?? "";
+      const pass = source.includes("out vec4 outMask")
+        ? "bake"
+        : source.includes("uniform sampler2D uMask")
+          ? "light"
+          : "haze";
+      draws.push({
+        pass,
+        program: activeProgram,
+        fbo: boundFbo,
+        viewport: { ...viewport },
+        textures: new Map(bindings),
+        uniforms: new Map(uniforms),
+      });
     },
-    getExtension: () => ({ loseContext: () => {} }),
+    getExtension: (name: string) => {
+      if (name === "WEBGL_lose_context") return { loseContext: () => {} };
+      if (
+        floatColor &&
+        (name === "EXT_color_buffer_float" || name === "EXT_color_buffer_half_float")
+      ) {
+        return {};
+      }
+      return null;
+    },
   };
 
-  return { gl, draws, textureAllocations, deleted, uniforms };
+  return {
+    gl,
+    draws,
+    textureAllocations,
+    allocations: (texture: object) => allocations.get(texture) ?? [],
+    fboTextures,
+    deleted,
+    uniforms,
+  };
 }
 
 function makeCanvas(width: number, height: number, gl: unknown) {
@@ -163,8 +253,11 @@ describe("WebGL renderer bake pass", () => {
     expect(renderer).not.toBeNull();
 
     renderer.draw(makeFrame(90_000));
-    expect(fake.draws.map((d) => d.pass)).toEqual(["bake", "light"]);
-    expect(fake.textureAllocations).toEqual([{ width: 720, height: 450 }]);
+    expect(fake.draws.map((d) => d.pass)).toEqual(["bake", "haze", "light"]);
+    expect(fake.textureAllocations).toEqual([
+      { width: 720, height: 450 },
+      { width: 180, height: 113 },
+    ]);
 
     // Advancing time changes state, not static room geometry: no re-bake.
     renderer.draw(makeFrame(90_500));
@@ -188,16 +281,20 @@ describe("WebGL renderer bake pass", () => {
 
     expect(fake.draws.map((d) => d.pass)).toEqual([
       "bake",
+      "haze",
       "light",
+      "haze",
       "light",
+      "haze",
       "light",
+      "haze",
       "light",
     ]);
-    expect(fake.textureAllocations).toHaveLength(1);
+    expect(fake.textureAllocations).toHaveLength(2);
     renderer.dispose();
-    expect(fake.deleted.framebuffers).toBeGreaterThanOrEqual(1);
-    expect(fake.deleted.textures).toBeGreaterThanOrEqual(1);
-    expect(fake.deleted.programs).toBeGreaterThanOrEqual(2);
+    expect(fake.deleted.framebuffers).toBeGreaterThanOrEqual(2);
+    expect(fake.deleted.textures).toBeGreaterThanOrEqual(2);
+    expect(fake.deleted.programs).toBeGreaterThanOrEqual(3);
   });
 
   it("re-bakes on resize and after context restore", () => {
@@ -213,13 +310,92 @@ describe("WebGL renderer bake pass", () => {
     canvas.height = 384;
     renderer.draw(makeFrame(91_000, { viewport: { width: 1024, height: 768 } }));
     expect(fake.draws.filter((d) => d.pass === "bake")).toHaveLength(2);
-    expect(fake.textureAllocations.at(-1)).toEqual({ width: 512, height: 384 });
+    expect(fake.textureAllocations.slice(-2)).toEqual([
+      { width: 512, height: 384 },
+      { width: 128, height: 96 },
+    ]);
 
     // Context restore rebuilds resources and re-bakes on the next draw.
     expect(renderer.restore()).toBe(true);
     renderer.draw(makeFrame(92_000, { viewport: { width: 1024, height: 768 } }));
     expect(fake.draws.filter((d) => d.pass === "bake")).toHaveLength(3);
 
+    renderer.dispose();
+  });
+});
+
+describe("WebGL renderer haze pass", () => {
+  it("draws the haze at quarter resolution in its own pass and upsamples it into the full frame", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    renderer.draw(makeFrame(90_000));
+
+    expect(fake.draws.map((d) => d.pass)).toEqual(["bake", "haze", "light"]);
+    const haze = fake.draws[1]!;
+    const light = fake.draws[2]!;
+    const hazeTexture = fake.fboTextures.get(haze.fbo!);
+
+    expect(hazeTexture).toBeDefined();
+    expect(fake.allocations(hazeTexture!)).toEqual([
+      {
+        width: 180,
+        height: 113,
+        internalFormat: fake.gl.RGBA16F,
+        type: fake.gl.HALF_FLOAT,
+      },
+    ]);
+    expect(haze.viewport).toEqual({ x: 0, y: 0, width: 180, height: 113 });
+    expect(haze.uniforms.get("uBacking")).toEqual([180, 113]);
+
+    expect(light.fbo).toBeNull();
+    expect(light.viewport).toEqual({ x: 0, y: 0, width: 720, height: 450 });
+    expect(light.uniforms.get("uBacking")).toEqual([720, 450]);
+    expect(light.textures.get(1)).toBe(hazeTexture);
+    expect(light.uniforms.get("uHazeMap")).toEqual([1]);
+
+    // Reuses the quarter-size target across frames.
+    renderer.draw(makeFrame(90_500));
+    expect(fake.draws.map((d) => d.pass)).toEqual([
+      "bake",
+      "haze",
+      "light",
+      "haze",
+      "light",
+    ]);
+    expect(fake.allocations(hazeTexture!)).toHaveLength(1);
+    renderer.dispose();
+  });
+
+  it("reallocates the quarter-res haze target when the backing store resizes", () => {
+    const fake = createFakeGl();
+    const canvas = makeCanvas(720, 450, fake.gl);
+    const renderer = createWebglRenderer(canvas)!;
+    renderer.draw(makeFrame(90_000));
+
+    canvas.width = 512;
+    canvas.height = 384;
+    renderer.draw(makeFrame(90_000, { viewport: { width: 1024, height: 768 } }));
+
+    const haze = fake.draws.filter((d) => d.pass === "haze").at(-1)!;
+    expect(haze.viewport).toEqual({ x: 0, y: 0, width: 128, height: 96 });
+    renderer.dispose();
+  });
+
+  it("falls back to a byte target when the GPU cannot render to half float", () => {
+    const fake = createFakeGl({ floatColor: false });
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    renderer.draw(makeFrame(90_000));
+
+    const haze = fake.draws.find((d) => d.pass === "haze")!;
+    const hazeTexture = fake.fboTextures.get(haze.fbo!)!;
+    expect(fake.allocations(hazeTexture)).toEqual([
+      {
+        width: 180,
+        height: 113,
+        internalFormat: fake.gl.RGBA8,
+        type: fake.gl.UNSIGNED_BYTE,
+      },
+    ]);
     renderer.dispose();
   });
 });
