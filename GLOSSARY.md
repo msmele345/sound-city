@@ -71,7 +71,7 @@ The default button style: low emphasis, square, ruled.
 _Avoid_: Secondary button, ghost button
 
 **Rig**:
-The live light show behind the For You view: a room of truss rows lined with LED strips, with fixtures hung from them and beams in haze, drawn behind the interface and capped so it never costs legibility. The one sanctioned exception to the no-glow rule. The invariants are in [docs/ux-redesign.md](docs/ux-redesign.md).
+The live light show behind the For You view: a room of truss rows lined with LED strips, with hero heads on the front rows throwing beams through the haze and lenses glowing on the rear rows, drawn behind the interface and capped so it never costs legibility. The one sanctioned exception to the no-glow rule. The invariants are in [docs/ux-redesign.md](docs/ux-redesign.md).
 _Avoid_: Visualizer, background animation, effects
 
 **Look**:
@@ -87,6 +87,17 @@ One lateral truss across the rig's room at a fixed depth, numbered from the fron
 **Strip**:
 The LED line along a truss row's lower chord, lit in the look's strip color. Spines carry no strip. Each row's strip goes dark with its row in a rolling dark change.
 _Avoid_: Slab, light bar, panel
+
+**Hero head**:
+A moving head hung from one of the front truss rows (the front two at `lg` and up, the front one below) that throws a long beam the full height of the viewport. Each head carries its own pan, tilt and intensity, and goes dark with its row in a rolling dark change.
+_Avoid_: Spotlight
+
+**Lens**:
+A head on a rear truss row, drawn as a glowing point in the haze with a short soft cone and no long throw. Lenses fade toward the haze color with depth and chase from the front row to the back, one step per bar.
+
+**Haze**:
+The atmosphere in the rig's room, in the look's room color. Two layers drift at different speeds (a larger near layer over 32 bars, a finer far layer over 64), and haze shows only where light falls on it.
+_Avoid_: Fog effect, smoke
 
 **Dark change**:
 A fixture changing color at zero intensity, so no color is ever blended. A **rolling** dark change travels from the front truss row to the back, half a bar per row, while the room's haze crossfades through neutral underneath.
@@ -104,4 +115,4 @@ The listener's switch for the rig: a toggle in the For You masthead, on by defau
 _Avoid_: Light show toggle, effects switch
 
 **House lights**:
-The rig's parked, dim state when Lights is off: the bare truss rows and spines at 15% in cold white, with no strips, bars, beams or haze.
+The rig's parked, dim state when Lights is off: the bare truss rows and spines at 15% in cold white, with no strips, bars, hero heads, lenses or haze.

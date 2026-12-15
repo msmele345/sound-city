@@ -32,16 +32,50 @@ export type Strip = {
   depth: number;
 };
 
+/** A moving head on a hero row (a front truss row). `index` runs 0..7, left to right. */
+export type Head = {
+  row: number;
+  index: number;
+  x: number;
+  y: number;
+  /** The row's perspective scale. */
+  scale: number;
+};
+
+/** A head on a row without hero heads: a glowing point, front to back by row. */
+export type Lens = {
+  row: number;
+  index: number;
+  x: number;
+  y: number;
+  scale: number;
+  /** The row's normalized depth, for aerial perspective. */
+  depth: number;
+};
+
 export type RoomGeometry = {
   vanish: Point;
   rows: readonly TrussRow[];
   spines: readonly Spine[];
   strips: readonly Strip[];
+  /** Hero heads: 16 at `lg` and up (row 0 then row 1), 8 below (row 0). */
+  heads: readonly Head[];
+  /** Lenses on every other row: 8 per row, front to back. */
+  lenses: readonly Lens[];
   isDesktop: boolean;
 };
 
 export const maxRoomRows = 6;
 export const maxRoomSpines = 7;
+export const headsPerRow = 8;
+export const lensesPerRow = 8;
+export const maxRoomHeads = 2 * headsPerRow;
+export const maxRoomLenses = 4 * lensesPerRow;
+
+/** How many front truss rows carry hero heads. */
+export function heroRowCount(isDesktop: boolean) {
+  return isDesktop ? 2 : 1;
+}
 
 const desktopRowCount = maxRoomRows;
 const phoneRowCount = 4;
@@ -50,6 +84,11 @@ const phoneSpineCount = 5;
 /** A truss row's half-height at the front plane, and the least it thins to in the distance. */
 const chordHalfHeightPx = 5.2;
 const chordHalfHeightMinPx = 1.4;
+/** Heads keep this far from the viewport edges, since the front rows overhang them. */
+const headEdgeMarginPx = 24;
+/** How far a head or lens hangs below its row's lower chord, at the front plane. */
+const headHangPx = 4;
+const lensHangPx = 3;
 const desktopZStep = 0.45;
 const phoneZStep = 0.55;
 
@@ -131,5 +170,39 @@ export function computeRoom(
     depth: row.depth,
   }));
 
-  return { vanish, rows, spines, strips, isDesktop };
+  const heroRows = heroRowCount(isDesktop);
+  const evenly = (from: number, to: number, index: number) =>
+    from + (to - from) * ((index + 0.5) / headsPerRow);
+
+  const heads: Head[] = [];
+  const lenses: Lens[] = [];
+  for (const row of rows) {
+    const hangY = row.y + row.halfChord;
+    if (row.index < heroRows) {
+      const from = Math.max(row.left, headEdgeMarginPx);
+      const to = Math.min(row.right, viewport.width - headEdgeMarginPx);
+      for (let index = 0; index < headsPerRow; index += 1) {
+        heads.push({
+          row: row.index,
+          index,
+          x: evenly(from, to, index),
+          y: hangY + headHangPx * row.scale,
+          scale: row.scale,
+        });
+      }
+    } else {
+      for (let index = 0; index < lensesPerRow; index += 1) {
+        lenses.push({
+          row: row.index,
+          index,
+          x: evenly(row.left, row.right, index),
+          y: hangY + lensHangPx * row.scale,
+          scale: row.scale,
+          depth: row.depth,
+        });
+      }
+    }
+  }
+
+  return { vanish, rows, spines, strips, heads, lenses, isDesktop };
 }

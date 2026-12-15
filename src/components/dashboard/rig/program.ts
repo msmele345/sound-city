@@ -7,6 +7,7 @@ import {
   type LookId,
   type Oklch,
 } from "./looks";
+import { headsPerRow, lensesPerRow, maxRoomHeads } from "./room";
 
 /** 128 BPM phrase clock: 1 beat = 468.75 ms, 1 bar = 1.875 s. */
 const bpm = 128;
@@ -32,36 +33,43 @@ const rollStaggerBars = 0.5;
 const rollFallBars = 2;
 const rollHoldBars = 0.5;
 const rollRiseBars = 2;
-const phrase8Ms = barMs * 8;
 const phrase16Ms = barMs * 16;
-const hazeDriftPeriodMs = barMs * 32; // 60 s, divides the 1080 s cycle 18 times
+/** The near haze layer drifts once per 32 bars (60 s), the far layer once per 64 (120 s). Both divide the 1080 s cycle. */
+const nearHazePeriodMs = barMs * 32;
+const farHazePeriodMs = barMs * 64;
 
 /** House lights: bare truss rows and spines under work light. */
 const houseStructureLevel = 0.15;
 
-/** 6 truss rows front to back (phones use the first 4), 8 lenses per row. */
+/** 6 truss rows front to back (phones use the first 4). */
 const rowCount = 6;
-const zeroLenses: readonly number[] = [0, 0, 0, 0, 0, 0, 0, 0];
+const zeroLenses: readonly number[] = Array(lensesPerRow).fill(0);
+const fullLenses: readonly number[] = Array(lensesPerRow).fill(1);
+
+/** The state always carries every hero head: the front two rows, 8 each. */
+const headCount = maxRoomHeads;
 
 /** 4 bars per side (outer to inner), symmetrical left and right. */
 const barsPerSide = 4;
 /**
- * 8-bar step chase per LED bar: rises over 2 bars, holds at peak for 1 full bar
- * (1.875 s), falls over 2 bars, and rests for 3 bars. Holding at peak and trough
- * keeps brightness reversals well outside any 1 s flash window.
+ * 8-bar step chase, shared by the LED bars and the lenses: rises over 2 bars,
+ * holds at peak for 1 full bar (1.875 s), falls over 2 bars, and rests for 3
+ * bars. Holding at peak and trough keeps brightness reversals well outside any
+ * 1 s flash window.
  */
-const barChaseSteps = [0.35, 0.68, 1, 1, 0.68, 0.35, 0.35, 0.35] as const;
+const chaseSteps = [0.35, 0.68, 1, 1, 0.68, 0.35, 0.35, 0.35] as const;
 
-/** 7 beams per fan (left bank then right bank), crossing in a V. */
-const beamsPerSide = 7;
-const radToDeg = 180 / Math.PI;
-const fanBasePanDeg = 0.5 * radToDeg;
-const fanSpreadDeg = 0.13 * radToDeg;
-// Sweep between 13.6° and 28.6° across 8 bars (15° travel, max speed ~1.6°/s,
-// cap 12°/s) so the fans cross inward without grazing narrow phone gutters.
-const beamPanCenterOffsetDeg = -7.5;
-const beamPanSwingDeg = 7.5;
-const beamTiltSwingDeg = 12; // 0°..12° across 8 bars (max speed ~1.3°/s, cap 12°/s)
+/**
+ * One chase level at `barIndex` steps into the table, smoothed with a cosine
+ * ease across the bar so the level only changes on bar boundaries.
+ */
+function chaseLevel(barIndex: number, barEase: number) {
+  const stepCount = chaseSteps.length;
+  const step = ((barIndex % stepCount) + stepCount) % stepCount;
+  const from = chaseSteps[step]!;
+  const to = chaseSteps[(step + 1) % stepCount]!;
+  return from + (to - from) * barEase;
+}
 
 const cosineEase = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * t);
 
@@ -97,18 +105,25 @@ export function pinnedEpochMs(
 /** `show` is the moving broadcast program; `still` is a lit resting room; `house` is parked. */
 export type RigMode = "show" | "still" | "house";
 
-export type BeamState = {
-  /** Horizontal sweep angle in degrees (positive points right from vertical). */
+/** One hero head's pose and light. Pan and tilt are in degrees. */
+export type HeadState = {
+  /** Degrees from straight down; positive points right. */
   pan: number;
-  /** Vertical tilt in degrees. */
+  /** Degrees of tilt. */
   tilt: number;
-  /** Beam intensity, 0..1. */
+  /** Beam intensity, 0..1, including the head's row level. */
   intensity: number;
+  /** 0..1: how far the beam has gathered toward a shared point. */
+  converge: number;
 };
 
 export type RigRowState = {
   colors: FixtureColors;
   level: number;
+  /**
+   * 8 lens levels, 0..1, left to right. The row's `level` multiplies them, as
+   * it does the strip.
+   */
   lenses: readonly number[];
   batten: number;
 };
@@ -128,16 +143,20 @@ export type RigState = {
   strips: { level: number };
   /** 8 intensities: 4 left (outer to inner), then 4 right (outer to inner). */
   bars: readonly number[];
-  /** 14 beams: 7 left fan, then 7 right fan. */
-  beams: readonly BeamState[];
-  haze: { density: number; drift: number };
+  /** 16 hero heads: the front row left to right, then the second row. Phones use the first 8. */
+  heads: readonly HeadState[];
+  /**
+   * Two haze layers, each drifting once around a closed path: `nearDrift` over
+   * 32 bars and `farDrift` over 64, both 0 to 1 of a turn.
+   */
+  haze: { density: number; nearDrift: number; farDrift: number };
 };
 
-function makeRows(colors: FixtureColors, level: number): RigRowState[] {
+function makeRows(colors: FixtureColors, level: number, lenses: readonly number[]): RigRowState[] {
   return Array.from({ length: rowCount }, () => ({
     colors,
     level,
-    lenses: zeroLenses,
+    lenses,
     batten: 0,
   }));
 }
@@ -165,56 +184,59 @@ function rollOf(row: number, sinceWindowMs: number) {
   return { level: 1, isNew: true };
 }
 
-function makeRollingRows(current: Look, next: Look, sinceWindowMs: number): RigRowState[] {
+function makeRollingRows(
+  current: Look,
+  next: Look,
+  sinceWindowMs: number,
+  lensChase: (row: number) => number,
+): RigRowState[] {
   return Array.from({ length: rowCount }, (_, row) => {
     const { level, isNew } = rollOf(row, sinceWindowMs);
     return {
       colors: (isNew ? next : current).fixtures,
       level,
-      lenses: zeroLenses,
+      lenses: Array(lensesPerRow).fill(lensChase(row)),
       batten: 0,
     };
   });
 }
 
-function makeBeams(panDeltaDeg: number, tiltDeg: number, intensity: number): BeamState[] {
-  const beams: BeamState[] = [];
-  for (let side = 0; side < 2; side += 1) {
-    const sign = side === 0 ? 1 : -1;
-    const basePan = sign * fanBasePanDeg + sign * panDeltaDeg;
-    for (let i = 0; i < beamsPerSide; i += 1) {
-      beams.push({
-        pan: basePan + (i - 3) * fanSpreadDeg,
-        tilt: tiltDeg,
-        intensity,
-      });
-    }
-  }
-  return beams;
+/**
+ * Each head's fixed pose, a pure function of its index. The front row fans
+ * outward and the second row crosses inward, so no two heads point alike.
+ */
+function headPose(index: number): Pick<HeadState, "pan" | "tilt"> {
+  const slot = (index % headsPerRow) - (headsPerRow - 1) / 2;
+  return index < headsPerRow
+    ? { pan: slot * 5, tilt: 8 }
+    : { pan: -slot * 3, tilt: 16 };
+}
+
+const headPoses = Array.from({ length: headCount }, (_, index) => headPose(index));
+
+/** Every head at its pose, lit to `intensityOf(headIndex)`. */
+function makeHeads(intensityOf: (index: number) => number): HeadState[] {
+  return headPoses.map((pose, index) => ({
+    ...pose,
+    intensity: intensityOf(index),
+    converge: 0,
+  }));
 }
 
 function showBarsAt(programMs: number): number[] {
   const barIndex = Math.floor(programMs / barMs);
-  const barFrac = (programMs % barMs) / barMs;
-  const ease = cosineEase(barFrac);
-  const stepCount = barChaseSteps.length;
+  const ease = cosineEase((programMs % barMs) / barMs);
   const side: number[] = [];
   for (let i = 0; i < barsPerSide; i += 1) {
     // Space adjacent bars by 2 steps in the 8-bar table so one peak always walks
     // cleanly across the wall and total gutter light stays steady.
-    const step = (((barIndex - 2 * i) % stepCount) + stepCount) % stepCount;
-    const nextStep = (step + 1) % stepCount;
-    const from = barChaseSteps[step]!;
-    const to = barChaseSteps[nextStep]!;
-    side.push(from + (to - from) * ease);
+    side.push(chaseLevel(barIndex - 2 * i, ease));
   }
   return [...side, ...side];
 }
 
 const fullBars: readonly number[] = [1, 1, 1, 1, 1, 1, 1, 1];
 const zeroBars: readonly number[] = [0, 0, 0, 0, 0, 0, 0, 0];
-const stillBeams: readonly BeamState[] = makeBeams(0, 0, 1);
-const zeroBeams: readonly BeamState[] = makeBeams(0, 0, 0);
 
 /**
  * What the rig shows at a wall-clock time. Pure: the same time and mode give
@@ -230,12 +252,12 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
     return {
       look: { current: current.id, next: next.id, change: 0 },
       room: { ...current.room, backWallLevel: 1 },
-      rows: makeRows(current.fixtures, 1),
+      rows: makeRows(current.fixtures, 1, fullLenses),
       structure: { level: 0, color: workLightColor },
       strips: { level: 1 },
       bars: fullBars,
-      beams: stillBeams,
-      haze: { density: 1, drift: 0 },
+      heads: makeHeads(() => 1),
+      haze: { density: 1, nearDrift: 0, farDrift: 0 },
     };
   }
 
@@ -243,19 +265,24 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
     return {
       look: { current: current.id, next: next.id, change: 0 },
       room: { ...current.room, backWallLevel: 0 },
-      rows: makeRows(current.fixtures, 0),
+      rows: makeRows(current.fixtures, 0, zeroLenses),
       structure: { level: houseStructureLevel, color: workLightColor },
       strips: { level: 0 },
       bars: zeroBars,
-      beams: zeroBeams,
-      haze: { density: 0, drift: 0 },
+      heads: makeHeads(() => 0),
+      haze: { density: 0, nearDrift: 0, farDrift: 0 },
     };
   }
 
   const windowMs = programMs % lookWindowMs;
   const change = windowMs < changeStartMs ? 0 : (windowMs - changeStartMs) / changeMs;
   const roomMix = cosineEase(change);
-  const rows = makeRollingRows(current, next, windowMs);
+  // Row k trails row k - 1 by one step, so the peak travels front to back one row per bar.
+  const barIndex = Math.floor(programMs / barMs);
+  const barEase = cosineEase((programMs % barMs) / barMs);
+  const rows = makeRollingRows(current, next, windowMs, (row) =>
+    chaseLevel(barIndex - row, barEase),
+  );
   const frontLevel = rows[0]!.level;
   const room = {
     haze: interpolateViaNeutral(current.room.haze, next.room.haze, roomMix),
@@ -264,7 +291,6 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
 
   const phase16 = (programMs % phrase16Ms) / phrase16Ms;
   const breath16 = 0.5 - 0.5 * Math.cos(2 * Math.PI * phase16);
-  const panWave = Math.cos((Math.PI * programMs) / phrase8Ms);
 
   return {
     look: { current: current.id, next: next.id, change },
@@ -272,17 +298,15 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
     rows,
     structure: { level: 0, color: workLightColor },
     strips: { level: 0.65 + 0.35 * breath16 },
-    // Round one's bars and beams stand in for the front row's fixtures until the
-    // battens and heads replace them, so they go dark with it.
+    // Round one's bars stand in for the front row's battens until the battens
+    // replace them, so they go dark with the front row.
     bars: showBarsAt(programMs).map((level) => level * frontLevel),
-    beams: makeBeams(
-      beamPanCenterOffsetDeg + beamPanSwingDeg * panWave,
-      beamTiltSwingDeg * breath16,
-      (0.84 + 0.16 * (1 - breath16)) * frontLevel,
-    ),
+    // A head goes dark with its row in the rolling dark change.
+    heads: makeHeads((index) => rows[Math.floor(index / headsPerRow)]!.level),
     haze: {
       density: 0.86 + 0.14 * breath16,
-      drift: (programMs % hazeDriftPeriodMs) / hazeDriftPeriodMs,
+      nearDrift: (programMs % nearHazePeriodMs) / nearHazePeriodMs,
+      farDrift: (programMs % farHazePeriodMs) / farHazePeriodMs,
     },
   };
 }
@@ -322,7 +346,7 @@ export function mixWithHouse(
       level: sw > 0 ? show.strips.level : house.strips.level,
     },
     bars: show.bars.map((level) => level * sw),
-    beams: show.beams.map((beam) => ({ ...beam, intensity: beam.intensity * sw })),
-    haze: { density: show.haze.density * sw, drift: show.haze.drift },
+    heads: show.heads.map((head) => ({ ...head, intensity: head.intensity * sw })),
+    haze: { ...show.haze, density: show.haze.density * sw },
   };
 }

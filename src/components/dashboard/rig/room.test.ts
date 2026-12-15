@@ -1,4 +1,4 @@
-import { computeRoom } from "./room";
+import { computeRoom, heroRowCount, maxRoomHeads, maxRoomLenses } from "./room";
 import type { RigZones } from "./zones";
 
 const desktopViewport = { width: 1440, height: 900 };
@@ -186,5 +186,103 @@ describe("room geometry", () => {
     expect(room.vanish.y).toBeGreaterThan(desktopZones.stageBottom);
     expect(room.rows).toHaveLength(6);
     expect(room.strips).toHaveLength(6);
+  });
+});
+
+describe("hero heads and lenses", () => {
+  const cases = [
+    { label: "1440x900", viewport: desktopViewport, zones: desktopZones, heroRows: 2, lensRows: [2, 3, 4, 5] },
+    { label: "1024x768", viewport: laptopViewport, zones: laptopZones, heroRows: 2, lensRows: [2, 3, 4, 5] },
+    { label: "375x812", viewport: phoneViewport, zones: phoneZones, heroRows: 1, lensRows: [1, 2, 3] },
+  ];
+
+  it("hangs 8 hero heads on each of the front two rows at lg and up, and on the front row alone below", () => {
+    for (const { label, viewport, zones, heroRows } of cases) {
+      const room = computeRoom(viewport, zones);
+
+      expect(heroRowCount(room.isDesktop), label).toBe(heroRows);
+      expect(room.heads, label).toHaveLength(8 * heroRows);
+      expect(room.heads.length, label).toBeLessThanOrEqual(maxRoomHeads);
+      expect(maxRoomHeads).toBe(16);
+      for (let row = 0; row < heroRows; row += 1) {
+        const inRow = room.heads.filter((head) => head.row === row);
+        expect(inRow.map((head) => head.index), `${label} row ${row}`).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+      }
+    }
+  });
+
+  it("orders each row's heads left to right, all on screen", () => {
+    for (const { label, viewport, zones } of cases) {
+      const room = computeRoom(viewport, zones);
+      for (const head of room.heads) {
+        expect(head.x, `${label} row ${head.row} head ${head.index} on screen`).toBeGreaterThan(0);
+        expect(head.x, `${label} row ${head.row} head ${head.index} on screen`).toBeLessThan(viewport.width);
+        if (head.index > 0) {
+          const left = room.heads.find((h) => h.row === head.row && h.index === head.index - 1)!;
+          expect(head.x, `${label} row ${head.row} head ${head.index}`).toBeGreaterThan(left.x);
+        }
+      }
+    }
+  });
+
+  it("spaces a row's heads evenly across the part of the row that shows", () => {
+    for (const { label, viewport, zones } of cases) {
+      const room = computeRoom(viewport, zones);
+      for (const row of new Set(room.heads.map((head) => head.row))) {
+        const xs = room.heads.filter((head) => head.row === row).map((head) => head.x);
+        const gaps = xs.slice(1).map((x, i) => x - xs[i]!);
+        for (const gap of gaps) expect(gap, `${label} row ${row}`).toBeCloseTo(gaps[0]!, 6);
+      }
+    }
+  });
+
+  it("hangs each head just under its row's lower chord, at the row's scale", () => {
+    for (const { label, viewport, zones } of cases) {
+      const room = computeRoom(viewport, zones);
+      for (const head of room.heads) {
+        const row = room.rows[head.row]!;
+        expect(head.y, `${label} row ${head.row}`).toBeGreaterThan(row.y + row.halfChord);
+        expect(head.y, `${label} row ${head.row}`).toBeLessThan(row.y + row.halfChord + 12);
+        expect(head.scale).toBe(row.scale);
+      }
+    }
+  });
+
+  it("makes every head on a row without hero heads a lens: 32 at lg and up, 24 below", () => {
+    for (const { label, viewport, zones, lensRows } of cases) {
+      const room = computeRoom(viewport, zones);
+
+      expect(room.lenses, label).toHaveLength(8 * lensRows.length);
+      expect(room.lenses.length, label).toBeLessThanOrEqual(maxRoomLenses);
+      expect(maxRoomLenses).toBe(32);
+      expect([...new Set(room.lenses.map((lens) => lens.row))], label).toEqual(lensRows);
+
+      const heroRows = new Set(room.heads.map((head) => head.row));
+      for (const lens of room.lenses) expect(heroRows.has(lens.row), label).toBe(false);
+    }
+  });
+
+  it("hangs each lens under its row's lower chord, left to right across the whole row, deeper and smaller toward the back", () => {
+    for (const { label, viewport, zones } of cases) {
+      const room = computeRoom(viewport, zones);
+      let previous: (typeof room.lenses)[number] | null = null;
+      for (const lens of room.lenses) {
+        const row = room.rows[lens.row]!;
+        expect(lens.y, `${label} row ${lens.row}`).toBeGreaterThan(row.y + row.halfChord);
+        expect(lens.y, `${label} row ${lens.row}`).toBeLessThan(row.y + row.halfChord + 12);
+        expect(lens.x, `${label} row ${lens.row}`).toBeGreaterThan(row.left);
+        expect(lens.x, `${label} row ${lens.row}`).toBeLessThan(row.right);
+        expect(lens.x, `${label} row ${lens.row} on screen`).toBeGreaterThan(0);
+        expect(lens.x, `${label} row ${lens.row} on screen`).toBeLessThan(viewport.width);
+        expect(lens.depth).toBe(row.depth);
+        expect(lens.scale).toBe(row.scale);
+        if (previous && previous.row === lens.row) expect(lens.x).toBeGreaterThan(previous.x);
+        if (previous && previous.row !== lens.row) {
+          expect(lens.depth, `${label} row ${lens.row} deeper`).toBeGreaterThan(previous.depth);
+          expect(lens.scale, `${label} row ${lens.row} smaller`).toBeLessThan(previous.scale);
+        }
+        previous = lens;
+      }
+    }
   });
 });

@@ -278,7 +278,9 @@ describe("what the renderer is asked to draw", () => {
     expect(frame.state.look.current).toBe("red-room");
     expect(frame.state.strips.level).toBeGreaterThan(0.5);
     expect(frame.state.room.backWallLevel).toBeGreaterThan(0.5);
-    expect(frame.state.beams.every((b) => b.intensity > 0.5)).toBe(true);
+    expect(frame.state.heads).toHaveLength(16);
+    expect(frame.state.heads.every((head) => head.intensity > 0.5)).toBe(true);
+    expect(frame.state.rows.every((row) => row.lenses.every((lens) => lens > 0))).toBe(true);
     expect(frame.state.bars.every((level) => level > 0)).toBe(true);
   });
 
@@ -295,7 +297,8 @@ describe("what the renderer is asked to draw", () => {
     expect(state.strips.level).toBe(0);
     expect(state.room.backWallLevel).toBe(0);
     expect(state.rows.every((row) => row.level === 0)).toBe(true);
-    expect(state.beams.every((b) => b.intensity === 0)).toBe(true);
+    expect(state.heads.every((head) => head.intensity === 0)).toBe(true);
+    expect(state.rows.every((row) => row.lenses.every((lens) => lens === 0))).toBe(true);
     expect(state.bars.every((level) => level === 0)).toBe(true);
     expect(state.haze.density).toBe(0);
     expect(master).toBe(1);
@@ -386,8 +389,9 @@ describe("moving show loop, hidden tab, and reduced motion", () => {
 
     expect(drawn.length).toBeLessThanOrEqual(30);
     expect(drawn.length).toBeGreaterThanOrEqual(20);
-    // Live broadcast time actually moved the beams across the second.
-    expect(drawn.at(-1)!.state.beams[0]!.pan).not.toBe(drawn[0]!.state.beams[0]!.pan);
+    // Live broadcast time actually moved the haze across the second.
+    expect(drawn.at(-1)!.state.haze.nearDrift).not.toBe(drawn[0]!.state.haze.nearDrift);
+    expect(drawn.at(-1)!.state.haze.farDrift).not.toBe(drawn[0]!.state.haze.farDrift);
   });
 
   it("stops rendering when the tab is hidden and jumps to current broadcast time on return", async () => {
@@ -438,7 +442,9 @@ describe("moving show loop, hidden tab, and reduced motion", () => {
     expect(frame.state.strips.level).toBe(1);
     expect(frame.state.room.backWallLevel).toBe(1);
     expect(frame.state.bars).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
-    expect(frame.state.haze).toEqual({ density: 1, drift: 0 });
+    expect(frame.state.haze).toEqual({ density: 1, nearDrift: 0, farDrift: 0 });
+    expect(frame.state.heads.every((head) => head.intensity === 1)).toBe(true);
+    expect(frame.state.rows.every((row) => row.lenses.every((lens) => lens === 1))).toBe(true);
     expect(rigLayer()).toHaveAttribute("data-rig-mode", "still");
 
     // Scrolling updates zone measurements without starting a loop.
@@ -496,7 +502,8 @@ describe("moving show loop, hidden tab, and reduced motion", () => {
     expect(queue.size).toBe(0);
     expect(rigLayer()).toHaveAttribute("data-rig-mode", "still");
     expect(drawn.at(-1)!.state.strips.level).toBe(1);
-    expect(drawn.at(-1)!.state.haze.drift).toBe(0);
+    expect(drawn.at(-1)!.state.haze.nearDrift).toBe(0);
+    expect(drawn.at(-1)!.state.haze.farDrift).toBe(0);
 
     // Turn reduce motion OFF: moving loop resumes immediately, already lit.
     now += 5000;
@@ -505,7 +512,8 @@ describe("moving show loop, hidden tab, and reduced motion", () => {
     expect(queue.size).toBeGreaterThan(0);
     await runFrame(7500);
     expect(drawn.at(-1)!.master).toBe(1);
-    expect(drawn.at(-1)!.state.haze.drift).toBeGreaterThan(0);
+    expect(drawn.at(-1)!.state.haze.nearDrift).toBeGreaterThan(0);
+    expect(drawn.at(-1)!.state.haze.farDrift).toBeGreaterThan(0);
   });
 });
 
@@ -554,7 +562,8 @@ describe("arrival and Lights easing", () => {
     expect(parked.state.strips.level).toBe(0);
     expect(parked.state.room.backWallLevel).toBe(0);
     expect(parked.state.bars.every((level) => level === 0)).toBe(true);
-    expect(parked.state.beams.every((b) => b.intensity === 0)).toBe(true);
+    expect(parked.state.heads.every((head) => head.intensity === 0)).toBe(true);
+    expect(parked.state.rows.every((row) => row.lenses.every((lens) => lens === 0))).toBe(true);
     expect(parked.state.haze.density).toBe(0);
     expect(queue.size).toBe(0);
   });
@@ -579,7 +588,7 @@ describe("arrival and Lights easing", () => {
       await runFrame(t);
     }
 
-    const beamLevels = drawn.map((f) => f.state.beams[0]!.intensity);
+    const beamLevels = drawn.map((f) => f.state.heads[0]!.intensity);
     const stripLight = drawn.map(
       (f) => f.state.rows[0]!.level * f.state.strips.level + f.state.structure.level,
     );
@@ -600,7 +609,7 @@ describe("arrival and Lights easing", () => {
     const midArrival = drawn.at(-1)!;
     expect(midArrival.master).toBeGreaterThan(0);
     expect(midArrival.master).toBeLessThan(0.4);
-    const startBeam = midArrival.state.beams[0]!.intensity * midArrival.master;
+    const startBeam = midArrival.state.heads[0]!.intensity * midArrival.master;
     drawn.length = 0;
 
     await user.click(screen.getByRole("button", { name: "Lights" }));
@@ -608,7 +617,7 @@ describe("arrival and Lights easing", () => {
       await runFrame(t);
     }
 
-    const effectiveBeams = drawn.map((f) => f.state.beams[0]!.intensity * f.master);
+    const effectiveBeams = drawn.map((f) => f.state.heads[0]!.intensity * f.master);
     expect(effectiveBeams[0]).toBeCloseTo(startBeam, 6);
     expect(effectiveBeams.at(-1)).toBe(0);
     // Strictly non-increasing: never surges upward before dropping to 0.
@@ -645,7 +654,7 @@ describe("arrival and Lights easing", () => {
 
     const resumed = drawn.at(-1)!;
     expect(resumed.master).toBe(1);
-    expect(resumed.state.beams[0]!.intensity).toBeGreaterThan(0.8);
+    expect(resumed.state.heads[0]!.intensity).toBeGreaterThan(0.8);
   });
 
   it("switches Lights off and back on in one step with no animation loop under reduced motion", async () => {
@@ -660,14 +669,17 @@ describe("arrival and Lights easing", () => {
     expect(queue.size).toBe(0);
     expect(drawn.at(-1)!.state.structure.level).toBe(0.15);
     expect(drawn.at(-1)!.state.strips.level).toBe(0);
-    expect(drawn.at(-1)!.state.beams.every((b) => b.intensity === 0)).toBe(true);
+    expect(drawn.at(-1)!.state.heads.every((head) => head.intensity === 0)).toBe(true);
+    expect(drawn.at(-1)!.state.rows.every((row) => row.lenses.every((lens) => lens === 0))).toBe(true);
+    expect(drawn.at(-1)!.state.haze.density).toBe(0);
 
     await user.click(screen.getByRole("button", { name: "Lights" }));
     expect(rafCalls).toBe(0);
     expect(queue.size).toBe(0);
     expect(drawn.at(-1)!.state.structure.level).toBe(0);
     expect(drawn.at(-1)!.state.strips.level).toBe(1);
-    expect(drawn.at(-1)!.state.beams.every((b) => b.intensity === 1)).toBe(true);
+    expect(drawn.at(-1)!.state.heads.every((head) => head.intensity === 1)).toBe(true);
+    expect(drawn.at(-1)!.state.rows.every((row) => row.lenses.every((lens) => lens === 1))).toBe(true);
   });
 });
 

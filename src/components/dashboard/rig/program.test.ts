@@ -120,14 +120,17 @@ describe("rig state modes and periodicity", () => {
       for (const row of atStart.rows) {
         expect(row.colors).toEqual(look.fixtures);
         expect(row.level).toBe(1);
-        expect(row.lenses).toHaveLength(8);
       }
       expect(atStart.structure.level).toBe(0);
       expect(atStart.strips.level).toBe(1);
       expect(atStart.bars).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
-      expect(atStart.beams.length).toBeGreaterThanOrEqual(12);
-      expect(atStart.beams.every((b) => b.intensity === 1)).toBe(true);
-      expect(atStart.haze).toEqual({ density: 1, drift: 0 });
+      expect(atStart.heads).toHaveLength(16);
+      for (const head of atStart.heads) {
+        expect(head.intensity).toBe(1);
+        expect(head.converge).toBe(0);
+      }
+      for (const row of atStart.rows) expect(row.lenses).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+      expect(atStart.haze).toEqual({ density: 1, nearDrift: 0, farDrift: 0 });
       expect(atMid).toEqual(atStart);
       expect(inChange).toEqual(atStart);
       expect(atLastBar).toEqual(atStart);
@@ -154,8 +157,10 @@ describe("rig state modes and periodicity", () => {
       expect(state.rows).toHaveLength(6);
       expect(state.rows.every((row) => row.level === 0)).toBe(true);
       expect(state.bars).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
-      expect(state.beams.every((b) => b.intensity === 0)).toBe(true);
-      expect(state.haze.density).toBe(0);
+      expect(state.heads).toHaveLength(16);
+      expect(state.heads.every((head) => head.intensity === 0)).toBe(true);
+      expect(state.rows.every((row) => row.lenses.every((lens) => lens === 0))).toBe(true);
+      expect(state.haze).toEqual({ density: 0, nearDrift: 0, farDrift: 0 });
     }
   });
 
@@ -172,10 +177,13 @@ describe("rig state modes and periodicity", () => {
     expect(mid.rows.every((row) => row.level === 0.5)).toBe(true);
     expect(mid.room.backWallLevel).toBeCloseTo(show.room.backWallLevel * 0.5, 6);
     expect(mid.bars).toEqual(show.bars.map((v) => v * 0.5));
-    expect(mid.beams.map((b) => b.intensity)).toEqual(
-      show.beams.map((b) => b.intensity * 0.5),
+    expect(mid.heads.map((head) => head.intensity)).toEqual(
+      show.heads.map((head) => head.intensity * 0.5),
     );
+    expect(mid.rows.map((row) => row.lenses)).toEqual(show.rows.map((row) => row.lenses));
     expect(mid.haze.density).toBeCloseTo(show.haze.density * 0.5, 6);
+    expect(mid.haze.nearDrift).toBe(show.haze.nearDrift);
+    expect(mid.haze.farDrift).toBe(show.haze.farDrift);
 
     // Effective strip output (row level * strip level + structure work light) stays strictly
     // monotonic and never dips below 0.15 across the entire transition.
@@ -400,18 +408,31 @@ describe("rolling dark change", () => {
     expect(state.rows[5]!.colors.strips).toEqual(old.fixtures.strips);
   });
 
-  it("takes the front-row bars and beams dark with the front row", () => {
+  it("takes the front-row bars dark with the front row", () => {
     const dark = rigStateAt(90 * barMs, "show");
     expect(dark.rows[0]!.level).toBe(0);
     expect(dark.bars.every((level) => level === 0)).toBe(true);
-    expect(dark.beams.every((beam) => beam.intensity === 0)).toBe(true);
 
     const half = rigStateAt(89 * barMs, "show");
     expect(half.rows[0]!.level).toBeCloseTo(0.5, 9);
     const before = rigStateAt(87 * barMs, "show");
     expect(before.rows[0]!.level).toBe(1);
     expect(before.bars.some((level) => level > 0)).toBe(true);
-    expect(before.beams.every((beam) => beam.intensity > 0.8)).toBe(true);
+  });
+
+  it("takes each hero head dark with its own row: the front row's heads before the second row's", () => {
+    // 90 bars in: row 0 is dark, row 1 (half a bar behind) is still fading down.
+    const state = rigStateAt(90 * barMs, "show");
+    expect(state.rows[0]!.level).toBe(0);
+    expect(state.rows[1]!.level).toBeGreaterThan(0);
+
+    state.heads.slice(0, 8).forEach((head, i) => expect(head.intensity, `head ${i}`).toBe(0));
+    state.heads.slice(8).forEach((head, i) => {
+      expect(head.intensity, `head ${8 + i}`).toBe(state.rows[1]!.level);
+    });
+
+    const before = rigStateAt(87 * barMs, "show");
+    expect(before.heads.every((head) => head.intensity === 1)).toBe(true);
   });
 });
 
@@ -426,34 +447,92 @@ describe("phrase clock choreography", () => {
     expect(rigStateAt(phrase16Ms + phrase8Ms, "show").strips.level).toBeCloseTo(mid, 6);
   });
 
-  it("starts and ends beam pan and tilt sweeps on 8-bar boundaries", () => {
-    const eps = 50; // ms around boundary
-    for (let phrase = 0; phrase < 8; phrase += 1) {
-      const boundary = phrase * phrase8Ms;
-      const before = rigStateAt(boundary - eps, "show").beams;
-      const at = rigStateAt(boundary, "show").beams;
-      const after = rigStateAt(boundary + eps, "show").beams;
-
-      for (let i = 0; i < at.length; i += 1) {
-        // Turning point (zero velocity): pan and tilt are locally symmetric around each 8-bar boundary.
-        expect(after[i]!.pan).toBeCloseTo(before[i]!.pan, 4);
-        expect(after[i]!.tilt).toBeCloseTo(before[i]!.tilt, 4);
-        // Velocity at boundary is effectively zero.
-        const panSpeed = Math.abs(after[i]!.pan - at[i]!.pan) / (eps / 1000);
-        const tiltSpeed = Math.abs(after[i]!.tilt - at[i]!.tilt) / (eps / 1000);
-        expect(panSpeed).toBeLessThan(0.1);
-        expect(tiltSpeed).toBeLessThan(0.1);
-      }
+  it("gives each of the 16 heads its own pose, with pan, tilt, intensity and converge", () => {
+    const { heads } = rigStateAt(0, "show");
+    expect(heads).toHaveLength(16);
+    for (const head of heads) {
+      expect(Object.keys(head).sort()).toEqual(["converge", "intensity", "pan", "tilt"]);
+      expect(head.converge).toBe(0);
     }
+    // Poses differ from head to head: across the front row the pans all differ,
+    // and the second row is tilted differently from the front one.
+    expect(new Set(heads.slice(0, 8).map((head) => head.pan)).size).toBe(8);
+    expect(new Set(heads.slice(8).map((head) => head.pan)).size).toBe(8);
+    expect(heads[8]!.tilt).not.toBe(heads[0]!.tilt);
+    // The front row fans outward (left heads point left, right heads point right);
+    // the second row crosses inward.
+    expect(heads[0]!.pan).toBeLessThan(0);
+    expect(heads[7]!.pan).toBeGreaterThan(0);
+    expect(heads[8]!.pan).toBeGreaterThan(0);
+    expect(heads[15]!.pan).toBeLessThan(0);
+  });
 
-    // Beams actually sweep between consecutive 8-bar boundaries.
-    const at0 = rigStateAt(0, "show").beams[0]!;
-    const at8 = rigStateAt(phrase8Ms, "show").beams[0]!;
-    const at16 = rigStateAt(phrase16Ms, "show").beams[0]!;
-    expect(Math.abs(at8.pan - at0.pan)).toBeGreaterThan(10);
-    expect(Math.abs(at8.tilt - at0.tilt)).toBeGreaterThan(5);
-    expect(at16.pan).toBeCloseTo(at0.pan, 5);
-    expect(at16.tilt).toBeCloseTo(at0.tilt, 5);
+  it("holds every head's pose fixed across the whole cycle, apart from its intensity", () => {
+    const poseOf = (t: number) =>
+      rigStateAt(t, "show").heads.map(({ pan, tilt, converge }) => ({ pan, tilt, converge }));
+    const first = poseOf(0);
+    for (let t = 0; t < cycleMs; t += 7_321) expect(poseOf(t)).toEqual(first);
+  });
+
+  it("steps the lens chase on bar boundaries, smoothed across each bar", () => {
+    const stepValues = [0.35, 0.68, 1];
+    const levels = (t: number) => rigStateAt(t, "show").rows.map((row) => row.lenses);
+    for (let bar = 0; bar < 16; bar += 1) {
+      const t0 = bar * barMs;
+      const start = levels(t0);
+      const end = levels(t0 + barMs);
+      const samples = Array.from({ length: 21 }, (_, k) => levels(t0 + (barMs * k) / 20));
+
+      start.forEach((lenses, r) => {
+        lenses.forEach((value, i) => {
+          // At a bar boundary every lens sits exactly on a step of the chase.
+          expect(stepValues.some((step) => Math.abs(step - value) < 1e-9), `row ${r} lens ${i}`).toBe(true);
+          const dir = Math.sign(end[r]![i]! - value);
+          for (let k = 1; k < samples.length; k += 1) {
+            const diff = samples[k]![r]![i]! - samples[k - 1]![r]![i]!;
+            if (dir === 0) expect(Math.abs(diff)).toBeLessThan(1e-9);
+            else expect(diff * dir).toBeGreaterThanOrEqual(-1e-9);
+          }
+          // Smoothed: no velocity at either boundary.
+          const startSpeed = Math.abs(samples[1]![r]![i]! - value) / (barMs / 20);
+          const endSpeed = Math.abs(end[r]![i]! - samples[20 - 1]![r]![i]!) / (barMs / 20);
+          expect(startSpeed).toBeLessThan(0.0005);
+          expect(endSpeed).toBeLessThan(0.0005);
+        });
+      });
+    }
+  });
+
+  it("chases the lenses from the front row to the back, one row per bar", () => {
+    const rowLevels = (bar: number) => rigStateAt(bar * barMs, "show").rows.map((row) => row.lenses);
+    for (const bar of [3, 10, 41, 95]) {
+      const now = rowLevels(bar);
+      const later = rowLevels(bar + 1);
+      for (let r = 1; r < 6; r += 1) expect(later[r]).toEqual(now[r - 1]);
+    }
+    // The chase is not flat: over 8 bars a row's lenses rise and fall.
+    const front = Array.from({ length: 8 }, (_, bar) => rowLevels(bar)[0]![0]!);
+    expect(Math.max(...front) - Math.min(...front)).toBeGreaterThan(0.5);
+  });
+
+  it("drifts the near haze over 32 bars and the far haze over 64, at different speeds", () => {
+    const drift = (t: number) => rigStateAt(t, "show").haze;
+    for (const t of [0, 4_000, 12_345, 40_001]) {
+      expect(drift(t + 32 * barMs).nearDrift).toBeCloseTo(drift(t).nearDrift, 9);
+      expect(drift(t + 64 * barMs).farDrift).toBeCloseTo(drift(t).farDrift, 9);
+    }
+    // Half a period in, the near layer is halfway round; the far layer is a quarter round.
+    expect(drift(16 * barMs).nearDrift).toBeCloseTo(0.5, 9);
+    expect(drift(16 * barMs).farDrift).toBeCloseTo(0.25, 9);
+    // The far layer has not repeated after 32 bars.
+    expect(drift(32 * barMs).farDrift).toBeCloseTo(0.5, 9);
+    for (let t = 0; t < 64 * barMs; t += 997) {
+      const { nearDrift, farDrift } = drift(t);
+      expect(nearDrift).toBeGreaterThanOrEqual(0);
+      expect(nearDrift).toBeLessThan(1);
+      expect(farDrift).toBeGreaterThanOrEqual(0);
+      expect(farDrift).toBeLessThan(1);
+    }
   });
 
   it("steps the bar chase on bar boundaries with smooth transitions between bars", () => {
@@ -489,16 +568,17 @@ describe("phrase clock choreography", () => {
 });
 
 describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
-  it("has no cuts, no 1 s brightness reversals >= 10% of peak, and beam speed <= 12°/s", { timeout: 30_000 }, () => {
+  it("has no cuts, no 1 s brightness reversals >= 10% of peak, and head speed <= 12°/s", { timeout: 30_000 }, () => {
     const hz = 60;
     const dtMs = 1000 / hz;
     const totalSamples = (cycleMs / 1000) * hz; // 64,800 samples
     const windowSize = hz; // 1 second
 
     const first = rigStateAt(0, "show");
-    // back wall, haze, round-one bars and beams, then 4 roles per row.
-    const roundOneCount = 2 + first.bars.length + first.beams.length;
-    const fixtureCount = roundOneCount + first.rows.length * fixtureRoles.length;
+    // Back wall, haze, round-one bars, the 16 hero heads, 8 lenses per row, then strips and battens per row.
+    const lensCount = first.rows.reduce((sum, row) => sum + row.lenses.length, 0);
+    const fixtureCount =
+      2 + first.bars.length + first.heads.length + lensCount + first.rows.length * 2;
     const luminances = Array.from(
       { length: fixtureCount },
       () => new Float64Array(totalSamples),
@@ -506,16 +586,15 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
     const peaks = new Float64Array(fixtureCount);
     const luminanceOf = (color: Oklch) => relativeLuminance(nonNegativeLinear(color));
 
-    let maxBeamPanSpeed = 0;
-    let maxBeamTiltSpeed = 0;
-    let prevBeams = first.beams;
+    let maxHeadPanSpeed = 0;
+    let maxHeadTiltSpeed = 0;
+    let prevHeads = first.heads;
 
     for (let s = 0; s < totalSamples; s += 1) {
       const state = rigStateAt(s * dtMs, "show");
       const frontRow = state.rows[0]!;
       const backWallY = luminanceOf(state.room.backWall);
       const barsY = luminanceOf(frontRow.colors.battens);
-      const beamsY = luminanceOf(frontRow.colors.beams);
       const hazeY = luminanceOf(state.room.haze);
 
       let idx = 0;
@@ -528,35 +607,39 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
       record(state.room.backWallLevel * backWallY);
       record(state.haze.density * hazeY);
       for (const level of state.bars) record(level * barsY);
-      for (const beam of state.beams) record(beam.intensity * beamsY);
+      state.heads.forEach((head, h) => {
+        const row = state.rows[Math.floor(h / 8)]!;
+        record(head.intensity * luminanceOf(row.colors.beams));
+      });
       for (const row of state.rows) {
-        for (const role of fixtureRoles) {
-          const stripLevel = role === "strips" ? state.strips.level : 1;
-          record(stripLevel * row.level * luminanceOf(row.colors[role]));
-        }
+        for (const lens of row.lenses) record(lens * row.level * luminanceOf(row.colors.lenses));
+      }
+      for (const row of state.rows) {
+        record(state.strips.level * row.level * luminanceOf(row.colors.strips));
+        record(row.level * luminanceOf(row.colors.battens));
       }
 
       if (s > 0) {
-        for (let b = 0; b < state.beams.length; b += 1) {
-          const panSpeed = Math.abs(state.beams[b]!.pan - prevBeams[b]!.pan) * hz;
-          const tiltSpeed = Math.abs(state.beams[b]!.tilt - prevBeams[b]!.tilt) * hz;
-          if (panSpeed > maxBeamPanSpeed) maxBeamPanSpeed = panSpeed;
-          if (tiltSpeed > maxBeamTiltSpeed) maxBeamTiltSpeed = tiltSpeed;
+        for (let h = 0; h < state.heads.length; h += 1) {
+          const panSpeed = Math.abs(state.heads[h]!.pan - prevHeads[h]!.pan) * hz;
+          const tiltSpeed = Math.abs(state.heads[h]!.tilt - prevHeads[h]!.tilt) * hz;
+          if (panSpeed > maxHeadPanSpeed) maxHeadPanSpeed = panSpeed;
+          if (tiltSpeed > maxHeadTiltSpeed) maxHeadTiltSpeed = tiltSpeed;
         }
       }
-      prevBeams = state.beams;
+      prevHeads = state.heads;
     }
 
     // Also check wraparound from last sample back to sample 0.
-    for (let b = 0; b < first.beams.length; b += 1) {
-      const panSpeed = Math.abs(first.beams[b]!.pan - prevBeams[b]!.pan) * hz;
-      const tiltSpeed = Math.abs(first.beams[b]!.tilt - prevBeams[b]!.tilt) * hz;
-      if (panSpeed > maxBeamPanSpeed) maxBeamPanSpeed = panSpeed;
-      if (tiltSpeed > maxBeamTiltSpeed) maxBeamTiltSpeed = tiltSpeed;
+    for (let h = 0; h < first.heads.length; h += 1) {
+      const panSpeed = Math.abs(first.heads[h]!.pan - prevHeads[h]!.pan) * hz;
+      const tiltSpeed = Math.abs(first.heads[h]!.tilt - prevHeads[h]!.tilt) * hz;
+      if (panSpeed > maxHeadPanSpeed) maxHeadPanSpeed = panSpeed;
+      if (tiltSpeed > maxHeadTiltSpeed) maxHeadTiltSpeed = tiltSpeed;
     }
 
-    expect(maxBeamPanSpeed).toBeLessThanOrEqual(12);
-    expect(maxBeamTiltSpeed).toBeLessThanOrEqual(12);
+    expect(maxHeadPanSpeed).toBeLessThanOrEqual(12);
+    expect(maxHeadTiltSpeed).toBeLessThanOrEqual(12);
 
     // Check every fixture for cuts (> 0.01 per sample) and 1 s opposing changes (>= 10% of peak).
     // The first reversal is recorded and asserted once: an expect per window is

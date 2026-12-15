@@ -126,8 +126,10 @@ drawn, and it never lends its color or glow to an interface element.
 
 The **rig** is a light show drawn behind the For You view (`/`): a **room** of
 truss rows and spines in one-point perspective in the **fly space** above the
-masthead, an LED **strip** lit in the look's color along every truss row, LED
-bars in the gutters, and beams in haze. It is the one sanctioned exception to
+masthead, an LED **strip** lit in the look's color along every truss row,
+**hero heads** on the front rows throwing beams the full height of the
+viewport, **lenses** glowing on the rear rows, LED bars in the gutters, and two
+drifting layers of haze. It is the one sanctioned exception to
 the no-glow rule. The full design is in
 [`docs/light-rig-spec.md`](light-rig-spec.md) and
 [`docs/light-rig-2-spec.md`](light-rig-2-spec.md), and the code lives
@@ -179,7 +181,7 @@ Events, Artists, Venues, and Saved have no rig and no fly space.
 the look windows and the pins the shot lists use.
 
 **Renderers.** After mount, the rig draws with a lazily loaded WebGL2 renderer
-(`rig/webgl-renderer.ts`, about 5.5 kB gzipped against a 12 kB budget). The CSS still takes over when
+(`rig/webgl-renderer.ts`, about 9.7 kB gzipped against a 12 kB budget). The CSS still takes over when
 WebGL2 is missing, the chunk fails to load, or the context is lost, and WebGL
 takes back over when the context is restored. `data-rig` on the layer names the
 renderer: `pending` (the dark room while the chunk loads), `webgl`, or `still`.
