@@ -1,4 +1,11 @@
-import { computeRoom, heroRowCount, maxRoomHeads, maxRoomLenses } from "./room";
+import {
+  computeRoom,
+  heroRowCount,
+  maxRoomBattens,
+  maxRoomHeads,
+  maxRoomLenses,
+  type Batten,
+} from "./room";
 import type { RigZones } from "./zones";
 
 const desktopViewport = { width: 1440, height: 900 };
@@ -284,5 +291,137 @@ describe("hero heads and lenses", () => {
         previous = lens;
       }
     }
+  });
+});
+
+describe("battens", () => {
+  const lgCases = [
+    { label: "1440x900", viewport: desktopViewport, zones: desktopZones },
+    { label: "1024x768", viewport: laptopViewport, zones: laptopZones },
+  ];
+  const sideOf = (battens: readonly Batten[], side: Batten["side"]) =>
+    battens.filter((batten) => batten.side === side);
+
+  it("hangs none below lg", () => {
+    const room = computeRoom(phoneViewport, phoneZones);
+    expect(room.battens).toHaveLength(0);
+  });
+
+  it("hangs one batten from each end of every truss row at lg and up, all on screen", () => {
+    for (const { label, viewport, zones } of lgCases) {
+      const room = computeRoom(viewport, zones);
+
+      expect(room.battens, label).toHaveLength(12);
+      expect(room.battens.length, label).toBeLessThanOrEqual(maxRoomBattens);
+      expect(maxRoomBattens).toBe(12);
+      for (const side of ["left", "right"] as const) {
+        expect(sideOf(room.battens, side).map((batten) => batten.row), `${label} ${side}`).toEqual([
+          0, 1, 2, 3, 4, 5,
+        ]);
+      }
+      for (const batten of room.battens) {
+        const row = room.rows[batten.row]!;
+        expect(batten.top, `${label} row ${batten.row} ${batten.side}`).toBe(row.y + row.halfChord);
+        expect(batten.scale).toBe(row.scale);
+        expect(batten.depth).toBe(row.depth);
+        expect(batten.x, `${label} row ${batten.row} ${batten.side} on screen`).toBeGreaterThan(0);
+        expect(batten.x, `${label} row ${batten.row} ${batten.side} on screen`).toBeLessThan(viewport.width);
+        expect(batten.bottom).toBeGreaterThan(batten.top);
+      }
+    }
+  });
+
+  it("recedes toward the vanishing point: each side's battens get closer to its center, shorter and deeper", () => {
+    for (const { label, viewport, zones } of lgCases) {
+      const room = computeRoom(viewport, zones);
+      for (const side of ["left", "right"] as const) {
+        const battens = sideOf(room.battens, side);
+        for (let i = 1; i < battens.length; i += 1) {
+          const front = battens[i - 1]!;
+          const back = battens[i]!;
+          const where = `${label} ${side} row ${back.row}`;
+          expect(Math.abs(back.x - room.vanish.x), where).toBeLessThan(
+            Math.abs(front.x - room.vanish.x),
+          );
+          expect(back.bottom - back.top, where).toBeLessThan(front.bottom - front.top);
+          expect(back.depth, where).toBeGreaterThan(front.depth);
+        }
+      }
+    }
+  });
+
+  it("puts the front row's battens at the outer edges, longest of all", () => {
+    for (const { label, viewport, zones } of lgCases) {
+      const room = computeRoom(viewport, zones);
+      const [left] = sideOf(room.battens, "left");
+      const [right] = sideOf(room.battens, "right");
+
+      expect(left!.x, label).toBe(12);
+      expect(right!.x, label).toBe(viewport.width - 12);
+      const longest = Math.max(...room.battens.map((batten) => batten.bottom - batten.top));
+      expect(left!.bottom - left!.top, label).toBe(longest);
+      expect(right!.bottom - right!.top, label).toBe(longest);
+    }
+  });
+
+  it("runs the front battens down the open gutters, at most one per 48px, never into the content column", () => {
+    for (const { label, viewport, zones } of lgCases) {
+      const room = computeRoom(viewport, zones);
+      const gutter = {
+        left: zones.column.left,
+        right: viewport.width - zones.column.right,
+      };
+      for (const side of ["left", "right"] as const) {
+        const inGutter = sideOf(room.battens, side).filter((batten) => batten.inGutter);
+        const where = `${label} ${side}`;
+
+        expect(inGutter.length, where).toBeGreaterThan(0);
+        expect(inGutter.length, where).toBeLessThanOrEqual(Math.floor(gutter[side] / 48));
+        // Gutter battens are the front rows, with no gap.
+        expect(inGutter.map((batten) => batten.row), where).toEqual(
+          Array.from({ length: inGutter.length }, (_, i) => i),
+        );
+        inGutter.forEach((batten, i) => {
+          if (i > 0) {
+            expect(Math.abs(batten.x - inGutter[i - 1]!.x), where).toBeGreaterThanOrEqual(48);
+          }
+          const clearance =
+            side === "left" ? zones.column.left - batten.x : batten.x - zones.column.right;
+          expect(clearance, where).toBeGreaterThanOrEqual(36);
+          expect(batten.bottom, `${where} runs below the fly space`).toBeGreaterThan(zones.stageBottom);
+        });
+      }
+    }
+  });
+
+  it("fits exactly one front batten in each 48px gutter at 1024", () => {
+    const room = computeRoom(laptopViewport, laptopZones);
+    for (const side of ["left", "right"] as const) {
+      expect(
+        sideOf(room.battens, side).filter((batten) => batten.inGutter),
+        side,
+      ).toHaveLength(1);
+    }
+  });
+
+  it("ends every batten that is not in a gutter at or above the bottom of the fly space", () => {
+    for (const { label, viewport, zones } of lgCases) {
+      const room = computeRoom(viewport, zones);
+      for (const batten of room.battens.filter((b) => !b.inGutter)) {
+        expect(batten.bottom, `${label} row ${batten.row} ${batten.side}`).toBeLessThanOrEqual(
+          zones.stageBottom,
+        );
+      }
+    }
+  });
+
+  it("hangs no gutter battens before the content column is measured, and still places one per row end", () => {
+    const unmeasured: RigZones = {
+      ...desktopZones,
+      column: { left: 0, top: 0, right: 0, bottom: 0 },
+    };
+    const room = computeRoom(desktopViewport, unmeasured);
+    expect(room.battens).toHaveLength(12);
+    expect(room.battens.some((batten) => batten.inGutter)).toBe(false);
   });
 });

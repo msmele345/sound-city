@@ -60,3 +60,24 @@ describe("CSS still look colors", () => {
     }
   });
 });
+
+describe("CSS still battens", () => {
+  it("paints the gutter walls in each look's batten color, lit in the resting room and off in house lights", () => {
+    for (const [n, look] of looks.entries()) {
+      const lit = renderToStaticMarkup(
+        createElement(StillRig, { state: rigStateAt(n * 180_000 + 90_000, "still") }),
+      );
+      const house = renderToStaticMarkup(
+        createElement(StillRig, { state: rigStateAt(n * 180_000 + 90_000, "house") }),
+      );
+      const battenColor = `oklch(${asPainted(look.fixtures.battens)} / `;
+      const alphas = (markup: string) =>
+        [...markup.matchAll(new RegExp(`${battenColor.replace(/[().]/g, "\\$&")}([\\d.]+)\\)`, "g"))].map(
+          (m) => Number(m[1]),
+        );
+
+      expect(Math.max(...alphas(lit)), `${look.name} lit`).toBeGreaterThan(0.5);
+      expect(Math.max(0, ...alphas(house)), `${look.name} house`).toBe(0);
+    }
+  });
+});

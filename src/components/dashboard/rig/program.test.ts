@@ -1,6 +1,6 @@
 import { interpolateViaNeutral, nonNegativeLinear, relativeLuminance } from "./color";
 import { looks, type Oklch } from "./looks";
-import { lookAt, mixWithHouse, pinnedEpochMs, rigStateAt } from "./program";
+import { lookAt, mixWithHouse, pinnedEpochMs, rigStateAt, type RigRowState } from "./program";
 
 const second = 1000;
 const minute = 60 * second;
@@ -123,7 +123,7 @@ describe("rig state modes and periodicity", () => {
       }
       expect(atStart.structure.level).toBe(0);
       expect(atStart.strips.level).toBe(1);
-      expect(atStart.bars).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+      for (const row of atStart.rows) expect(row.batten).toBe(1);
       expect(atStart.heads).toHaveLength(16);
       for (const head of atStart.heads) {
         expect(head.intensity).toBe(1);
@@ -156,7 +156,7 @@ describe("rig state modes and periodicity", () => {
       expect(state.room.backWallLevel).toBe(0);
       expect(state.rows).toHaveLength(6);
       expect(state.rows.every((row) => row.level === 0)).toBe(true);
-      expect(state.bars).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+      expect(state.rows.every((row) => row.batten === 0)).toBe(true);
       expect(state.heads).toHaveLength(16);
       expect(state.heads.every((head) => head.intensity === 0)).toBe(true);
       expect(state.rows.every((row) => row.lenses.every((lens) => lens === 0))).toBe(true);
@@ -176,7 +176,7 @@ describe("rig state modes and periodicity", () => {
     expect(mid.structure.level).toBeCloseTo(0.075, 6);
     expect(mid.rows.every((row) => row.level === 0.5)).toBe(true);
     expect(mid.room.backWallLevel).toBeCloseTo(show.room.backWallLevel * 0.5, 6);
-    expect(mid.bars).toEqual(show.bars.map((v) => v * 0.5));
+    expect(mid.rows.map((row) => row.batten)).toEqual(show.rows.map((row) => row.batten));
     expect(mid.heads.map((head) => head.intensity)).toEqual(
       show.heads.map((head) => head.intensity * 0.5),
     );
@@ -408,16 +408,20 @@ describe("rolling dark change", () => {
     expect(state.rows[5]!.colors.strips).toEqual(old.fixtures.strips);
   });
 
-  it("takes the front-row bars dark with the front row", () => {
-    const dark = rigStateAt(90 * barMs, "show");
-    expect(dark.rows[0]!.level).toBe(0);
-    expect(dark.bars.every((level) => level === 0)).toBe(true);
+  it("takes each row's battens dark with their row while the change rolls down the truss", () => {
+    // 90 bars in: row 0 is dark, row 1 (half a bar behind) is still fading down.
+    const state = rigStateAt(90 * barMs, "show");
+    expect(state.rows[0]!.level).toBe(0);
+    expect(state.rows[1]!.level).toBeGreaterThan(0);
 
-    const half = rigStateAt(89 * barMs, "show");
-    expect(half.rows[0]!.level).toBeCloseTo(0.5, 9);
+    // The renderer lights a batten at batten x level, and no row's chase level is zero.
+    const lit = (row: RigRowState) => row.batten * row.level;
+    expect(lit(state.rows[0]!)).toBe(0);
+    expect(lit(state.rows[1]!)).toBeGreaterThan(0);
+    expect(lit(state.rows[5]!)).toBeGreaterThan(0);
+
     const before = rigStateAt(87 * barMs, "show");
-    expect(before.rows[0]!.level).toBe(1);
-    expect(before.bars.some((level) => level > 0)).toBe(true);
+    expect(before.rows.every((row) => lit(row) > 0)).toBe(true);
   });
 
   it("takes each hero head dark with its own row: the front row's heads before the second row's", () => {
@@ -535,35 +539,53 @@ describe("phrase clock choreography", () => {
     }
   });
 
-  it("steps the bar chase on bar boundaries with smooth transitions between bars", () => {
-    const barsPerStep = 8;
-    // Across each bar, every bar moves monotonically (or holds flat) between its start and end values.
-    for (let bar = 0; bar < barsPerStep; bar += 1) {
+  it("steps the batten chase on bar boundaries, smoothed across each bar", () => {
+    const stepValues = [0.35, 0.68, 1];
+    const levels = (t: number) => rigStateAt(t, "show").rows.map((row) => row.batten);
+    for (let bar = 0; bar < 16; bar += 1) {
       const t0 = bar * barMs;
-      const start = rigStateAt(t0, "show").bars;
-      const end = rigStateAt(t0 + barMs, "show").bars;
-      const samples = Array.from({ length: 11 }, (_, k) =>
-        rigStateAt(t0 + (barMs * k) / 10, "show").bars,
-      );
+      const start = levels(t0);
+      const end = levels(t0 + barMs);
+      const samples = Array.from({ length: 21 }, (_, k) => levels(t0 + (barMs * k) / 20));
 
-      for (let i = 0; i < 8; i += 1) {
-        const dir = Math.sign(end[i]! - start[i]!);
+      start.forEach((value, r) => {
+        // At a bar boundary every batten sits exactly on a step of the chase.
+        expect(stepValues.some((step) => Math.abs(step - value) < 1e-9), `row ${r}`).toBe(true);
+        const dir = Math.sign(end[r]! - value);
         for (let k = 1; k < samples.length; k += 1) {
-          const diff = samples[k]![i]! - samples[k - 1]![i]!;
-          if (dir === 0) {
-            expect(Math.abs(diff)).toBeLessThan(1e-9);
-          } else {
-            expect(diff * dir).toBeGreaterThanOrEqual(-1e-9);
-          }
+          const diff = samples[k]![r]! - samples[k - 1]![r]!;
+          if (dir === 0) expect(Math.abs(diff)).toBeLessThan(1e-9);
+          else expect(diff * dir).toBeGreaterThanOrEqual(-1e-9);
         }
+        // Smoothed: no velocity at either boundary.
+        const startSpeed = Math.abs(samples[1]![r]! - value) / (barMs / 20);
+        const endSpeed = Math.abs(end[r]! - samples[20 - 1]![r]!) / (barMs / 20);
+        expect(startSpeed).toBeLessThan(0.0005);
+        expect(endSpeed).toBeLessThan(0.0005);
+      });
+    }
+  });
+
+  it("chases the battens from the front row to the back, one row per bar", () => {
+    const rowLevels = (bar: number) => rigStateAt(bar * barMs, "show").rows.map((row) => row.batten);
+    for (const bar of [3, 10, 41, 95]) {
+      const now = rowLevels(bar);
+      const later = rowLevels(bar + 1);
+      for (let r = 1; r < 6; r += 1) expect(later[r]).toBe(now[r - 1]);
+    }
+    // The chase is not flat: over 8 bars a row's batten rises and falls.
+    const front = Array.from({ length: 8 }, (_, bar) => rowLevels(bar)[0]!);
+    expect(Math.max(...front) - Math.min(...front)).toBeGreaterThan(0.5);
+  });
+
+  it("holds every batten fully lit and unchanged across a look under reduce motion, and off under house lights", () => {
+    for (const [n] of looks.entries()) {
+      const start = n * lookWindowMs;
+      for (const t of [start, start + 7_777, start + 172 * second]) {
+        expect(rigStateAt(t, "still").rows.map((row) => row.batten)).toEqual(Array(6).fill(1));
+        expect(rigStateAt(t, "house").rows.map((row) => row.batten)).toEqual(Array(6).fill(0));
       }
     }
-
-    // The chase actually moves across bars and offsets adjacent bars on each side.
-    const bar0 = rigStateAt(0, "show").bars;
-    const bar2 = rigStateAt(2 * barMs, "show").bars;
-    expect(bar0).not.toEqual(bar2);
-    expect(new Set(bar0.slice(0, 4)).size).toBeGreaterThan(1);
   });
 });
 
@@ -575,10 +597,10 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
     const windowSize = hz; // 1 second
 
     const first = rigStateAt(0, "show");
-    // Back wall, haze, round-one bars, the 16 hero heads, 8 lenses per row, then strips and battens per row.
+    // Back wall, haze, the 16 hero heads, 8 lenses per row, then strips and battens per row.
     const lensCount = first.rows.reduce((sum, row) => sum + row.lenses.length, 0);
     const fixtureCount =
-      2 + first.bars.length + first.heads.length + lensCount + first.rows.length * 2;
+      2 + first.heads.length + lensCount + first.rows.length * 2;
     const luminances = Array.from(
       { length: fixtureCount },
       () => new Float64Array(totalSamples),
@@ -592,9 +614,7 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
 
     for (let s = 0; s < totalSamples; s += 1) {
       const state = rigStateAt(s * dtMs, "show");
-      const frontRow = state.rows[0]!;
       const backWallY = luminanceOf(state.room.backWall);
-      const barsY = luminanceOf(frontRow.colors.battens);
       const hazeY = luminanceOf(state.room.haze);
 
       let idx = 0;
@@ -606,7 +626,6 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
 
       record(state.room.backWallLevel * backWallY);
       record(state.haze.density * hazeY);
-      for (const level of state.bars) record(level * barsY);
       state.heads.forEach((head, h) => {
         const row = state.rows[Math.floor(h / 8)]!;
         record(head.intensity * luminanceOf(row.colors.beams));
@@ -616,7 +635,7 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
       }
       for (const row of state.rows) {
         record(state.strips.level * row.level * luminanceOf(row.colors.strips));
-        record(row.level * luminanceOf(row.colors.battens));
+        record(row.batten * row.level * luminanceOf(row.colors.battens));
       }
 
       if (s > 0) {

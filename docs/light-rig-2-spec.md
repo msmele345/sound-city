@@ -296,7 +296,10 @@ the blended angles against the room geometry at 1440×900, 1024×768, and
 
 - **Bake pass.** On mount, on resize, and on context restore, draw the room's
   structure once into an RGBA8 mask texture at the render scale: truss edges,
-  strips, lens and head positions, and depth. Batten geometry goes in too.
+  strips, lens and head positions, and depth. Batten geometry was planned
+  for the bake too, but the mask's four channels are full (truss, strip and
+  their two depths), so the light pass draws the 12 battens from `room.ts`
+  each frame, as it does the lenses. Slice 4 shipped it that way.
   The bake depends only on the viewport and the zone rects, never on time.
 - **Light pass.** Each frame, one full-screen fragment shader reads the mask,
   colors each part by its row's current color and level, applies aerial

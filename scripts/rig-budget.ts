@@ -15,7 +15,7 @@ const root = join(import.meta.dirname, "..");
 const next = join(root, ".next");
 
 /** A uniform name in the renderer's shader source; it survives minification. */
-const rendererSignature = "uBarLevelsL";
+const rendererSignature = "uBattenCount";
 /** The rig layer's attribute, in the chunk For You loads up front. */
 const layerSignature = '"data-rig-mode"';
 

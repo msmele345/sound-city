@@ -11,13 +11,14 @@ import type { RigState } from "./program";
 import {
   computeRoom,
   headsPerRow,
+  maxRoomBattens,
   maxRoomHeads,
   maxRoomLenses,
   maxRoomRows,
   maxRoomSpines,
   type RoomGeometry,
 } from "./room";
-import { lgMinWidthPx, type RigZones } from "./zones";
+import type { RigZones } from "./zones";
 
 /** Everything one frame of the rig depends on. */
 export type RigFrame = {
@@ -38,13 +39,11 @@ export type WebglRenderer = {
   dispose(): void;
 };
 
-/** Edge LED bars: one per 48px of gutter, at most four per side, none below `lg`. */
-const barPitchPx = 48;
-const maxBarsPerSide = 4;
 const maxRows = maxRoomRows;
 const maxSpines = maxRoomSpines;
 const maxHeads = maxRoomHeads;
 const maxLenses = maxRoomLenses;
+const maxBattens = maxRoomBattens;
 /** The hero rows: the front two truss rows. */
 const maxHeroRows = maxRoomHeads / headsPerRow;
 
@@ -220,13 +219,14 @@ uniform vec3 uRowTruss[${maxRows}]; // linear truss color x row level x master
 uniform vec3 uRowStrip[${maxRows}]; // linear strip color x row level x strip level x master
 uniform vec3 uStructure;   // linear work light color x structure level x master
 uniform vec3 uBackWall;    // linear back-wall color x backWallLevel x master
-uniform vec3 uBars;
 uniform vec3 uHaze;
 uniform vec3 uFloorHaze;   // calibrated floor tint in haze color x density x master
-uniform vec3 uFloorBars;   // calibrated gutter spill in bar color x level x master
-uniform vec2 uBarCount;    // bars on the left, on the right
-uniform vec4 uBarLevelsL;  // 4 left bar intensities (outer to inner)
-uniform vec4 uBarLevelsR;  // 4 right bar intensities (outer to inner)
+uniform vec3 uFloorBattens; // calibrated gutter spill: the gutter battens' average light
+uniform int uGutterBattenCount; // battens standing in a gutter
+uniform int uBattenCount;  // battens drawn: 12 at lg and up, none below
+uniform vec4 uBattenPos[${maxBattens}];   // x, top, bottom, scale
+uniform vec2 uBattenInfo[${maxBattens}];  // depth, in a gutter (1) or hung in the fly space (0)
+uniform vec3 uBattenColor[${maxBattens}]; // linear batten color x chase level x row level x master
 uniform int uHeadCount;    // hero heads drawn: 16 at lg and up, 8 below
 uniform vec4 uHeadPos[${maxHeads}];   // x, y, scale, row
 uniform vec4 uHeadDir[${maxHeads}];   // dir.x, dir.y, falloff per px of throw, intensity x master
@@ -372,22 +372,15 @@ vec3 lensShape(vec2 d, float sc) {
   return vec3(core, halo, cone);
 }
 
-float barProfile(float dx) {
-  float a = abs(dx);
+// A batten's horizontal profile: a hard core in a soft halo. The width shrinks
+// with the row's perspective scale (to a floor) so rear battens are thinner.
+float battenProfile(float dx, float sc) {
+  float a = abs(dx) / max(sc, 0.35);
   return exp(-a * a / 7.0) + 0.22 * exp(-a / 7.5);
 }
 
-float barGlow(vec2 p) {
-  float sum = 0.0;
-  for (int i = 0; i < 4; i++) {
-    // Keep the innermost bar 36px from the column so its halo feathers cleanly into the floor.
-    float centre = 12.0 + 48.0 * float(i);
-    if (float(i) < uBarCount.x) sum += barProfile(p.x - centre) * uBarLevelsL[i];
-    if (float(i) < uBarCount.y) sum += barProfile(uCss.x - p.x - centre) * uBarLevelsR[i];
-  }
-  // Brightest at the top of the wall, falling off as it runs down.
-  return sum * (0.18 + 0.82 * exp(-p.y / (0.5 * uCss.y)));
-}
+// Past this many px (at scale 1) from a batten's centre its halo is under 1e-4.
+const float BATTEN_REACH = 62.0;
 
 vec3 encode(vec3 c) {
   c = max(c, vec3(0.0));
@@ -474,7 +467,30 @@ void main() {
     light += uHaze * depthWash * fogNoise * 0.22 * ceilingFade;
   }
 
-  light += uBars * barGlow(p);
+  // Battens hang from the truss ends. The gutter ones run on below the fly
+  // space, so the room continues while the page scrolls; the rest hang in the
+  // fly space and scroll away with it. All thin into the haze with depth.
+  for (int i = 0; i < ${maxBattens}; i++) {
+    if (i >= uBattenCount) break;
+    vec4 pos = uBattenPos[i];
+    vec3 color = uBattenColor[i];
+    if (lum(color) <= 0.0) continue;
+    float reach = BATTEN_REACH * max(pos.w, 0.35);
+    float dx = p.x - pos.x;
+    if (abs(dx) > reach || p.y < pos.y - 2.0 || p.y > pos.z + 2.0) continue;
+    vec2 info = uBattenInfo[i];
+    float ends = smoothstep(pos.y - 1.0, pos.y + 5.0, p.y)
+      * (1.0 - smoothstep(pos.z - 6.0, pos.z + 1.0, p.y));
+    // Brightest at the top of the wall, falling off as it runs down.
+    float glow = 0.18 + 0.82 * exp(-p.y / (0.5 * uCss.y));
+    float fog = 1.0 - exp(-1.65 * info.x);
+    float atten = mix(1.0, 0.2, fog);
+    // A dark batten stays dark: the haze it fades toward only lends to a lit one.
+    float lit = smoothstep(0.0, 0.01, lum(color));
+    vec3 battenShow = mix(color, uHaze * 0.6 * lit, fog * 0.45) * atten;
+    float hung = mix(ceilingFade, 1.0, info.y);
+    light += battenShow * battenProfile(dx, pos.w) * ends * glow * hung;
+  }
   // Hero beams run the whole height of the viewport. Behind the content column
   // they carry on as a floor tint, so they read as passing behind the content.
   // Across the open zone's feather they ease between full strength and that
@@ -539,11 +555,11 @@ void main() {
   float colHalf = max(0.5 * (uColumn.z - uColumn.x), 1.0);
   float centerness = clamp(dxEdge / colHalf, 0.0, 1.0);
   float topSpill = exp(-dyFloor / mix(340.0, 150.0, centerness));
-  float sideSpill = (uBarCount.x > 0.0 || uBarCount.y > 0.0)
+  float sideSpill = uGutterBattenCount > 0
     ? exp(-dxEdge / 160.0) * (0.28 + 0.72 * exp(-p.y / (0.65 * uCss.y)))
     : 0.0;
   float totalSpill = 1.0 - (1.0 - topSpill) * (1.0 - sideSpill);
-  vec3 spillColor = (uFloorHaze * topSpill + uFloorBars * sideSpill) / max(topSpill + sideSpill, 1e-4);
+  vec3 spillColor = (uFloorHaze * topSpill + uFloorBattens * sideSpill) / max(topSpill + sideSpill, 1e-4);
   float roomNoise = 0.9 + 0.2 * fbm(p / 220.0 + nearDrift * 0.5, 2);
   light += spillColor * totalSpill * 0.96 * roomNoise;
 
@@ -584,13 +600,14 @@ const lightUniformNames = [
   "uRowStrip",
   "uStructure",
   "uBackWall",
-  "uBars",
   "uHaze",
   "uFloorHaze",
-  "uFloorBars",
-  "uBarCount",
-  "uBarLevelsL",
-  "uBarLevelsR",
+  "uFloorBattens",
+  "uGutterBattenCount",
+  "uBattenCount",
+  "uBattenPos",
+  "uBattenInfo",
+  "uBattenColor",
   "uHeadCount",
   "uHeadPos",
   "uHeadDir",
@@ -717,15 +734,6 @@ function scaled(color: Oklch, level: number, peak = Infinity): [number, number, 
 const rectUniform = ({ left, top, right, bottom }: RigZones["column"]) =>
   [left, top, right, bottom] as const;
 
-/** How many bars fit in a gutter of this width, none below `lg`. */
-function barCount(viewportWidth: number, gutterWidth: number) {
-  if (viewportWidth < lgMinWidthPx) return 0;
-  return Math.max(
-    0,
-    Math.min(maxBarsPerSide, Math.floor(gutterWidth / barPitchPx)),
-  );
-}
-
 /**
  * The WebGL2 rig. The caller sizes the canvas (backing store = viewport x
  * scale). Static room structure is baked into an RGBA8 mask texture on mount,
@@ -755,6 +763,9 @@ export function createWebglRenderer(
   const rowBeamData = new Float32Array(maxHeroRows * 3);
   const lensPosData = new Float32Array(maxLenses * 4);
   const lensColorData = new Float32Array(maxLenses * 3);
+  const battenPosData = new Float32Array(maxBattens * 4);
+  const battenInfoData = new Float32Array(maxBattens * 2);
+  const battenColorData = new Float32Array(maxBattens * 3);
   const rowData = new Float32Array(maxRows * 4);
   const spineData = new Float32Array(maxSpines * 4);
   const rowChordData = new Float32Array(maxRows);
@@ -868,10 +879,6 @@ export function createWebglRenderer(
       const { lightProgram, lightUniforms: uniforms, maskTexture } = resources;
       const { column } = zones;
       const frontRow = state.rows[0]!;
-      const avgBars =
-        state.bars.length > 0
-          ? state.bars.reduce((sum, level) => sum + level, 0) / state.bars.length
-          : 0;
       // Each hero head's position, direction and falloff, once per frame instead of per pixel.
       const heads = room.heads.slice(0, maxHeads);
       headPosData.fill(0);
@@ -913,6 +920,31 @@ export function createWebglRenderer(
         // The shader drops a lens past 2.2 × its reach (40 × scale + 12) below it.
         lensReachY = Math.max(lensReachY, placed.y + 2.2 * (40 * placed.scale + 12));
       });
+
+      // Each batten's light: its row's batten color at the LED peak, at the
+      // row's chase level. The gutter ones also spill onto the floor, so they
+      // set the calibrated gutter tint: the average of what each one adds.
+      const battens = room.battens.slice(0, maxBattens);
+      battenPosData.fill(0);
+      battenInfoData.fill(0);
+      battenColorData.fill(0);
+      const gutterSpill = { r: 0, g: 0, b: 0 };
+      let gutterBattenCount = 0;
+      battens.forEach((placed, i) => {
+        const row = state.rows[placed.row] ?? frontRow;
+        const level = row.batten * row.level * master;
+        battenPosData.set([placed.x, placed.top, placed.bottom, placed.scale], i * 4);
+        battenInfoData.set([placed.depth, placed.inGutter ? 1 : 0], i * 2);
+        battenColorData.set(scaled(row.colors.battens, level, ledPeak), i * 3);
+        if (placed.inGutter) {
+          const spill = scaleToLuminance(row.colors.battens, floorLightBudget * level);
+          gutterSpill.r += spill.r;
+          gutterSpill.g += spill.g;
+          gutterSpill.b += spill.b;
+          gutterBattenCount += 1;
+        }
+      });
+      const gutterShare = Math.max(gutterBattenCount, 1);
 
       // Per-row steel truss lighting: cool metallic highlight tinted by row/room light.
       // Steel is cold in every look, so it takes the work light's color, not the look's.
@@ -970,10 +1002,6 @@ export function createWebglRenderer(
         ...scaled(state.room.backWall, state.room.backWallLevel * master, washPeak),
       );
       gl.uniform3f(
-        uniforms.uBars,
-        ...scaled(frontRow.colors.battens, avgBars > 0 ? master : 0, ledPeak),
-      );
-      gl.uniform3f(
         uniforms.uHaze,
         ...scaled(state.room.haze, state.haze.density * master, washPeak),
       );
@@ -987,33 +1015,16 @@ export function createWebglRenderer(
         ),
       );
       gl.uniform3f(
-        uniforms.uFloorBars,
-        ...rgbTuple(
-          scaleToLuminance(
-            frontRow.colors.battens,
-            floorLightBudget * avgBars * master,
-          ),
-        ),
+        uniforms.uFloorBattens,
+        gutterSpill.r / gutterShare,
+        gutterSpill.g / gutterShare,
+        gutterSpill.b / gutterShare,
       );
-      gl.uniform2f(
-        uniforms.uBarCount,
-        barCount(viewport.width, column.left),
-        barCount(viewport.width, viewport.width - column.right),
-      );
-      gl.uniform4f(
-        uniforms.uBarLevelsL,
-        state.bars[0] ?? 0,
-        state.bars[1] ?? 0,
-        state.bars[2] ?? 0,
-        state.bars[3] ?? 0,
-      );
-      gl.uniform4f(
-        uniforms.uBarLevelsR,
-        state.bars[4] ?? 0,
-        state.bars[5] ?? 0,
-        state.bars[6] ?? 0,
-        state.bars[7] ?? 0,
-      );
+      gl.uniform1i(uniforms.uGutterBattenCount, gutterBattenCount);
+      gl.uniform1i(uniforms.uBattenCount, battens.length);
+      gl.uniform4fv(uniforms.uBattenPos, battenPosData);
+      gl.uniform2fv(uniforms.uBattenInfo, battenInfoData);
+      gl.uniform3fv(uniforms.uBattenColor, battenColorData);
       gl.uniform1i(uniforms.uHeadCount, heads.length);
       gl.uniform4fv(uniforms.uHeadPos, headPosData);
       gl.uniform4fv(uniforms.uHeadDir, headDirData);

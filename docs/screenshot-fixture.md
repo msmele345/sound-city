@@ -166,7 +166,7 @@ http://localhost:3000/?rig-at=630
 ```
 
 The value is seconds into the 18-minute (1080 s) program. The show stops moving
-at that moment: beams, bars, and the room hold still, and the page shows the
+at that moment: beams, battens, and the room hold still, and the page shows the
 same picture on every load. Values from 1080 up wrap around the cycle. A missing,
 negative, or non-numeric value is ignored, and the rig follows the live clock.
 Production builds (`NODE_ENV=production`) ignore the parameter, so it only works

@@ -128,7 +128,8 @@ The **rig** is a light show drawn behind the For You view (`/`): a **room** of
 truss rows and spines in one-point perspective in the **fly space** above the
 masthead, an LED **strip** lit in the look's color along every truss row,
 **hero heads** on the front rows throwing beams the full height of the
-viewport, **lenses** glowing on the rear rows, LED bars in the gutters, and two
+viewport, **lenses** glowing on the rear rows, **battens** hung from both ends
+of every truss row down the side walls and the gutters, and two
 drifting layers of haze. It is the one sanctioned exception to
 the no-glow rule. The full design is in
 [`docs/light-rig-spec.md`](light-rig-spec.md) and
@@ -203,7 +204,7 @@ jsdom has no WebGL2, so component tests get the still.
   then `bg-deep` over the last 40% of the body). If the body background in
   `globals.css` changes, change the shader too.
 - **Phones.** Below `lg` (1024px, `lgMinWidthPx` in `rig/zones.ts`) the backing
-  store is `0.3 × devicePixelRatio` instead of `0.5`, and there are no bars. An
+  store is `0.3 × devicePixelRatio` instead of `0.5`, and there are no battens. An
   `IntersectionObserver` watches the stage. Once both stage elements have left
   the viewport, the rig draws one frame of the page as it then lies, which is
   floor everywhere, and stops. Scrolling the feed draws nothing; a resize
