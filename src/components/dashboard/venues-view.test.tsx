@@ -416,3 +416,157 @@ describe("Venues route", () => {
     expect(venueCalls).toBe(2);
   });
 });
+
+describe("Venues quick search", () => {
+  const sampleVenues = [
+    {
+      id: "venue_smartbar",
+      citySlug: "chicago",
+      name: "smartbar",
+      slug: "smartbar",
+      neighborhood: "Wrigleyville",
+      address: "3730 N Clark St, Chicago, IL 60613",
+      capacity: 400,
+      source: {
+        title: "smartbar venue page",
+        url: "https://example.com/smartbar",
+        lastVerifiedAt: "2026-05-15",
+      },
+      signals: [
+        {
+          id: "signal_smartbar_sound",
+          category: "sound",
+          value: "Funktion-One rig tuned for deep basement low end.",
+          source: {
+            title: "smartbar venue page",
+            url: "https://example.com/smartbar",
+            lastVerifiedAt: "2026-05-15",
+          },
+        },
+      ],
+    },
+    {
+      id: "venue_podlasie",
+      citySlug: "chicago",
+      name: "Podlasie Club",
+      slug: "podlasie-club",
+      neighborhood: "Avondale",
+      address: "2918 N Central Park Ave, Chicago, IL 60618",
+      capacity: 150,
+      source: {
+        title: "Podlasie venue page",
+        url: "https://example.com/podlasie",
+        lastVerifiedAt: "2026-05-15",
+      },
+      signals: [
+        {
+          id: "signal_podlasie_room",
+          category: "room",
+          value: "Wood-paneled Polish hall with an intimate dance floor.",
+          source: {
+            title: "Podlasie venue page",
+            url: "https://example.com/podlasie",
+            lastVerifiedAt: "2026-05-15",
+          },
+        },
+      ],
+    },
+  ];
+
+  function serveVenues() {
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/catalog/venues?city=chicago") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ venues: sampleVenues }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ events: [], artists: [], artist: null }),
+      });
+    });
+  }
+
+  function renderVenues() {
+    return render(
+      <PublicShell>
+        <VenuesPage />
+      </PublicShell>,
+    );
+  }
+
+  it("filters venues case-insensitively by name, neighborhood, address, and signal text without extra fetches", async () => {
+    const user = userEvent.setup({ delay: null });
+    serveVenues();
+
+    renderVenues();
+
+    const venues = screen.getByRole("region", { name: /venue signals/i });
+    await within(venues).findByRole("heading", { name: /^smartbar$/i });
+    const fetchesAfterLoad = fetchMock.mock.calls.length;
+
+    const search = within(venues).getByLabelText(/filter venues/i);
+
+    // Match by venue name
+    await user.type(search, "PODLASIE");
+    expect(within(venues).getByRole("heading", { name: /^podlasie club$/i })).toBeInTheDocument();
+    expect(within(venues).queryByRole("heading", { name: /^smartbar$/i })).toBeNull();
+
+    // Match by neighborhood
+    await user.clear(search);
+    await user.type(search, "wrigleyville");
+    expect(within(venues).getByRole("heading", { name: /^smartbar$/i })).toBeInTheDocument();
+    expect(within(venues).queryByRole("heading", { name: /^podlasie club$/i })).toBeNull();
+
+    // Match by address
+    await user.clear(search);
+    await user.type(search, "central park ave");
+    expect(within(venues).getByRole("heading", { name: /^podlasie club$/i })).toBeInTheDocument();
+    expect(within(venues).queryByRole("heading", { name: /^smartbar$/i })).toBeNull();
+
+    // Match by venue signal text
+    await user.clear(search);
+    await user.type(search, "FUNKTION-ONE");
+    expect(within(venues).getByRole("heading", { name: /^smartbar$/i })).toBeInTheDocument();
+    expect(within(venues).queryByRole("heading", { name: /^podlasie club$/i })).toBeNull();
+
+    expect(fetchMock).toHaveBeenCalledTimes(fetchesAfterLoad);
+  });
+
+  it("clears via Clear button with focus return, clears via Escape, and shows a query empty state", async () => {
+    const user = userEvent.setup({ delay: null });
+    serveVenues();
+
+    renderVenues();
+
+    const venues = screen.getByRole("region", { name: /venue signals/i });
+    await within(venues).findByRole("heading", { name: /^smartbar$/i });
+
+    const search = within(venues).getByLabelText(/filter venues/i);
+    expect(within(venues).queryByRole("button", { name: /^clear$/i })).toBeNull();
+
+    await user.type(search, "avondale");
+    await user.click(within(venues).getByRole("button", { name: /^clear$/i }));
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(within(venues).getByRole("heading", { name: /^smartbar$/i })).toBeInTheDocument();
+
+    await user.type(search, "clark");
+    await user.keyboard("{Escape}");
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+
+    await user.type(search, "pilsen");
+    expect(
+      within(venues).getByText(/no venue matches for "pilsen"\./i),
+    ).toBeInTheDocument();
+    expect(within(venues).queryByRole("heading", { name: /^smartbar$/i })).toBeNull();
+
+    await user.click(within(venues).getByRole("button", { name: /^clear filter$/i }));
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(within(venues).getByRole("heading", { name: /^smartbar$/i })).toBeInTheDocument();
+    expect(within(venues).getByRole("heading", { name: /^podlasie club$/i })).toBeInTheDocument();
+  });
+});

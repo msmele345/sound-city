@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { compareStartsAt } from "@/lib/starts-at";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { SourceTrustLine } from "@/components/ui/source-trust-line";
 
 import { venueAnchorId } from "./catalog-links";
 import { EventRow } from "./event-row";
+import { matchesVenueQuery, QuickSearch } from "./quick-search";
 import type { CatalogEvent, EventFeedState, VenueDirectoryState } from "./types";
 
 function VenueUpcoming({
@@ -80,6 +81,22 @@ export function VenueDirectory({
   feed: EventFeedState;
   onRetry(): void;
 }) {
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const trimmedQuery = query.trim();
+  const visibleVenues = useMemo(
+    () =>
+      trimmedQuery
+        ? directory.venues.filter((venue) => matchesVenueQuery(venue, trimmedQuery))
+        : directory.venues,
+    [directory.venues, trimmedQuery],
+  );
+
+  function clearQuery() {
+    setQuery("");
+    searchInput.current?.focus();
+  }
+
   if (directory.status === "loading") {
     return <LoadingRows label="Loading venue directory" variant="venue" />;
   }
@@ -102,8 +119,26 @@ export function VenueDirectory({
   }
 
   return (
-    <ol className="mt-4 grid grid-cols-1 lg:grid-cols-2 lg:gap-8">
-      {directory.venues.map((venue, i) => {
+    <>
+      <div className="mt-4 sm:max-w-md">
+        <QuickSearch
+          label="Filter venues"
+          placeholder="Venue, neighborhood, address, or signal"
+          value={query}
+          onChange={setQuery}
+          inputRef={searchInput}
+        />
+      </div>
+      {visibleVenues.length === 0 ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-rule py-5">
+          <p className="text-body text-ink">
+            {`No venue matches for "${trimmedQuery}".`}
+          </p>
+          <Button onClick={clearQuery}>Clear filter</Button>
+        </div>
+      ) : (
+        <ol className="mt-4 grid grid-cols-1 lg:grid-cols-2 lg:gap-8">
+          {visibleVenues.map((venue, i) => {
         const upcomingEvents =
           feed.status === "ready"
             ? feed.events.filter(
@@ -164,6 +199,8 @@ export function VenueDirectory({
           </li>
         );
       })}
-    </ol>
+        </ol>
+      )}
+    </>
   );
 }
