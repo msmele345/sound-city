@@ -110,7 +110,9 @@ button and its storage, the hidden-tab pause, the phone scroll-away stop,
 ### Invariants
 
 Update **The rig (sanctioned exception)** in `docs/ux-redesign.md`. Invariants
-1 to 4, 6 and 7 are unchanged. Invariant 5 becomes:
+1 to 4 and 6 are unchanged. Invariant 7 changed only when slice 6 dropped the
+desktop render scale from 0.5 to 0.4 × `devicePixelRatio` (see Budgets).
+Invariant 5 becomes:
 
 5. **Motion caps.** No cuts. No fixture brightness reverses within 1 second.
    Looks change over an 8-bar window (15 s) and hold for 3 minutes. Fixtures
@@ -283,7 +285,8 @@ Slice 5 shipped the weight rising over bars 64 to 72 and falling over 72 to
 cone, weighted only where the wordmark zone is. Crisp beam cores stay out of the
 wordmark zone, because 16 cores meeting there broke the 4px edge step into the
 floor. The pool passes every ceiling check but is faint (wordmark peak about
-0.03 against its 0.231 ceiling), so it is left open for slice 7's tuning.
+0.03 against its 0.231 ceiling). Slice 7 found the edge step, not the
+ceiling, is what holds it down, and left it open (see What shipped).
 
 ### Resting states
 
@@ -418,6 +421,45 @@ ticket 06 merges before slice 1 starts.
 
 Slices 2, 3, and 4 depend only on 1 and touch different parts of the program
 and shader, so they can run in parallel.
+
+**What shipped.** All eight slices were built in the order above. 1 to 6 are
+merged to `develop`, and 7 is the final checks and docs pass. Choices made
+inside the plan, and what is still open:
+
+- **A strip on every truss row.** Slice 2b replaced slice 1's slabs with an LED
+  strip along each row (see Further Notes).
+- **Battens in the light pass.** The mask's four channels hold truss, strip and
+  their two depths, so the light pass draws the 12 battens (at `lg` and up;
+  phones have none) from `room.ts` each frame, as it does the lenses. The bake holds only what never changes.
+- **Converge.** The weight rises over bars 64 to 72 and falls over 72 to 80, so
+  the beams meet at bar 72. Crisp beam cores stay out of the wordmark zone, and
+  the wordmark's pool is each beam's wide soft cone.
+- **Both budget fallbacks applied.** The haze draws at quarter resolution in its
+  own pass, and the desktop render scale is 0.4 × `devicePixelRatio`. Per-frame
+  head, lens and batten data is computed on the CPU, and the shader loops are
+  unrolled. On an Apple M4 Pro at 1440×900 the GPU frame measured 2.8 ms
+  median and 3.1 ms p95, against 6.4 ms and 8.3 ms before the fallbacks.
+  Main-thread JS stayed under 1 ms per frame. The renderer chunk is about
+  11.6 kB gzipped, against the 12 kB budget.
+- **Final checks.** `npm run rig:ceilings` passes all 972 checks: 18 pins (each
+  look at mid-hold, at its converge peak, and at the midpoint of its rolling
+  dark change) at 1440×900, 1024×768 and 375×812, at the top of the page and
+  scrolled into the feed, for both renderers. One live 18-minute cycle was
+  sampled at 2 Hz at 1440×900. It showed no amber pixel, and the floor's
+  brightest pixel peaked at 0.0075 against its 0.0083 ceiling. The floor and
+  the fly space never reversed. The gutter dips once per look, at bars 64 to
+  66, as the outer front beams sweep in from the gutters for the converge. That
+  is beam motion inside the 12°/s cap, not a fixture flashing. The sample is
+  evidence, not the human watch slice 7 asks for.
+- **Open: the converge pool is faint.** Behind the wordmark it peaks at about
+  0.02 to 0.03, against a 0.231 ceiling. The ceiling isn't what limits it. The
+  4px step across the wordmark's edge into the floor already measures 0.0038
+  against its 0.004 limit at the converge, so a brighter pool needs a wider soft
+  edge on the wordmark zone first. That is a design change, not a tuning pass,
+  and slice 7 leaves it for a follow-up.
+- **Open: the M1 measurement.** The 4 ms budget was measured on an M4 Pro, not
+  an M1. With both fallbacks applied the M4 Pro p95 is 3.1 ms, so an M1 is
+  likely close to the budget, but it hasn't been confirmed.
 
 ## Testing Decisions
 
