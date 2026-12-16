@@ -175,6 +175,7 @@ export function EventDiscoveryFeed({
                     onDismiss={() => eventActions.dismiss(event)}
                     onRestore={() => eventActions.restore(event)}
                     onAttend={() => eventActions.attend(event)}
+                    onCalendar={() => eventActions.exportCalendar(event)}
                   />
                 ))}
               </ol>

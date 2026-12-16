@@ -29,6 +29,7 @@ export function RecommendedEvents({
   onToggleSaved,
   onDismiss,
   onAttend,
+  onCalendar,
   onRetry,
 }: {
   feed: EventFeedState;
@@ -39,6 +40,7 @@ export function RecommendedEvents({
   onToggleSaved(event: PersonalizationEvent): void;
   onDismiss(event: PersonalizationEvent): void;
   onAttend(event: PersonalizationEvent): void;
+  onCalendar?(event: PersonalizationEvent): void;
   onRetry(): void;
 }) {
   const recommendations = useMemo(
@@ -134,6 +136,7 @@ export function RecommendedEvents({
               onSave={() => onToggleSaved(row.item.event)}
               onDismiss={() => dismiss(row.item, row.index)}
               onAttend={() => onAttend(row.item.event)}
+              onCalendar={onCalendar ? () => onCalendar(row.item.event) : undefined}
             />
           ))}
         </ol>

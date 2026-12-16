@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { EventRow } from "./event-row";
 import type { CatalogEvent } from "./types";
@@ -85,5 +86,54 @@ describe("event row", () => {
   it("links a compact artist title to the source page in a new tab", () => {
     renderRow("compact", "artist");
     expectSourceTitleLink();
+  });
+
+  it("shows a quiet Calendar button on recommendation, feed, and saved rows and triggers onCalendar", async () => {
+    const user = userEvent.setup({ delay: null });
+
+    for (const variant of ["recommendation", "feed", "saved"] as const) {
+      const onCalendar = vi.fn();
+      const { unmount } = render(
+        <ol>
+          <EventRow
+            event={event}
+            variant={variant}
+            reason="House match."
+            score={0.8}
+            onCalendar={onCalendar}
+          />
+        </ol>,
+      );
+
+      const button = screen.getByRole("button", { name: /^add lemtom to calendar$/i });
+      expect(button).toHaveTextContent(/^Calendar$/);
+      expect(button).toHaveAttribute("type", "button");
+
+      await user.click(button);
+      expect(onCalendar).toHaveBeenCalledTimes(1);
+      unmount();
+    }
+  });
+
+  it("omits the Calendar button on compact rows and dismissed rows", () => {
+    const onCalendar = vi.fn();
+
+    for (const props of [
+      { variant: "compact" as const, compact: "venue" as const },
+      { variant: "compact" as const, compact: "artist" as const },
+      { variant: "feed" as const, dismissed: true },
+      { variant: "saved" as const, dismissed: true },
+    ]) {
+      const { unmount } = render(
+        <ol>
+          <EventRow event={event} {...props} onCalendar={onCalendar} />
+        </ol>,
+      );
+
+      expect(
+        screen.queryByRole("button", { name: /calendar/i }),
+      ).not.toBeInTheDocument();
+      unmount();
+    }
   });
 });

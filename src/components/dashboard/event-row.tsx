@@ -51,6 +51,7 @@ type EventRowProps = {
   onDismiss?: () => void;
   onRestore?: () => void;
   onAttend?: () => void;
+  onCalendar?: () => void;
   /** Nested upcoming rows. Venue lists omit the venue name; artist lists include it. */
   compact?: "venue" | "artist";
   /** Visual-only exit. Hidden from assistive tech while the row leaves. */
@@ -93,6 +94,23 @@ function SaveButton({
   );
 }
 
+function CalendarButton({
+  title,
+  onCalendar,
+}: {
+  title: string;
+  onCalendar: () => void;
+}) {
+  const cleanTitle = title.trim();
+  const label = cleanTitle ? `Add ${cleanTitle} to calendar` : "Add to calendar";
+
+  return (
+    <Button variant="quiet" aria-label={label} onClick={onCalendar}>
+      Calendar
+    </Button>
+  );
+}
+
 export function EventRow({
   event,
   variant,
@@ -106,6 +124,7 @@ export function EventRow({
   onDismiss,
   onRestore,
   onAttend,
+  onCalendar,
   compact = "venue",
   exiting = false,
 }: EventRowProps) {
@@ -153,6 +172,9 @@ export function EventRow({
             <Button variant="quiet" onClick={onAttend}>
               Mark attended
             </Button>
+            {onCalendar && !dismissed ? (
+              <CalendarButton title={event.title} onCalendar={onCalendar} />
+            ) : null}
           </div>
         </div>
       </li>
@@ -195,6 +217,9 @@ export function EventRow({
             >
               Attended
             </Button>
+          ) : null}
+          {onCalendar && !dismissed ? (
+            <CalendarButton title={event.title} onCalendar={onCalendar} />
           ) : null}
         </div>
       </li>
@@ -252,6 +277,9 @@ export function EventRow({
           >
             Attended
           </Button>
+          {onCalendar && !dismissed ? (
+            <CalendarButton title={event.title} onCalendar={onCalendar} />
+          ) : null}
         </div>
       </li>
     );
