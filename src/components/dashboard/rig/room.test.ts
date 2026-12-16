@@ -1,10 +1,13 @@
 import {
   computeRoom,
   convergedPan,
+  convergeReachPx,
+  flyFeatherPx,
   heroRowCount,
   maxRoomBattens,
   maxRoomHeads,
   maxRoomLenses,
+  zoneInsetPx,
   type Batten,
 } from "./room";
 import {
@@ -439,18 +442,74 @@ describe("converged aim", () => {
     expect(last).toBeCloseTo(aim, 9);
   });
 
-  it("aims at the wordmark's measured center from every head at each standard width", () => {
+  it("aims at the converge point from every head at each standard width", () => {
     for (const { label, viewport, zones } of standardLayouts) {
       const room = computeRoom(viewport, zones);
       for (const head of room.heads) {
-        const pan = convergedPan(0, 1, head, room.vanish);
+        const pan = convergedPan(0, 1, head, room.convergePoint);
         // Walking along the beam from the head reaches the target.
-        const reach = (room.vanish.y - head.y) / Math.cos((pan * Math.PI) / 180);
+        const reach = (room.convergePoint.y - head.y) / Math.cos((pan * Math.PI) / 180);
         expect(head.x + reach * Math.sin((pan * Math.PI) / 180), `${label} head ${head.row}/${head.index}`).toBeCloseTo(
-          room.vanish.x,
+          room.convergePoint.x,
           6,
         );
       }
+    }
+  });
+});
+
+describe("converge point", () => {
+  it("sits at the wordmark's horizontal center, in the open zone, and puts the fixtures' points at 250, 195 and 132", () => {
+    const expectedY = { "1440x900": 250, "1024x768": 195, "375x812": 132 } as const;
+    for (const { label, viewport, zones } of standardLayouts) {
+      const room = computeRoom(viewport, zones);
+      const wordmarkCenter = 0.5 * (zones.wordmark.left + zones.wordmark.right);
+      expect(room.convergePoint.x, label).toBe(wordmarkCenter);
+      expect(room.convergePoint.y, label).toBeCloseTo(expectedY[label], 6);
+    }
+  });
+
+  it("keeps its crossing above where the fly-to-floor feather begins, so the 4px step below never sees it", () => {
+    for (const { label, viewport, zones } of standardLayouts) {
+      const room = computeRoom(viewport, zones);
+      const stage = Math.max(zones.stageBottom, 120);
+      expect(room.convergePoint.y, label).toBeGreaterThan(0);
+      expect(
+        room.convergePoint.y + convergeReachPx,
+        label,
+      ).toBeLessThanOrEqual(zones.stageBottom - zoneInsetPx - flyFeatherPx(stage));
+    }
+  });
+
+  it("sits below every hero head, so every aim points down", () => {
+    for (const { label, viewport, zones } of standardLayouts) {
+      const room = computeRoom(viewport, zones);
+      for (const head of room.heads) {
+        expect(room.convergePoint.y, `${label} head ${head.row}/${head.index}`).toBeGreaterThan(head.y);
+        expect(convergedPan(0, 1, head, room.convergePoint)).toBeGreaterThan(-90);
+      }
+    }
+  });
+
+  it("stays below the lowest head even where the fly space is too short to clear it", () => {
+    const short = { ...phoneZones, flyBottom: 130, stageBottom: 130 };
+    const room = computeRoom(phoneViewport, short);
+    const lowest = Math.max(...room.heads.map((head) => head.y));
+    expect(room.convergePoint.y).toBeGreaterThanOrEqual(lowest + 24);
+  });
+
+  it("uses the fallback vanish x without a wordmark, and does not move on scroll", () => {
+    const noWordmark = { ...desktopZones, wordmark: { left: 0, top: 0, right: 0, bottom: 0 } };
+    const room = computeRoom(desktopViewport, noWordmark);
+    expect(room.convergePoint.x).toBe(room.vanish.x);
+    for (const { label, viewport, zones } of standardLayouts) {
+      const rest = computeRoom(viewport, zones);
+      const scrolled = computeRoom(viewport, {
+        ...zones,
+        flyBottom: zones.flyBottom - 300,
+        wordmark: { ...zones.wordmark, top: zones.wordmark.top - 300, bottom: zones.wordmark.bottom - 300 },
+      });
+      expect(scrolled.convergePoint, label).toEqual(rest.convergePoint);
     }
   });
 });

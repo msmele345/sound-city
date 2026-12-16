@@ -11,6 +11,7 @@
     "rig:trace": "tsx scripts/screenshots/rig-trace.ts",
     "rig:behavior": "tsx scripts/screenshots/rig-behavior.ts",
     "rig:cycle": "tsx scripts/screenshots/rig-cycle.ts",
+    "rig:gutter": "tsx scripts/screenshots/rig-gutter.ts",
     "build": "next build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --cache --cache-location .next/cache/eslint/ --max-warnings 0",

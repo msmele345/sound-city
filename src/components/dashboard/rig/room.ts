@@ -73,6 +73,8 @@ export type Batten = {
 
 export type RoomGeometry = {
   vanish: Point;
+  /** Where converged beams cross: the wordmark's horizontal center, up in the open fly space. Anchored at scroll 0. */
+  convergePoint: Point;
   rows: readonly TrussRow[];
   spines: readonly Spine[];
   strips: readonly Strip[];
@@ -92,6 +94,23 @@ export const lensesPerRow = 8;
 export const maxRoomHeads = 2 * headsPerRow;
 export const maxRoomLenses = 4 * lensesPerRow;
 export const maxRoomBattens = 2 * maxRoomRows;
+
+/** Light never starts closer than this to a dimmer zone (half-res texel bleed). Interpolated into the shaders. */
+export const zoneInsetPx = 4;
+
+/** The fly space's ceiling feather: a share of the stage, clamped. Interpolated into the shaders. */
+export const flyFeather = { share: 0.48, minPx: 106, maxPx: 124 } as const;
+
+/** The fly feather's width at a stage height, in CSS px. */
+export function flyFeatherPx(stage: number): number {
+  return Math.min(Math.max(flyFeather.share * stage, flyFeather.minPx), flyFeather.maxPx);
+}
+
+/** How far below the converge point the crossed cores still show. */
+export const convergeReachPx = 32;
+
+/** The converge point keeps this far below the lowest hero head, so every aim points down. */
+const convergeClearancePx = 24;
 
 /** How many front truss rows carry hero heads. */
 export function heroRowCount(isDesktop: boolean) {
@@ -311,5 +330,14 @@ export function computeRoom(
     ? placeBattens(rows, vanish, viewport, zones, stage)
     : [];
 
-  return { vanish, rows, spines, strips, heads, lenses, battens, isDesktop };
+  const lowestHeroHeadY = Math.max(...heads.map((head) => head.y));
+  const convergePoint: Point = {
+    x: vanish.x,
+    y: Math.max(
+      stage - zoneInsetPx - flyFeatherPx(stage) - convergeReachPx,
+      lowestHeroHeadY + convergeClearancePx,
+    ),
+  };
+
+  return { vanish, convergePoint, rows, spines, strips, heads, lenses, battens, isDesktop };
 }

@@ -1,4 +1,4 @@
-import { cueAt, cueListFor, cueMove, type CueId } from "./cues";
+import { convergeWeight, cueAt, cueListFor, cueMove, type CueId } from "./cues";
 import { looks, type LookId } from "./looks";
 
 const lookIds = looks.map((look) => look.id);
@@ -72,20 +72,11 @@ describe("the five moves", () => {
     expect(Math.max(...centers)).toBeGreaterThan(15);
   });
 
-  it("converge aims the left heads right and the right heads left, with only a slow sway", () => {
-    for (const bars of barSamples(0, 32, 2)) {
-      for (const row of [0, 1]) {
-        for (const k of [0, 1, 2, 3]) {
-          expect(panOf("converge", row * 8 + k, bars), `left head ${k}`).toBeGreaterThan(0);
-          expect(panOf("converge", row * 8 + 7 - k, bars), `right head ${7 - k}`).toBeLessThan(0);
-        }
-      }
+  it("converge hangs every head near straight down with only a slow sway", () => {
+    for (let head = 0; head < 16; head += 1) {
+      const pans = barSamples(0, 96, 0.5).map((bars) => panOf("converge", head, bars));
+      expect(Math.max(...pans.map(Math.abs)), `head ${head}`).toBeLessThanOrEqual(3);
     }
-    // The outer heads lean well in; each head's sway around its lean is small.
-    expect(panOf("converge", 0, 0)).toBeGreaterThan(10);
-    expect(panOf("converge", 7, 0)).toBeLessThan(-10);
-    const sway = barSamples(0, 32, 0.5).map((bars) => panOf("converge", 0, bars));
-    expect(range(sway)).toBeLessThan(8);
   });
 
   it("gives every head its own phase in every move but the rake, so no row moves in lockstep", () => {
@@ -239,19 +230,70 @@ describe("cues in a look's 96 bars", () => {
     });
   });
 
-  it("weights the converge 0 outside bars 64 to 80, easing up to 1 at bar 72 and back down by bar 80", () => {
-    for (const bars of [0, 30, 63.99, 64, 80, 80.01, 95.9]) expect(at(bars).converge, `bar ${bars}`).toBe(0);
-    expect(at(72).converge).toBe(1);
-    expect(at(68).converge).toBeCloseTo(0.5, 9);
-    expect(at(76).converge).toBeCloseTo(0.5, 9);
-    let last = 0;
-    for (const bars of barSamples(64, 72, 0.25)) {
-      expect(at(bars).converge).toBeGreaterThanOrEqual(last);
-      last = at(bars).converge;
+  it("weights every head's converge 0 outside bars 64 to 80 and 1 at bar 72, one weight per head", () => {
+    expect(at(72).converge).toHaveLength(16);
+    expect(at(10).converge).toHaveLength(16);
+    for (let head = 0; head < 16; head += 1) {
+      for (const bars of [0, 30, 63.99, 64, 80, 80.01, 95.9]) {
+        expect(at(bars).converge[head], `head ${head} bar ${bars}`).toBe(0);
+      }
+      expect(at(72).converge[head], `head ${head}`).toBe(1);
     }
-    for (const bars of barSamples(72, 80, 0.25)) {
-      expect(at(bars).converge).toBeLessThanOrEqual(last);
-      last = at(bars).converge;
+  });
+
+  it("gathers the front row's inner heads first: they hold 1 at bar 69 while the outer heads are still rising", () => {
+    const weights = at(69).converge;
+    expect(weights[3]).toBe(1);
+    expect(weights[4]).toBe(1);
+    expect(weights[0]).toBeLessThan(1);
+    expect(weights[7]).toBeLessThan(1);
+    // Heads in between lead by 2 and 1 bars: ahead of the outer heads, behind the inner ones.
+    expect(weights[2]).toBeGreaterThan(weights[1]!);
+    expect(weights[1]).toBeGreaterThan(weights[0]!);
+    expect(weights[3]).toBeGreaterThanOrEqual(weights[2]!);
+  });
+
+  it("lets the outer front heads and every second-row head follow the single 8-bar curve", () => {
+    for (const head of [0, 7, 8, 9, 10, 11, 12, 13, 14, 15]) {
+      expect(at(68).converge[head], `head ${head} bar 68`).toBeCloseTo(0.5, 9);
+      expect(at(76).converge[head], `head ${head} bar 76`).toBeCloseTo(0.5, 9);
     }
+  });
+
+  it("gives mirror heads the same weight at any time", () => {
+    for (const bars of barSamples(62, 82, 0.25)) {
+      const weights = at(bars).converge;
+      for (const row of [0, 1]) {
+        for (let k = 0; k < 4; k += 1) {
+          expect(weights[row * 8 + k], `bar ${bars} heads ${k}/${7 - k} row ${row}`).toBe(
+            weights[row * 8 + 7 - k],
+          );
+        }
+      }
+    }
+  });
+
+  it("never lets a head's weight fall while rising (64 to 72) or rise while falling (72 to 80)", () => {
+    for (let head = 0; head < 16; head += 1) {
+      let last = 0;
+      for (const bars of barSamples(64, 72, 0.25)) {
+        const weight = convergeWeight(head, bars);
+        expect(weight, `head ${head} bar ${bars}`).toBeGreaterThanOrEqual(last);
+        last = weight;
+      }
+      for (const bars of barSamples(72, 80, 0.25)) {
+        const weight = convergeWeight(head, bars);
+        expect(weight, `head ${head} bar ${bars}`).toBeLessThanOrEqual(last);
+        last = weight;
+      }
+    }
+  });
+
+  it("holds the inner heads at 1 from 3 bars before the peak to 3 bars after, and no longer than the 8-bar curve allows", () => {
+    for (const bars of barSamples(69, 75, 0.5)) expect(convergeWeight(3, bars), `bar ${bars}`).toBe(1);
+    expect(convergeWeight(3, 68.5)).toBeLessThan(1);
+    expect(convergeWeight(3, 75.5)).toBeLessThan(1);
+    expect(convergeWeight(3, 64)).toBe(0);
+    expect(convergeWeight(3, 80)).toBe(0);
   });
 });

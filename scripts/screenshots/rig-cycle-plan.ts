@@ -108,29 +108,43 @@ export type CycleSummary = {
 const reversalShare = 0.1;
 const reversalWindowSeconds = 1;
 
-function reversalsIn(zone: Zone, samples: readonly CycleSample[], peak: number): Reversal[] {
-  if (peak === 0) return [];
-  const changes = samples.slice(1).map((sample, i) => ({
-    epochMs: sample.epochMs,
-    share: (sample.reading.mean[zone] - samples[i]!.reading.mean[zone]) / peak,
-  }));
-  const found: Reversal[] = [];
-  // Pairs that start before the current event's last change belong to that event.
-  let eventEndMs = -Infinity;
+/** One change between consecutive samples: when it arrives, in seconds, and its size as a signed share of the zone's peak. */
+export type MeanChange = { seconds: number; share: number };
+
+/**
+ * Pairs of opposing changes, each at least 10% of peak, inside 1 s: the first
+ * pair of each event. Pairs that start before an event's last change belong
+ * to that event.
+ */
+export function reversalPairs<T extends MeanChange>(changes: readonly T[]): [T, T][] {
+  const found: [T, T][] = [];
+  let eventEnd = -Infinity;
   for (let i = 0; i < changes.length; i += 1) {
     const first = changes[i]!;
     if (Math.abs(first.share) < reversalShare) continue;
     for (let j = i + 1; j < changes.length; j += 1) {
       const second = changes[j]!;
-      if (second.epochMs - first.epochMs > reversalWindowSeconds * 1000) break;
+      if (second.seconds - first.seconds > reversalWindowSeconds) break;
       if (Math.abs(second.share) < reversalShare || Math.sign(second.share) === Math.sign(first.share)) continue;
-      if (first.epochMs > eventEndMs) {
-        found.push({ zone, at: programMoment(first.epochMs), changes: [first.share, second.share] });
-      }
-      eventEndMs = Math.max(eventEndMs, second.epochMs);
+      if (first.seconds > eventEnd) found.push([first, second]);
+      eventEnd = Math.max(eventEnd, second.seconds);
     }
   }
   return found;
+}
+
+function reversalsIn(zone: Zone, samples: readonly CycleSample[], peak: number): Reversal[] {
+  if (peak === 0) return [];
+  const changes = samples.slice(1).map((sample, i) => ({
+    seconds: sample.epochMs / 1000,
+    epochMs: sample.epochMs,
+    share: (sample.reading.mean[zone] - samples[i]!.reading.mean[zone]) / peak,
+  }));
+  return reversalPairs(changes).map(([first, second]) => ({
+    zone,
+    at: programMoment(first.epochMs),
+    changes: [first.share, second.share],
+  }));
 }
 
 export function summarizeCycle(samples: readonly CycleSample[]): CycleSummary {
