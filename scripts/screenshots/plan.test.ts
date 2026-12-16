@@ -5,6 +5,7 @@ import {
   blobBase,
   parseArgs,
   prTable,
+  publishedFiles,
   shotFile,
   touchRegressions,
   touchShortfalls,
@@ -24,7 +25,12 @@ describe("parseArgs", () => {
       afterUrl: null,
       cache: true,
       out: "docs/screenshots/admin-ux/11-pickers",
+      publish: false,
     });
+  });
+
+  it("pushes the captures to the screenshots branch with --publish", () => {
+    expect(parseArgs(["light-rig/01", "--publish"])).toMatchObject({ publish: true });
   });
 
   it("captures the after side from a server already running", () => {
@@ -95,6 +101,21 @@ describe("prTable", () => {
       `| Before: event create | ${img("before", "event-create", "1024")} | ${img("before", "event-create", "375")} |`,
       `| After: event create | ${img("after", "event-create", "1024")} | ${img("after", "event-create", "375")} |`,
       `| After: signal, no venue | ${img("after", "signal-unchosen", "1024")} | ${img("after", "signal-unchosen", "375")} |`,
+    ]);
+  });
+});
+
+describe("publishedFiles", () => {
+  it("maps each capture in the output folder to the key's folder on the screenshots branch", () => {
+    const shots: Shot[] = [
+      { name: "event-create", title: "event create", path: "/admin", capture },
+      { name: "signal-unchosen", title: "signal, no venue", path: "/admin", sides: ["after"], capture },
+    ];
+
+    expect(publishedFiles(shots, "admin-ux/11", "/tmp/out", [viewports[1]])).toEqual([
+      { file: "/tmp/out/before/event-create-375.png", path: "admin-ux/11/before/event-create-375.png" },
+      { file: "/tmp/out/after/event-create-375.png", path: "admin-ux/11/after/event-create-375.png" },
+      { file: "/tmp/out/after/signal-unchosen-375.png", path: "admin-ux/11/after/signal-unchosen-375.png" },
     ]);
   });
 });

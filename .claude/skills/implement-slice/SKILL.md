@@ -32,19 +32,19 @@ Do this step when the slice changes anything a user sees or the ticket asks for 
 - Run `git fetch`. Start one fixture server with `npm run dev:screenshots` and keep it running for this step. Point every capture at it: `npm run screenshots:pr -- <key> --after-url http://localhost:3000`, and `--url http://localhost:3000` for `rig:ceilings` and `rig:trace`. Stop it when the step is done.
 - Read the printed verdict and touch report first. They list new targets under 44px, the share of pixels each state changed and any sideways scroll. Fix any regression the slice caused, then run the script again. Reruns reuse the cached before captures.
 - To look at the change, open the one contact sheet the script names, or hand it to a Sonnet subagent that answers in text. Open a single capture only when the sheet is too small to judge it. Never read every PNG.
-- Keep the table the script prints for the PR body.
+- When the captures are final, run the same command once more with `--publish`. It pushes them to the `screenshots` branch and prints the table. Keep the table for the PR body. Never commit `docs/screenshots/`: git ignores it.
 - If capture fails, report the error and leave the screenshot box unticked.
 
 ## 5. Docs and ticket
 - Update the docs whose facts the slice changed: `CONTEXT.md`, `GLOSSARY.md`, `docs/ux-redesign.md`, `docs/screenshot-fixture.md` or the spec.
 - Tick each box the Spec reviewer reported as met, one edit per box. Never tick boxes with one blanket substitution.
-- Tick the screenshot box only if step 4 saved images. Tick the PR box once the PR body in step 6 holds what it asks for.
+- Tick the screenshot box only if step 4 published images. Tick the PR box once the PR body in step 6 holds what it asks for.
 - Set the ticket's `**Status:**` to `in-review`.
 - Done when every box is either ticked on the reviewer's verdict or listed for the PR body as open, with the reason.
 
 ## 6. Commit and PR
 - Run `npm test`, `npm run typecheck`, `npm run lint` and `npm run build`. All four must pass.
-- Commit the code, `docs/screenshots/<key>/`, the shot list, the docs and the ticket. Separate commits for code, screenshots and docs are fine. Title the code commit `feat: <track> <NN> <ticket title>`, such as `feat: light rig 04 the moving show`.
+- Commit the code, the shot list, the docs and the ticket. Separate commits for code and docs are fine. Title the code commit `feat: <track> <NN> <ticket title>`, such as `feat: light rig 04 the moving show`.
 - Push, then run `gh pr create --base develop` with the same title. The body holds:
   - links to the ticket and the spec
   - what changed

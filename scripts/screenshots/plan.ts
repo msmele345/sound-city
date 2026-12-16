@@ -33,7 +33,7 @@ export type Shot = {
 };
 
 export type Options = {
-  /** Shot list under `scripts/screenshots/shots/`, also the folder under `docs/screenshots/`. */
+  /** Shot list under `scripts/screenshots/shots/`, also the folder under `docs/screenshots/` and on the screenshots branch. */
   key: string;
   before: string;
   /** A ref to check out, or null for the working tree. */
@@ -42,11 +42,17 @@ export type Options = {
   afterUrl: string | null;
   /** Reuse before captures from an earlier run at the same commit and capture code. */
   cache: boolean;
+  /** Local folder for the captures. Git ignores the default. */
   out: string;
+  /** Push the captures to the screenshots branch and print the PR table. */
+  publish: boolean;
 };
 
+/** The branch that holds PR screenshots. It is never merged, so develop carries no images. */
+export const screenshotsBranch = "screenshots";
+
 const usage =
-  "Usage: npm run screenshots:pr -- <key> [--before <ref>] [--after <ref> | --after-url <origin>] [--out <dir>] [--no-cache]";
+  "Usage: npm run screenshots:pr -- <key> [--before <ref>] [--after <ref> | --after-url <origin>] [--out <dir>] [--no-cache] [--publish]";
 
 const valued = ["--before", "--after", "--after-url", "--out"];
 
@@ -56,10 +62,15 @@ export function parseArgs(argv: readonly string[]): Options {
 
   const flags: Record<string, string> = {};
   let cache = true;
+  let publish = false;
   for (let i = 0; i < rest.length; i += 1) {
     const flag = rest[i];
     if (flag === "--no-cache") {
       cache = false;
+      continue;
+    }
+    if (flag === "--publish") {
+      publish = true;
       continue;
     }
     if (!valued.includes(flag)) throw new Error(`Unknown option ${flag}. ${usage}`);
@@ -81,6 +92,7 @@ export function parseArgs(argv: readonly string[]): Options {
     afterUrl: flags["--after-url"] ?? null,
     cache,
     out: flags["--out"] ?? `docs/screenshots/${key}`,
+    publish,
   };
 }
 
@@ -124,19 +136,36 @@ export function shotFile(out: string, side: Side, name: string, viewport: Viewpo
   return `${out}/${side}/${name}-${viewport.tag}.png`;
 }
 
-/** The prefix for a committed file's URL on GitHub, from the origin remote and branch. */
-export function blobBase(remote: string, branch: string) {
+/** The prefix for a committed file's URL on GitHub, from the origin remote and a branch or commit. */
+export function blobBase(remote: string, ref: string) {
   const repo = remote
     .replace(/^git@github\.com:/, "")
     .replace(/^https:\/\/github\.com\//, "")
     .replace(/\.git$/, "");
-  return `https://github.com/${repo}/blob/${branch}/`;
+  return `https://github.com/${repo}/blob/${ref}/`;
+}
+
+/** Each capture of the shot list, with its path under the key's folder on the screenshots branch. */
+export function publishedFiles(
+  shots: readonly Shot[],
+  key: string,
+  out: string,
+  widths: readonly Viewport[] = viewports,
+) {
+  return shots.flatMap((shot) =>
+    (shot.sides ?? (["before", "after"] as const)).flatMap((side) =>
+      widths.map((viewport) => ({
+        file: shotFile(out, side, shot.name, viewport),
+        path: shotFile(key, side, shot.name, viewport),
+      })),
+    ),
+  );
 }
 
 /** The PR body's screenshot table: a row per side of each state, a column per width. */
 export function prTable(
   shots: readonly Shot[],
-  out: string,
+  folder: string,
   base: string,
   widths: readonly Viewport[] = viewports,
 ) {
@@ -147,7 +176,7 @@ export function prTable(
   const rows = shots.flatMap((shot) =>
     (shot.sides ?? (["before", "after"] as const)).map((side) => {
       const images = widths.map(
-        (viewport) => `![](${base}${shotFile(out, side, shot.name, viewport)}?raw=true)`,
+        (viewport) => `![](${base}${shotFile(folder, side, shot.name, viewport)}?raw=true)`,
       );
       const sideLabel = side === "before" ? "Before" : "After";
       return `| ${sideLabel}: ${shot.title} | ${images.join(" | ")} |`;
