@@ -228,6 +228,15 @@ jsdom has no WebGL2, so component tests get the still.
   1440×900, 1024×768, and 375×812, at the top of the page and scrolled into the
   feed, for both renderers. See
   [screenshot-fixture.md](screenshot-fixture.md#rig-pixel-ceiling-check).
+- **Behavior and live cycle checks.** `npm run rig:behavior` checks invariants
+  1, 6 and 7 in a real browser at all three widths: the rig is never announced or
+  focusable, every control works through it while the show runs, and Lights
+  off, a hidden tab, reduce motion and a missing WebGL2 behave as above.
+  `npm run rig:cycle` watches one live 18-minute cycle and fails on amber
+  anywhere, on the floor passing its ceiling, and on the floor flickering. See
+  [screenshot-fixture.md](screenshot-fixture.md#rig-behavior-and-live-cycle-checks).
+  Run both before a rig change ships. They don't replace the human watch and
+  the screen-reader listen.
 
 The **Lights** button sits in the large masthead next to the manifest readout.
 It is the shared `Button`, `pressed` when on and `quiet` when off, always named

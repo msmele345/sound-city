@@ -6,7 +6,12 @@
 import { inflateSync } from "node:zlib";
 
 import { themeTokens, zoneCeilings } from "../../src/components/dashboard/rig/ceilings";
-import { clipToSrgb, oklchToLinearSrgb, relativeLuminance } from "../../src/components/dashboard/rig/color";
+import {
+  clipToSrgb,
+  oklchToLinearSrgb,
+  relativeLuminance,
+  type LinearRgb,
+} from "../../src/components/dashboard/rig/color";
 import { looks, type LookId } from "../../src/components/dashboard/rig/looks";
 import type { Rect } from "../../src/components/dashboard/rig/zones";
 
@@ -16,11 +21,13 @@ export type { Rect };
  * The show program's timing (`program.ts` keeps these private; the pin tests
  * check them against `rigStateAt`, so drift fails there).
  */
-const lookWindowSeconds = 180;
+export const lookWindowSeconds = 180;
 const changeSeconds = 15;
+/** One bar at 128 BPM. */
+export const barSeconds = 1.875;
 
-/** Bar 72 of a look's 96, the converge peak, in seconds into its window (1 bar = 1.875 s at 128 BPM). */
-const convergePeakSeconds = 72 * 1.875;
+/** Bar 72 of a look's 96, the converge peak, in seconds into its window. */
+const convergePeakSeconds = 72 * barSeconds;
 
 /** A program time to pin: the middle of one look's hold, its converge peak, or the middle of the rolling dark change between two. */
 export type RigPin = { label: string; seconds: number } & (
@@ -177,13 +184,14 @@ const linear = Array.from({ length: 256 }, (_, byte) => {
 const inside = (rect: Rect, x: number, y: number) =>
   x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
 
-function pixelLuminance(image: Image, x: number, y: number) {
+/** One pixel of a screenshot as linear-light sRGB. */
+export function linearRgbAt(image: Image, x: number, y: number): LinearRgb {
   const i = (y * image.width + x) * 4;
-  return relativeLuminance({
-    r: linear[image.pixels[i]],
-    g: linear[image.pixels[i + 1]],
-    b: linear[image.pixels[i + 2]],
-  });
+  return { r: linear[image.pixels[i]], g: linear[image.pixels[i + 1]], b: linear[image.pixels[i + 2]] };
+}
+
+function pixelLuminance(image: Image, x: number, y: number) {
+  return relativeLuminance(linearRgbAt(image, x, y));
 }
 
 function forEachPixel(
