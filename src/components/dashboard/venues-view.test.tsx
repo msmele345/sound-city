@@ -132,7 +132,8 @@ describe("Venues route", () => {
       .getByRole("heading", { name: /^smartbar$/i })
       .closest("li");
     expect(smartbarEntry).toHaveAttribute("id", "venue-smartbar");
-    expect(smartbarEntry?.className).toContain("scroll-mt-24");
+    expect(smartbarEntry?.className).toContain("scroll-mt-36");
+    expect(smartbarEntry?.className).toContain("sm:scroll-mt-24");
 
     const artistCrossLink = within(smartbarEntry!).getByRole("link", {
       name: /^posthuman on artists$/i,

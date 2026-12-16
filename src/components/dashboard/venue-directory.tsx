@@ -153,7 +153,7 @@ export function VenueDirectory({
             key={venue.id}
             id={venueAnchorId(venue.slug)}
             tabIndex={-1}
-            className="scroll-mt-24 border-b border-rule py-5 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-signal lg:border lg:p-5"
+            className="scroll-mt-36 sm:scroll-mt-24 border-b border-rule py-5 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-signal lg:border lg:p-5"
           >
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h3 className="font-display text-3xl uppercase leading-none text-ink">

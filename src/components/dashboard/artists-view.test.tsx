@@ -200,12 +200,14 @@ describe("Artists route", () => {
 
     const showcaseAnchor = document.getElementById("artist-posthuman");
     expect(showcaseAnchor).not.toBeNull();
-    expect(showcaseAnchor?.className).toContain("scroll-mt-24");
+    expect(showcaseAnchor?.className).toContain("scroll-mt-36");
+    expect(showcaseAnchor?.className).toContain("sm:scroll-mt-24");
     expect(within(showcaseAnchor!).getByRole("heading", { name: /^posthuman$/i })).toBeInTheDocument();
 
     const directoryAnchor = document.getElementById("artist-local-selector");
     expect(directoryAnchor).not.toBeNull();
-    expect(directoryAnchor?.className).toContain("scroll-mt-24");
+    expect(directoryAnchor?.className).toContain("scroll-mt-36");
+    expect(directoryAnchor?.className).toContain("sm:scroll-mt-24");
     expect(within(directoryAnchor!).getByRole("heading", { name: /local selector/i })).toBeInTheDocument();
   });
 

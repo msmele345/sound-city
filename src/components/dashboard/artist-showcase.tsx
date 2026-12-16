@@ -66,7 +66,7 @@ export function ArtistShowcase({
     <div
       id={artistAnchorId(artist.slug)}
       tabIndex={-1}
-      className="mt-5 scroll-mt-24 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-signal"
+      className="mt-5 scroll-mt-36 sm:scroll-mt-24 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-signal"
     >
       <div
         aria-hidden

@@ -53,7 +53,7 @@ export function ArtistStyleMatches({
               key={artist.id}
               id={artistAnchorId(artist.slug)}
               tabIndex={-1}
-              className="scroll-mt-24 border-t border-rule py-3 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-signal"
+              className="scroll-mt-36 sm:scroll-mt-24 border-t border-rule py-3 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-signal"
             >
               <h5 className="font-display text-xl uppercase leading-none text-ink">
                 {artist.name}
