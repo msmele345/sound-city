@@ -254,8 +254,8 @@ travel through the rig as waves instead of moving in lockstep.
    down the length of the venue.
 4. **Parallel rake.** All heads point at one angle and the whole set pans
    slowly across the room.
-5. **Wordmark converge.** The heads sweep in and their beams meet behind the
-   wordmark, then release.
+5. **Wordmark converge.** The heads sweep in and their beams cross in the fly
+   space above the wordmark, then carry on down and pool on it, then release.
 
 **Cue list.** Each look's 96 bars hold 6 cue slots of 16 bars. The first 8
 bars of each slot morph from the previous slot's pose on a cosine ease. Slot 5
@@ -275,23 +275,38 @@ the length of the venue even while the beams hold.
 
 **Converge aim.** The program can't read layout, so it doesn't aim at the
 wordmark directly. Each head carries a `converge` weight from 0 to 1. The
-renderer blends the head's direction toward the measured wordmark center by
-that weight. The program eases the weight over 8 bars. The speed guard checks
-the blended angles against the room geometry at 1440×900, 1024×768, and
-375×812.
+renderer blends the head's direction toward the **converge point** by that
+weight. `room.ts` computes the point from the measured zones, like the
+vanishing point: the wordmark's horizontal center, high enough in the fly
+space that the crossing and its reach (`convergeReachPx`) end above the fly
+space's feather into the floor. The beams cross there in plain view and carry
+on down, and their soft cones pool on the wordmark under its ceiling. The
+converge move itself is only a slow sway around straight down, so the weight
+does all the gathering. The speed guard checks the blended angles against the
+room geometry at 1440×900, 1024×768, and 375×812.
+
+**Converge stagger.** `convergeWeight(head, bars)` in `cues.ts` is 0 outside
+bars 64 to 80 and 1 at bar 72. Every head rises on a cosine ease from bar 64
+and falls to 0 by bar 80. On the front row the inner heads lead: heads 3 and 4
+arrive 3 bars early and hold until 3 bars after the peak, the next pair 2, the
+next 1, and the outer pair and the whole second row follow the single 8-bar
+curve. The outer heads can't arrive later instead: the second row's outer
+heads swing about 85° to the converge point at 1024×768, which already uses
+the whole 12°/s budget over 8 bars.
 
 Slice 5 shipped the weight rising over bars 64 to 72 and falling over 72 to
-80, so the beams meet at bar 72. The wordmark's pool is each beam's wide soft
-cone, weighted only where the wordmark zone is. Crisp beam cores stay out of the
-wordmark zone, because 16 cores meeting there broke the 4px edge step into the
-floor. The pool passes every ceiling check but is faint (wordmark peak about
-0.03 against its 0.231 ceiling). Slice 7 found the edge step, not the
-ceiling, is what holds it down, and left it open (see What shipped).
+80, aimed at the wordmark center, so the beams met behind the wordmark at bar
+72. Crisp beam cores stay out of the wordmark zone, because 16 cores meeting
+there broke the 4px edge step into the floor, so the meeting point itself was
+hidden. Slice 8 moved the meeting point up into the fly space (see What
+shipped). The wordmark's pool is still each beam's wide soft cone, weighted
+only where the wordmark zone is.
 
 ### Resting states
 
 - **Reduce motion:** the converge pose of the look at mount time, at full
-  phrase arc: hero beams meeting behind the wordmark, lenses lit, back wall on,
+  phrase arc: hero beams crossing at the converge point above the wordmark and
+  pooling on it, lenses lit, back wall on,
   no chase, no sweep, no dark change. The look doesn't change during the
   visit. A change to the media query applies live, as today.
 - **House lights (Lights off):** the bare rig under work light. The truss rows,
@@ -399,11 +414,12 @@ overhead frame and the edge LED bars from it. Add:
 - **Cue:** one of the five moves the hero heads perform. _Avoid_: animation,
   preset.
 - **Phrase arc:** a look's build, peak, and breakdown over its 96 bars.
-- **Converge:** the cue where the hero beams meet behind the wordmark.
+- **Converge:** the cue where the hero beams cross above the wordmark and pool
+  on it.
 
 ### Phased delivery
 
-Eight tickets in `docs/issues/light-rig-2/`. Each is a vertical slice that
+Nine tickets in `docs/issues/light-rig-2/`. Each is a vertical slice that
 can be seen working. Small PRs from `feat/` branches off `develop`,
 squash-merged. Each keeps test, typecheck, lint, and build green. Round one's
 ticket 06 merges before slice 1 starts.
@@ -418,12 +434,13 @@ ticket 06 merges before slice 1 starts.
 | 5 | **Choreography.** `cues.ts`, the five moves, per-head phases, the cue list, the phrase arc, the converge with renderer-side aim, the extended flash and speed guards, and reduce motion holding the converge pose. | 2, 3 |
 | 6 | **Phones and the M1 budget.** The scaled phone room checked and tuned as a whole (slices 1 to 5 each build their part at every width), then a measured 4 ms GPU frame on an M1-class machine, applying quarter-res haze and then 0.4 scale if needed. | 4, 5 |
 | 7 | **Final checks and docs.** The pixel ceiling check across the new shot set, the shot list, the `ux-redesign.md` and `GLOSSARY.md` updates, and a closing note in this spec on what shipped. | 6 |
+| 8 | **Converge payoff.** The converge point in the fly space, the inner-first stagger, a brighter pool, and the gutter sweep. Added after slice 7's checks; see What shipped. | 7 |
 
 Slices 2, 3, and 4 depend only on 1 and touch different parts of the program
 and shader, so they can run in parallel.
 
-**What shipped.** All eight slices were built in the order above. 1 to 6 are
-merged to `develop`, and 7 is the final checks and docs pass. Choices made
+**What shipped.** All nine slices were built in the order above. 1 to 7 are
+merged to `develop`, and 8 is the converge payoff. Choices made
 inside the plan, and what is still open:
 
 - **A strip on every truss row.** Slice 2b replaced slice 1's slabs with an LED
@@ -431,9 +448,20 @@ inside the plan, and what is still open:
 - **Battens in the light pass.** The mask's four channels hold truss, strip and
   their two depths, so the light pass draws the 12 battens (at `lg` and up;
   phones have none) from `room.ts` each frame, as it does the lenses. The bake holds only what never changes.
-- **Converge.** The weight rises over bars 64 to 72 and falls over 72 to 80, so
-  the beams meet at bar 72. Crisp beam cores stay out of the wordmark zone, and
-  the wordmark's pool is each beam's wide soft cone.
+- **Converge.** Slice 8 moved the meeting point up into the fly space. Every
+  head aims at the converge point (y 250, 195 and 132 at 1440×900, 1024×768
+  and 375×812), so the beams cross in plain view at bar 72 and carry on down.
+  The converge move hangs the heads near straight down, and the front row's
+  inner heads gather up to 3 bars ahead of the outer ones (see Converge
+  stagger). The fastest blended pan over the cycle is 11.89°/s. Crisp beam
+  cores still stay out of the wordmark zone. The wordmark's pool is each
+  beam's soft cone, widened to 0.4 rad and weighted by the cube of the
+  wordmark zone's weight, so it sits off the edge where the 4px step is
+  measured. At the converge peaks the pool's brightest pixel is 0.022 to 0.034
+  at 1440×900 (0.020 to 0.028 before) and 0.021 to 0.030 at 1024×768 (0.021
+  to 0.029), with the worst wordmark edge step 0.0039 against 0.004. On phones
+  the wordmark box is too short to take a pool, and the peak there is the back
+  wall, about 0.0076 as before.
 - **Both budget fallbacks applied.** The haze draws at quarter resolution in its
   own pass, and the desktop render scale is 0.4 × `devicePixelRatio`. Per-frame
   head, lens and batten data is computed on the CPU, and the shader loops are
@@ -447,16 +475,34 @@ inside the plan, and what is still open:
   scrolled into the feed, for both renderers. One live 18-minute cycle was
   sampled at 2 Hz at 1440×900. It showed no amber pixel, and the floor's
   brightest pixel peaked at 0.0075 against its 0.0083 ceiling. The floor and
-  the fly space never reversed. The gutter dips once per look, at bars 64 to
-  66, as the outer front beams sweep in from the gutters for the converge. That
+  the fly space never reversed. The gutter dipped once per look, at bars 64 to
+  66, as the outer front beams swept in from the gutters for the converge. That
   is beam motion inside the 12°/s cap, not a fixture flashing. The sample is
-  evidence, not the human watch slice 7 asks for.
-- **Open: the converge pool is faint.** Behind the wordmark it peaks at about
-  0.02 to 0.03, against a 0.231 ceiling. The ceiling isn't what limits it. The
-  4px step across the wordmark's edge into the floor already measures 0.0038
-  against its 0.004 limit at the converge, so a brighter pool needs a wider soft
-  edge on the wordmark zone first. That is a design change, not a tuning pass,
-  and slice 7 leaves it for a follow-up.
+  evidence, not the human watch slice 7 asks for. Slice 8 reworked the converge
+  and measured the gutters with a pinned sweep (below).
+- **The gutters through the converge.** `npm run rig:gutter` pins every
+  quarter bar from bar 54 to 74 of each look at 1440×900 and 1024×768. The
+  battens' 8-bar chase bottoms out at bar 62 and peaks at bars 66 and 67, so the
+  guard compares bars 62 to 74 with the range the gutter covers over bars 54 to
+  62 (±30%) instead of with bar 62 alone, and fails any rise and fall of 10% of
+  peak inside 1 s. Develop failed it 91 times. A model of the beams' gutter
+  light, fit to develop's pixels, named the cause: both pulls. With the weight
+  held at 0, the converge pose's 18° inward lean emptied the gutters from about
+  bar 67.5 for good. With the pose held, the weight emptied them over bars 67
+  to 69.5. Slice 8 dropped the lean and staggers the front row inner-first. The
+  outer heads can't arrive later instead, because that breaks 12°/s, and a
+  batten lift can't help at bars 66 and 67, where the chase already holds the
+  battens at full. The gutters now stay lit through the peak, and 38 failures
+  remain. At 1024×768 one small reversal is left, in Cold.
+- **Open: one bar of dim gutter at 1440×900.** In Cyan cut, Acid split and Cold
+  the gutter still falls to 51% to 62% of its reference low over bars 66 to 67.
+  Red room, Green rig and Cold have one reversal near bar 65.5. Cyan cut and
+  Violet haze go over the reference high: a spike at bars 64.5 to 65.5 that is
+  identical on develop (the slot-4 move still running in the morph's first
+  bar), and, in Violet haze, converged beams lighting its dim gutter brighter
+  than before. Fixing the bar-66 dip needs a beam that stays in the gutters
+  longer than the 12°/s cap allows, or gutter light that isn't a beam or a
+  batten. That is a design question for a follow-up.
 - **Open: the M1 measurement.** The 4 ms budget was measured on an M4 Pro, not
   an M1. With both fallbacks applied the M4 Pro p95 is 3.1 ms, so an M1 is
   likely close to the budget, but it hasn't been confirmed.
@@ -505,6 +551,8 @@ behavior, per the repo's `/tdd` skill.
 - 6 rows at `lg`, 4 below. The front row spans past both viewport edges.
 - Row spacing shrinks with depth, and all spines meet at the vanishing point.
 - The vanishing point is the center of the wordmark rect.
+- The converge point is at the wordmark's horizontal center, in the open fly
+  space, with its reach ending above the fly-to-floor feather.
 - 16 hero heads at `lg`, 8 below. No battens below `lg`, and at most one per
   48px of front gutter at `lg`.
 
