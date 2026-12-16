@@ -279,6 +279,59 @@ is on screen. Against `next dev` the JS numbers include development React, so
 they are an upper bound. The budgets name an Apple M1–class machine: report the
 GPU the script prints.
 
+### Rig behavior and live cycle checks
+
+Two more local checks drive For You the way a listener does. Both run Google
+Chrome on the machine's GPU. Each starts `next dev` on the fixture, or uses a
+server you name with `--url`. Like the others, they need this checkout's dev
+server slot.
+
+`npm run rig:behavior` (port 3500) checks, at 1440×900, 1024×768 and 375×812:
+
+- **Accessibility.** The rig and fly space are `aria-hidden`, take no pointer
+  events, and hold nothing focusable. The page's aria snapshot is the same with
+  and without them, and it names Lights once. Tab order runs Skip to content,
+  then Lights, then the nav. Enter and Space toggle Lights, and focus stays on
+  it.
+- **Controls during the live show.** Tune, a style option, a vibe option,
+  Reset to defaults, Save, Mark attended, Dismiss and Undo, the Next up links,
+  the event title links and all five nav links each hit-test to themselves, not
+  the rig, and work. The show keeps drawing afterwards.
+- **States.** Lights off parks the rig and survives a reload. A hidden tab
+  draws nothing, and a restored one draws again. Reduce motion holds a still
+  frame and applies live in both directions. Without WebGL2, the CSS still takes
+  over and Lights still works.
+
+`--only a11y|controls|states` runs one group. The check changes the fixture's
+saved and attended state as it goes and puts it back.
+
+`npm run rig:cycle` (port 3600) watches the live show at 1440×900 with the
+interface hidden, twice a second, for one full 18-minute cycle plus one look
+change:
+
+```bash
+npm run rig:cycle -- --url http://localhost:3000 --seconds 1095 --out /tmp/rig-cycle.csv
+```
+
+| Option | Default | Use |
+|---|---|---|
+| `--url <origin>` | starts its own server | Watch a server that is already running |
+| `--seconds <n>` | `1095` | Watch for less, such as one look (`180`) |
+| `--hz <n>` | `2` | Samples per second, at most 10 |
+| `--out <file>` | none | Save every sample as CSV, with its look and bar |
+
+The pinned pixel check sees 18 moments, and this check sees what happens
+between them. It fails on any pixel in the amber band, on the floor's brightest
+pixel passing its ceiling, and on a brightness reversal on the floor: a rise
+and a fall, each at least 10% of the zone's peak, inside 1 s. A reversal in the
+fly space or the gutters only warns, with the look and bar where it happened.
+A beam sweeping through a zone moves its mean the same way a flashing fixture
+would, and the program's per-fixture flash guard already rules out the flash.
+Today the gutters warn once per look, at bar 65, as the outer front beams sweep
+in for the converge. At 2 Hz the check can
+miss a one-frame event, so it is evidence for the human watch, not a
+replacement.
+
 ### The Next.js dev badge
 
 With `SOUND_CITY_SCREENSHOT_FIXTURE=1`, `next.config.ts` turns off the dev

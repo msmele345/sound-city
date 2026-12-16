@@ -26,8 +26,8 @@ import {
   medianLuminance,
   rigPins,
   type EdgeKind,
-  type ZoneRects,
 } from "./rig-ceilings-plan";
+import { hideInterface, measureZoneRects } from "./rig-page";
 import { root, serve, stopServers, waitFor } from "./server";
 
 type Renderer = "webgl" | "still";
@@ -65,32 +65,6 @@ function parseArgs(argv: readonly string[]) {
     out: flags["--out"] ?? null,
     only: flags["--only"]?.toLowerCase() ?? null,
   };
-}
-
-/** The zone rects, measured the way the renderer measures them. */
-function measure(page: Page) {
-  return page.evaluate((): ZoneRects => {
-    const box = (element: Element | null) => {
-      if (!element) return null;
-      const { left, top, right, bottom } = element.getBoundingClientRect();
-      return { left, top, right, bottom };
-    };
-    const column = document.querySelector("[data-rig-column]")!;
-    const style = getComputedStyle(column);
-    const outer = box(column)!;
-    return {
-      viewport: { width: innerWidth, height: innerHeight },
-      column: {
-        left: outer.left + parseFloat(style.paddingLeft),
-        top: outer.top + parseFloat(style.paddingTop),
-        right: outer.right - parseFloat(style.paddingRight),
-        bottom: outer.bottom - parseFloat(style.paddingBottom),
-      },
-      flyBottom: box(document.querySelector('[data-rig-zone="open"]'))!.bottom,
-      wordmark: box(document.querySelector('[data-rig-zone="wordmark"]')),
-      stripe: box(document.querySelector('[data-rig-zone="stripe"]')),
-    };
-  });
 }
 
 /** Lets the renderer draw the frame for the current scroll position. */
@@ -140,10 +114,7 @@ async function main() {
           await page.goto(`${origin}/?rig-at=${pin.seconds}`);
           await page.waitForSelector(`[data-rig="${renderer}"]`, { state: "attached" });
           await page.waitForLoadState("networkidle");
-          await page.addStyleTag({
-            content:
-              "[data-rig-column] { visibility: hidden !important; } nextjs-portal { display: none !important; }",
-          });
+          await hideInterface(page);
           await page.waitForTimeout(settleMs);
 
           for (const position of positions) {
@@ -152,7 +123,7 @@ async function main() {
               window.scrollTo(0, where === "top" ? 0 : main.getBoundingClientRect().top + scrollY - 120);
             }, position);
             await frames(page);
-            const zones = await measure(page);
+            const zones = await measureZoneRects(page);
             const png = await page.screenshot();
             const image = decodePng(png);
             const name = `${renderer}-${viewport.width}-${pin.seconds}-${position}`;

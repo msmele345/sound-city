@@ -5,6 +5,25 @@ export function oklchCss({ l, c, h }: Oklch, alpha = 1) {
   return `oklch(${l} ${c} ${h} / ${alpha})`;
 }
 
+/** Signal amber's hue (`--color-signal`; `ceilings.test.ts` keeps the token mirror honest). */
+const signalHue = 64;
+const amberHalfWidth = 25;
+/** Below this chroma a color reads as grey, whatever its hue. */
+const minVisibleChroma = 0.03;
+
+/**
+ * The amber exclusion: a hue within 25° of signal amber at a chroma that reads
+ * as color. No rig color, crossfade sample, or on-screen pixel may be in it.
+ */
+export function isInAmberBand(color: Oklch) {
+  const hue = ((color.h % 360) + 360) % 360;
+  return (
+    hue >= signalHue - amberHalfWidth &&
+    hue <= signalHue + amberHalfWidth &&
+    color.c >= minVisibleChroma
+  );
+}
+
 /**
  * Blend two OKLCH colors through a neutral waypoint: a straight OKLab line from
  * `a` to a grey of mean lightness, then a straight line on to `b`. A straight

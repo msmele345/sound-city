@@ -1,17 +1,7 @@
-import { linearSrgbToOklch, nonNegativeLinear, oklchToLinearSrgb } from "./color";
+import { isInAmberBand, linearSrgbToOklch, nonNegativeLinear, oklchToLinearSrgb } from "./color";
 import { looks, workLightColor, type Look, type Oklch } from "./looks";
 
-const signalHue = 64;
-const amberHalfWidth = 25;
-const minVisibleChroma = 0.03;
 const gamutTolerance = 1e-4;
-
-function isInAmberBand(color: Oklch) {
-  const hue = ((color.h % 360) + 360) % 360;
-  const nearAmber =
-    hue >= signalHue - amberHalfWidth && hue <= signalHue + amberHalfWidth;
-  return nearAmber && color.c >= minVisibleChroma;
-}
 
 function namedColors(look: Look): [string, Oklch][] {
   return [

@@ -2,6 +2,7 @@ import {
   clampToCeiling,
   contrastRatio,
   interpolateViaNeutral,
+  isInAmberBand,
   linearSrgbToOklch,
   oklchCss,
   oklchToLinearSrgb,
@@ -205,18 +206,25 @@ describe("oklchCss", () => {
   });
 });
 
-const signalHue = 64;
-const amberHalfWidth = 25;
-const minVisibleChroma = 0.03;
+describe("isInAmberBand", () => {
+  it("is true from hue 39° to 89° at chroma 0.03 or more: the signal hue, 64°, ±25°", () => {
+    expect(isInAmberBand({ l: 0.7, c: 0.03, h: 39 })).toBe(true);
+    expect(isInAmberBand({ l: 0.7, c: 0.15, h: 64 })).toBe(true);
+    expect(isInAmberBand({ l: 0.7, c: 0.03, h: 89 })).toBe(true);
+  });
 
-function isInAmberBand(color: Oklch) {
-  const hue = ((color.h % 360) + 360) % 360;
-  return (
-    hue >= signalHue - amberHalfWidth &&
-    hue <= signalHue + amberHalfWidth &&
-    color.c >= minVisibleChroma
-  );
-}
+  it("is false just outside the band, below its chroma, and for every look's red", () => {
+    expect(isInAmberBand({ l: 0.7, c: 0.15, h: 38.9 })).toBe(false);
+    expect(isInAmberBand({ l: 0.7, c: 0.15, h: 89.1 })).toBe(false);
+    expect(isInAmberBand({ l: 0.7, c: 0.029, h: 64 })).toBe(false);
+    expect(isInAmberBand({ l: 0.6, c: 0.23, h: 27 })).toBe(false);
+  });
+
+  it("reads hues past a full turn, or below zero, on the circle", () => {
+    expect(isInAmberBand({ l: 0.7, c: 0.15, h: 64 + 360 })).toBe(true);
+    expect(isInAmberBand({ l: 0.7, c: 0.15, h: 64 - 360 })).toBe(true);
+  });
+});
 
 /** Straight line in OKLab between two OKLCH colors, the path the waypoint exists to avoid. */
 function straightOklabLine(a: Oklch, b: Oklch, t: number): Oklch {
@@ -255,6 +263,7 @@ describe("interpolateViaNeutral", () => {
   });
 
   it("keeps each end color's hue on its own leg wherever the chroma is visible", () => {
+    const minVisibleChroma = 0.03;
     for (let s = 0; s <= 100; s += 1) {
       const t = s / 100;
       const color = interpolateViaNeutral(red, violet, t);
