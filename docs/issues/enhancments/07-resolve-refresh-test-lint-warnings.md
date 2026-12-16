@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (shipped in #84, `chore: implement-slice retro fixes`, which removed the 10 unused-vars warnings and added `--max-warnings 0` to `npm run lint`)
 
-- [ ] Running `npm run lint` exits cleanly with **0 errors and 0 warnings** across the entire repository.
-- [ ] Fixes address the underlying warning causes cleanly in the refresh tests rather than disabling ESLint rules globally or weakening lint configuration.
-- [ ] All existing refresh tests continue to exercise the same behavior and assertions with no skipped or weakened test cases.
-- [ ] Full verification (`npm test`, `npm run typecheck`, `npm run lint`, and `npm run build`) passes cleanly.
+- [x] Running `npm run lint` exits cleanly with **0 errors and 0 warnings** across the entire repository.
+- [x] Fixes address the underlying warning causes cleanly in the refresh tests rather than disabling ESLint rules globally or weakening lint configuration.
+- [x] All existing refresh tests continue to exercise the same behavior and assertions with no skipped or weakened test cases.
+- [x] Full verification (`npm test`, `npm run typecheck`, `npm run lint`, and `npm run build`) passes cleanly.
