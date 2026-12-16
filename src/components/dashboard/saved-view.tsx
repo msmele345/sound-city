@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { isUpcomingPublicStart } from "@/lib/public-events";
+import { formatShortlist } from "@/lib/shortlist-export";
 import { compareStartsAt } from "@/lib/starts-at";
 import type { EventSnapshot } from "@/lib/recommendations";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { SectionMark } from "@/components/ui/section-mark";
 import { useCatalogData } from "./catalog-context";
 import { useEventActions } from "./event-actions";
 import { EventRow } from "./event-row";
+import { usePersonalizationData } from "./personalization-context";
 import type { CatalogEvent } from "./types";
 
 const chicago = "America/Chicago";
@@ -37,6 +39,7 @@ function eventFromSnapshot(snapshot: EventSnapshot): CatalogEvent {
 
 export function SavedView() {
   const eventActions = useEventActions();
+  const { announce } = usePersonalizationData();
   const { feed } = useCatalogData();
   const savedIds = new Set(eventActions.actions.savedEventIds);
   const attendedIds = new Set(eventActions.actions.attendedEventIds);
@@ -70,6 +73,25 @@ export function SavedView() {
           .toSorted((a, b) => compareStartsAt(a.startsAt, b.startsAt))
       : [];
 
+  async function copyShortlist() {
+    const clipboard =
+      typeof navigator === "undefined" ? undefined : navigator.clipboard;
+    if (!clipboard || typeof clipboard.writeText !== "function") {
+      announce("Could not copy shortlist to clipboard");
+      return;
+    }
+    try {
+      await clipboard.writeText(formatShortlist(upcoming));
+      announce(
+        upcoming.length === 1
+          ? "Copied 1 saved event to clipboard"
+          : `Copied ${upcoming.length} saved events to clipboard`,
+      );
+    } catch {
+      announce("Could not copy shortlist to clipboard");
+    }
+  }
+
   return (
     <section id="saved" aria-labelledby="saved-heading" className="min-w-0 scroll-mt-24">
       <SectionMark id="saved-heading" title="Saved" index="Kept / 05" />
@@ -80,18 +102,28 @@ export function SavedView() {
         <EmptyList>Nothing saved yet.</EmptyList>
       ) : null}
       {upcoming.length > 0 ? (
-        <ol className="mt-1">
-          {upcoming.map((snapshot) => (
-            <SavedEventRow
-              key={snapshot.id}
-              snapshot={snapshot}
-              attended={attendedIds.has(snapshot.id)}
-              onSave={() => eventActions.save(eventFromSnapshot(snapshot))}
-              onAttend={() => eventActions.attend(eventFromSnapshot(snapshot))}
-              onCalendar={() => eventActions.exportCalendar(snapshot)}
-            />
-          ))}
-        </ol>
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule py-3">
+            <p className="font-mono text-label uppercase tracking-[0.16em] text-ink-faint">
+              {upcoming.length} upcoming
+            </p>
+            <Button variant="quiet" onClick={() => void copyShortlist()}>
+              Copy shortlist
+            </Button>
+          </div>
+          <ol className="mt-1">
+            {upcoming.map((snapshot) => (
+              <SavedEventRow
+                key={snapshot.id}
+                snapshot={snapshot}
+                attended={attendedIds.has(snapshot.id)}
+                onSave={() => eventActions.save(eventFromSnapshot(snapshot))}
+                onAttend={() => eventActions.attend(eventFromSnapshot(snapshot))}
+                onCalendar={() => eventActions.exportCalendar(snapshot)}
+              />
+            ))}
+          </ol>
+        </>
       ) : null}
       {unavailableIds.length > 0 ? (
         <ol className="mt-1">

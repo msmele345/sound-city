@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] A pure formatter converts an ordered list of upcoming saved event snapshots into a clean plain-text schedule formatted in `America/Chicago` time (omitting the parenthesized URL when a snapshot has no valid HTTP/HTTPS source URL).
-- [ ] **Saved** (`/saved`) renders a quiet warehouse **Copy shortlist** button (using the shared button primitive with 36px pointer / 44px touch target) whenever there is at least one upcoming saved event snapshot; it is hidden when there are no upcoming saved events.
-- [ ] Activating **Copy shortlist** copies the formatted shortlist via the browser Clipboard API and announces confirmation in the polite live status region (e.g., "Copied 3 saved events to clipboard").
-- [ ] If clipboard access is unavailable or rejected, the action fails gracefully without throwing and announces a clear fallback message in the status region (e.g., "Could not copy shortlist to clipboard").
-- [ ] Unit tests verify shortlist text formatting (chronological order, single vs. multiple events, Chicago timezone formatting, valid vs. missing URLs), and view tests verify button visibility, clipboard write call, success confirmation, and clipboard failure handling.
+- [x] A pure formatter converts an ordered list of upcoming saved event snapshots into a clean plain-text schedule formatted in `America/Chicago` time (omitting the parenthesized URL when a snapshot has no valid HTTP/HTTPS source URL).
+- [x] **Saved** (`/saved`) renders a quiet warehouse **Copy shortlist** button (using the shared button primitive with 36px pointer / 44px touch target) whenever there is at least one upcoming saved event snapshot; it is hidden when there are no upcoming saved events.
+- [x] Activating **Copy shortlist** copies the formatted shortlist via the browser Clipboard API and announces confirmation in the polite live status region (e.g., "Copied 3 saved events to clipboard").
+- [x] If clipboard access is unavailable or rejected, the action fails gracefully without throwing and announces a clear fallback message in the status region (e.g., "Could not copy shortlist to clipboard").
+- [x] Unit tests verify shortlist text formatting (chronological order, single vs. multiple events, Chicago timezone formatting, valid vs. missing URLs), and view tests verify button visibility, clipboard write call, success confirmation, and clipboard failure handling.
 - [ ] Test, typecheck, lint, and production build pass, with desktop and phone visual checks.
