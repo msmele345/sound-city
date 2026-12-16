@@ -526,6 +526,10 @@ describe("phrase clock choreography", () => {
       const peak = rigStateAt(start + 72 * barMs, "show");
       expect(peak.cue.current, look.id).toBe("converge");
       expect(peak.heads.every((head) => head.converge === 1), look.id).toBe(true);
+      // The front row's inner heads have gathered further than the outer ones on the way in.
+      const early = rigStateAt(start + 66 * barMs, "show").heads;
+      expect(early[3]!.converge, look.id).toBeGreaterThan(early[0]!.converge);
+      expect(early[4]!.converge, look.id).toBeGreaterThan(early[7]!.converge);
       for (const bars of [0, 30, 63.9, 80, 85, 95.9]) {
         const state = rigStateAt(start + bars * barMs, "show");
         expect(state.heads.every((head) => head.converge === 0), `${look.id} bar ${bars}`).toBe(true);
@@ -803,7 +807,7 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
       rooms.map(({ room }) =>
         room.heads.map((placed) => {
           const head = heads[placed.row * 8 + placed.index]!;
-          return convergedPan(head.pan, head.converge, placed, room.vanish);
+          return convergedPan(head.pan, head.converge, placed, room.convergePoint);
         }),
       );
     let prevBlended = blendedPans(first.heads);

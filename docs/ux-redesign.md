@@ -165,7 +165,8 @@ in `src/components/dashboard/rig/`. These invariants hold:
    12° per second for every head, including the wordmark converge. Chases
    step at most once per bar. No strobes, blinders, or beat pulses.
 6. **Listener control.** Reduce motion gets a still frame with no fade: the
-   look's converge pose at full phrase arc, beams meeting behind the wordmark. The
+   look's converge pose at full phrase arc, beams crossing in the fly space
+   above the wordmark and pooling on it. The
    Lights button gets **house lights**. Both react live, with no reload.
 7. **Cost.** Render below device resolution (0.4 × devicePixelRatio on
    desktop, 0.3 × on phones), at most 30 fps. Pause when the tab is hidden. On
@@ -233,7 +234,9 @@ jsdom has no WebGL2, so component tests get the still.
   focusable, every control works through it while the show runs, and Lights
   off, a hidden tab, reduce motion and a missing WebGL2 behave as above.
   `npm run rig:cycle` watches one live 18-minute cycle and fails on amber
-  anywhere, on the floor passing its ceiling, and on the floor flickering. See
+  anywhere, on the floor passing its ceiling, and on the floor flickering.
+  `npm run rig:gutter` pins the converge's bars and checks that the gutters
+  stay lit and don't reverse. See
   [screenshot-fixture.md](screenshot-fixture.md#rig-behavior-and-live-cycle-checks).
   Run both before a rig change ships. They don't replace the human watch and
   the screen-reader listen.

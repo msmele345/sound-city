@@ -261,17 +261,17 @@ function makeRollingRows(
   });
 }
 
-/** Every head at its pose, lit to `intensityOf(headIndex)` and gathered to `converge`. */
+/** Every head at its pose, lit to `intensityOf(headIndex)` and gathered to `convergeOf(headIndex)`. */
 function makeHeads(
   poses: readonly HeadPose[],
   intensityOf: (index: number) => number,
-  converge: number,
+  convergeOf: (index: number) => number,
 ): HeadState[] {
   return poses.map((pose, index) => ({
     pan: pose.pan,
     tilt: pose.tilt,
     intensity: intensityOf(index),
-    converge,
+    converge: convergeOf(index),
   }));
 }
 
@@ -301,7 +301,7 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
       rows: makeRows(current.fixtures, 1, fullLenses, 1),
       structure: { level: 0, color: workLightColor },
       strips: { level: 1 },
-      heads: makeHeads(convergePoses, () => 1, 1),
+      heads: makeHeads(convergePoses, () => 1, () => 1),
       haze: { density: 1, nearDrift: 0, farDrift: 0 },
     };
   }
@@ -315,7 +315,7 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
       rows: makeRows(current.fixtures, 0, zeroLenses, 0),
       structure: { level: houseStructureLevel, color: workLightColor },
       strips: { level: 0 },
-      heads: makeHeads(convergePoses, () => 0, 1),
+      heads: makeHeads(convergePoses, () => 0, () => 1),
       haze: { density: 0, nearDrift: 0, farDrift: 0 },
     };
   }
@@ -359,7 +359,7 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
     heads: makeHeads(
       performance.poses,
       (index) => joins[index]! * rows[Math.floor(index / headsPerRow)]!.level,
-      performance.converge,
+      (index) => performance.converge[index]!,
     ),
     haze: {
       density: (0.86 + 0.14 * breath16) * (0.8 + 0.2 * arc),

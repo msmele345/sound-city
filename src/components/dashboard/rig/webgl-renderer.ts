@@ -11,12 +11,14 @@ import type { RigState } from "./program";
 import {
   computeRoom,
   convergedPan,
+  flyFeather,
   headsPerRow,
   maxRoomBattens,
   maxRoomHeads,
   maxRoomLenses,
   maxRoomRows,
   maxRoomSpines,
+  zoneInsetPx,
   type RoomGeometry,
 } from "./room";
 import type { RigZones } from "./zones";
@@ -198,6 +200,12 @@ void main() {
   );
 }`;
 
+/** A number as a GLSL float literal. */
+const glslFloat = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+
+/** The fly space's ceiling feather as a GLSL expression, from the same numbers `room.ts` exports. */
+const flyFeatherGlsl = `clamp(${glslFloat(flyFeather.share)} * stage, ${glslFloat(flyFeather.minPx)}, ${glslFloat(flyFeather.maxPx)})`;
+
 /**
  * Shader helpers shared by the full-resolution light pass and the quarter-resolution
  * haze pass. Kept in one string so the renderer chunk carries one copy.
@@ -206,7 +214,7 @@ const fragmentSharedSource = `precision highp float;
 precision highp int;
 
 // Half-res texel bleed: light never starts closer than this to a dimmer zone.
-const float INSET = 4.0;
+const float INSET = ${glslFloat(zoneInsetPx)};
 
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float ramp(float d, float inset, float f) { return smoothstep(inset, inset + f, d); }
@@ -402,8 +410,8 @@ vec3 background(vec2 p) {
 }
 
 // The wordmark's pool: each beam's soft cone (angular width, radians) and how much of their sum the zone takes.
-const float POOL_SIGMA = 0.2;
-const float WORDMARK_POOL = 0.005;
+const float POOL_SIGMA = 0.4;
+const float WORDMARK_POOL = 0.028;
 
 out vec4 outColor;
 
@@ -416,7 +424,7 @@ void main() {
 
   // Blend smoothly between zone ceilings in log-luminance space. Each feather
   // runs inward from its zone's edge so the floor holds 0.0083 everywhere.
-  float flyW = ramp(uFlyBottom - p.y, INSET, clamp(0.48 * stage, 106.0, 124.0));
+  float flyW = ramp(uFlyBottom - p.y, INSET, ${flyFeatherGlsl});
   float gutterW = ramp(outsideDistance(p, uColumn), INSET, 56.0);
   float openW = 1.0 - (1.0 - flyW) * (1.0 - gutterW);
   float wordmarkW = ellipseWeight(p, uWordmark, INSET);
@@ -538,7 +546,7 @@ void main() {
   // takes a wide soft cone of each beam instead: where they meet it stands in a
   // pool of the beams' color, and the pool is smooth, so the edge into the floor holds.
   light += beamLight * beamAllow * (1.0 - smoothstep(0.0, 0.1, wordmarkW));
-  light += poolLight * WORDMARK_POOL * wordmarkW * wordmarkW;
+  light += poolLight * WORDMARK_POOL * wordmarkW * wordmarkW * wordmarkW;
 
   // Lenses hang in the fly space, so they fade out with it, and thin into the
   // haze with depth the way the strips do.
@@ -631,7 +639,7 @@ void main() {
       hazeLight += lensShape(d, pos.z).y * glow;
     }
   }
-  float flyW = ramp(uFlyBottom - p.y, INSET, clamp(0.48 * stage, 106.0, 124.0));
+  float flyW = ramp(uFlyBottom - p.y, INSET, ${flyFeatherGlsl});
   float gutterW = ramp(outsideDistance(p, uColumn), INSET, 56.0);
   float openW = 1.0 - (1.0 - flyW) * (1.0 - gutterW);
   hazeLight *= mix(BEAM_FLOOR_SHARE, 1.0, openW * openW * openW);
@@ -1071,9 +1079,9 @@ export function createWebglRenderer(
       headLampData.fill(0);
       heads.forEach((placed, i) => {
         const head = state.heads[placed.row * headsPerRow + placed.index];
-        // The program only says how far the beam has gathered; the room says where the wordmark is.
+        // The program only says how far the beam has gathered; the room says where the converge point is.
         const pan =
-          convergedPan(head?.pan ?? 0, head?.converge ?? 0, placed, room.vanish) * degToRad;
+          convergedPan(head?.pan ?? 0, head?.converge ?? 0, placed, room.convergePoint) * degToRad;
         const tilt = (head?.tilt ?? 0) * degToRad;
         // The throw runs to the bottom of the viewport; a head tilted toward the
         // listener foreshortens it, so its beam thins a little faster.

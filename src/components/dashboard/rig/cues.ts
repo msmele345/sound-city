@@ -4,7 +4,7 @@ import type { LookId } from "./looks";
 /**
  * The hero heads' choreography: five moves, each a pure function of head index
  * and phrase time in bars. Nothing here reads layout, so the converge is only a
- * rough inward pose plus a weight; the renderer does the real aim.
+ * straight-down sway plus a weight per head; the renderer does the real aim.
  *
  * Head index 0..15: row = floor(i / 8) (0 front, 1 second), k = i % 8 left to
  * right. Pan is degrees from straight down, positive right.
@@ -60,11 +60,9 @@ const moves: Record<CueId, (head: number, bars: number) => HeadPose> = {
     pan: 22 * Math.sin(cycle(bars, 32, -1.1 + 0.025 * columnOf(head) + 0.03 * rowOf(head))),
     tilt: baseTilt(head),
   }),
-  // Heads lean inward and sway slowly. The renderer blends them onto the wordmark.
+  // Heads hang near straight down and sway slowly. The renderer's aim does all the gathering.
   converge: (head, bars) => ({
-    pan:
-      -spreadOf(head) * (rowOf(head) === 0 ? 18 : 14) +
-      2 * Math.sin(cycle(bars, 32, 0.6 * columnOf(head) + rowOf(head))),
+    pan: 2 * Math.sin(cycle(bars, 32, 0.6 * columnOf(head) + rowOf(head))),
     tilt: baseTilt(head) + 2 * Math.sin(cycle(bars, 32, 0.3 * columnOf(head))),
   }),
 };
@@ -100,19 +98,34 @@ export function cueListFor(look: LookId): readonly CueId[] {
   return [a, b, c, d, "converge", a];
 }
 
-/** 0 outside bars 64 to 80; up to 1 at bar 72 on a cosine ease, then back down. */
-function convergeWeightAt(bars: number) {
-  const fromPeak = bars - convergePeakBars;
-  if (Math.abs(fromPeak) >= morphBars) return 0;
-  return fromPeak < 0 ? cosineEase(1 + fromPeak / morphBars) : 1 - cosineEase(fromPeak / morphBars);
+/** How many bars the front row's centre heads gather ahead of the outer ones, and hold past the peak. */
+const frontLeadBars = 3;
+
+/**
+ * How far one head has gathered toward the converge point: 0 outside bars 64
+ * to 80, 1 at bar 72. Heads on the front row lead by up to `frontLeadBars`
+ * the closer they hang to the middle, so they arrive first and the outer
+ * beams leave the gutters gradually; they also hold 1 that long past the peak.
+ * Every other head follows the single 8-bar cosine curve.
+ */
+export function convergeWeight(head: number, bars: number): number {
+  // 0 for the outer pair, rising by one per pair toward the middle pair.
+  const innerRank = (headsPerRow - 1) / 2 - fromCenter(head);
+  const lead = rowOf(head) === 0 ? (frontLeadBars * innerRank) / (headsPerRow / 2 - 1) : 0;
+  if (bars <= convergePeakBars - morphBars || bars >= convergePeakBars + morphBars) return 0;
+  const risingEnd = convergePeakBars - lead;
+  const fallingStart = convergePeakBars + lead;
+  if (bars < risingEnd) return cosineEase((bars - (convergePeakBars - morphBars)) / (morphBars - lead));
+  if (bars <= fallingStart) return 1;
+  return 1 - cosineEase((bars - fallingStart) / (morphBars - lead));
 }
 
 export type CuePerformance = {
   /** Which move the heads are leaving (`current`), heading to (`next`), and how far along (`morph`, 0 to 1). */
   cue: { current: CueId; next: CueId; morph: number };
   poses: readonly HeadPose[];
-  /** 0 to 1: how far every beam has gathered toward the wordmark. */
-  converge: number;
+  /** One weight per head, 0 to 1: how far each beam has gathered toward the converge point. */
+  converge: readonly number[];
 };
 
 /**
@@ -126,7 +139,7 @@ export function cueAt(look: LookId, previous: LookId, upcoming: LookId, bars: nu
   const slot = Math.min(Math.floor(bars / slotBars), lastSlot);
   const into = bars - slot * slotBars;
   const move = list[slot]!;
-  const converge = convergeWeightAt(bars);
+  const converge = Array.from({ length: maxRoomHeads }, (_, head) => convergeWeight(head, bars));
 
   if (into < morphBars) {
     const before = slot === 0 ? cueListFor(previous)[lastSlot]! : list[slot - 1]!;

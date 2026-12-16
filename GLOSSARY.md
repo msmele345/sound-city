@@ -121,7 +121,7 @@ _Avoid_: Animation, preset
 A look's build, peak and breakdown over its 96 bars: it rises over bars 0 to 64, holds through the converge, and falls into the look change. It sets how many hero heads are lit, the haze density and the lens brightness.
 
 **Converge**:
-The cue in bars 64 to 80 of every look, where the hero beams gather toward the wordmark and meet behind it at bar 72, then release. Reduce motion holds this pose.
+The cue in bars 64 to 80 of every look, where the hero beams gather and cross at the **converge point**, in the fly space above the wordmark, at bar 72, carry on down to pool on the wordmark, then release. The front row's inner heads gather first. Reduce motion holds this pose.
 
 **Fly space**:
 The headroom above the For You masthead where the front of the rig's room hangs.

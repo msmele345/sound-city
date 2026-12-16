@@ -539,20 +539,43 @@ describe("WebGL renderer hero heads", () => {
     renderer.dispose();
   });
 
-  it("aims every head at the measured wordmark center at the converge peak, at each standard width", () => {
+  /** Each drawn head's beam direction points at `target`. */
+  const expectAimedAt = (
+    fake: ReturnType<typeof createFakeGl>,
+    count: number,
+    target: { x: number; y: number },
+    label: string,
+  ) => {
+    const pos = fake.uniforms.get("uHeadPos")!;
+    const dir = fake.uniforms.get("uHeadDir")!;
+    for (let i = 0; i < count; i += 1) {
+      const toTarget = { x: target.x - pos[i * 4]!, y: target.y - pos[i * 4 + 1]! };
+      const length = Math.hypot(toTarget.x, toTarget.y);
+      expect(dir[i * 4]!, `${label} head ${i} x`).toBeCloseTo(toTarget.x / length, 5);
+      expect(dir[i * 4 + 1]!, `${label} head ${i} y`).toBeCloseTo(toTarget.y / length, 5);
+    }
+  };
+
+  it("aims every head at the converge point at the converge peak, at each standard width", () => {
     const fake = createFakeGl();
     const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
     for (const { label, viewport, zones } of standardLayouts) {
       const room = computeRoom(viewport, zones);
       renderer.draw(makeFrame(redRoomConverge, { viewport, zones }));
-      const pos = fake.uniforms.get("uHeadPos")!;
-      const dir = fake.uniforms.get("uHeadDir")!;
-      for (let i = 0; i < room.heads.length; i += 1) {
-        const toTarget = { x: room.vanish.x - pos[i * 4]!, y: room.vanish.y - pos[i * 4 + 1]! };
-        const length = Math.hypot(toTarget.x, toTarget.y);
-        expect(dir[i * 4]!, `${label} head ${i} x`).toBeCloseTo(toTarget.x / length, 5);
-        expect(dir[i * 4 + 1]!, `${label} head ${i} y`).toBeCloseTo(toTarget.y / length, 5);
-      }
+      expectAimedAt(fake, room.heads.length, room.convergePoint, label);
+    }
+    renderer.dispose();
+  });
+
+  it("holds every head on the converge point under reduce motion, at each standard width (8 heads on phones)", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    for (const { label, viewport, zones } of standardLayouts) {
+      const room = computeRoom(viewport, zones);
+      expect(room.heads).toHaveLength(label === "375x812" ? 8 : 16);
+      renderer.draw(makeFrame(redRoomHold, { viewport, zones, state: rigStateAt(redRoomHold, "still") }));
+      expect(fake.uniforms.get("uHeadCount"), label).toEqual([room.heads.length]);
+      expectAimedAt(fake, room.heads.length, room.convergePoint, label);
     }
     renderer.dispose();
   });

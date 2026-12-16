@@ -346,10 +346,32 @@ and a fall, each at least 10% of the zone's peak, inside 1 s. A reversal in the
 fly space or the gutters only warns, with the look and bar where it happened.
 A beam sweeping through a zone moves its mean the same way a flashing fixture
 would, and the program's per-fixture flash guard already rules out the flash.
-Today the gutters warn once per look, at bar 65, as the outer front beams sweep
-in for the converge. At 2 Hz the check can
+The gutters can warn near bar 65 of a look, as the outer front beams leave
+them for the converge. At 2 Hz the check can
 miss a one-frame event, so it is evidence for the human watch, not a
 replacement.
+
+`npm run rig:gutter` (port 3700) measures those bars directly. It pins each
+look every quarter bar from bar 54 to bar 74, at 1440×900 and 1024×768, with
+the interface hidden, and reads the gutters' mean luminance:
+
+```bash
+npm run rig:gutter -- --url http://localhost:3000 --look cyan-cut --out /tmp/gutter.csv
+```
+
+| Option | Default | Use |
+|---|---|---|
+| `--url <origin>` | starts its own server | Sweep a server that is already running |
+| `--look <id>` | every look | Sweep one look; repeat the flag for more |
+| `--out <file>` | none | Save every sample as CSV: look, width, bar, gutter |
+
+Bars 54 to 62 are one batten chase before the converge, and they are the
+reference: the chase alone swings the 1024×768 gutter by about 70% from its
+bar-62 trough. Over bars 62 to 74 the gutter fails when it goes more than 30%
+under the reference's low or over its high, or when it has a rise and a fall,
+each at least 10% of its peak, inside 1 s (the cycle check's reversal rule).
+Like `rig:cycle`, it runs Google Chrome on the machine's GPU. A full sweep takes
+about 13 minutes.
 
 ### The Next.js dev badge
 
