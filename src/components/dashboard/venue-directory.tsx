@@ -9,6 +9,7 @@ import { LoadError } from "@/components/ui/load-error";
 import { LoadingRows } from "@/components/ui/loading-rows";
 import { SourceTrustLine } from "@/components/ui/source-trust-line";
 
+import { venueAnchorId } from "./catalog-links";
 import { EventRow } from "./event-row";
 import type { CatalogEvent, EventFeedState, VenueDirectoryState } from "./types";
 
@@ -113,7 +114,12 @@ export function VenueDirectory({
             : [];
 
         return (
-          <li key={venue.id} className="border-b border-rule py-5 lg:border lg:p-5">
+          <li
+            key={venue.id}
+            id={venueAnchorId(venue.slug)}
+            tabIndex={-1}
+            className="scroll-mt-24 border-b border-rule py-5 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-signal lg:border lg:p-5"
+          >
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h3 className="font-display text-3xl uppercase leading-none text-ink">
                 {venue.name}

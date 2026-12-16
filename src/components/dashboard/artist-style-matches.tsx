@@ -2,6 +2,7 @@ import { LoadError } from "@/components/ui/load-error";
 import { LoadingRows } from "@/components/ui/loading-rows";
 import { SourceTrustLine } from "@/components/ui/source-trust-line";
 
+import { artistAnchorId } from "./catalog-links";
 import type { ArtistDirectoryState } from "./types";
 
 export function ArtistStyleMatches({
@@ -48,7 +49,12 @@ export function ArtistStyleMatches({
       ) : (
         <ol className="mt-2">
           {artists.map((artist) => (
-            <li key={artist.id} className="border-t border-rule py-3">
+            <li
+              key={artist.id}
+              id={artistAnchorId(artist.slug)}
+              tabIndex={-1}
+              className="scroll-mt-24 border-t border-rule py-3 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-signal"
+            >
               <h5 className="font-display text-xl uppercase leading-none text-ink">
                 {artist.name}
               </h5>

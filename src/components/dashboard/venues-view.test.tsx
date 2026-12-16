@@ -127,6 +127,66 @@ describe("Venues route", () => {
     expect(
       within(venues).getByRole("link", { name: /^family matters$/i }),
     ).toHaveAttribute("href", "https://example.com/event");
+
+    const smartbarEntry = within(venues)
+      .getByRole("heading", { name: /^smartbar$/i })
+      .closest("li");
+    expect(smartbarEntry).toHaveAttribute("id", "venue-smartbar");
+    expect(smartbarEntry?.className).toContain("scroll-mt-24");
+
+    const artistCrossLink = within(smartbarEntry!).getByRole("link", {
+      name: /^posthuman on artists$/i,
+    });
+    expect(artistCrossLink).toHaveAttribute("href", "/artists#artist-posthuman");
+  });
+
+  it("scrolls to a venue anchor once the directory finishes loading", async () => {
+    const scrollIntoView = vi.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    window.history.replaceState(null, "", "/venues#venue-smartbar");
+
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/catalog/venues?city=chicago") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            venues: [
+              {
+                id: "venue_smartbar",
+                citySlug: "chicago",
+                name: "smartbar",
+                slug: "smartbar",
+                neighborhood: "Wrigleyville",
+                address: "3730 N Clark St",
+                capacity: 400,
+                source: {
+                  title: "smartbar venue page",
+                  url: "https://example.com/smartbar",
+                  lastVerifiedAt: "2026-05-15",
+                },
+                signals: [],
+              },
+            ],
+          }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({ events: [] }) });
+    });
+
+    try {
+      render(
+        <PublicShell>
+          <VenuesPage />
+        </PublicShell>,
+      );
+
+      await screen.findByRole("heading", { name: /^smartbar$/i });
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    } finally {
+      window.history.replaceState(null, "", "/");
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    }
   });
 
   it("shows each venue's provenance as a source trust line", async () => {

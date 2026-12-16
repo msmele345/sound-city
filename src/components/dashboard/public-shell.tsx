@@ -15,6 +15,7 @@ import {
   usePersonalizationData,
 } from "./personalization-context";
 import { StyleFilterProvider, useStyleFilter } from "./style-filter-context";
+import { readHashTargetId } from "./use-hash-anchor";
 
 const nav = [
   { label: "For You", href: "/" },
@@ -285,6 +286,17 @@ export function PublicShell({ children }: { children: ReactNode }) {
     }
     if (seenPath.current === pathname) return;
     seenPath.current = pathname;
+    const hashId = readHashTargetId();
+    if (hashId) {
+      const target = document.getElementById(hashId);
+      if (target instanceof HTMLElement) {
+        target.focus({ preventScroll: true });
+        if (typeof target.scrollIntoView === "function") {
+          target.scrollIntoView();
+        }
+      }
+      return;
+    }
     const heading = document.getElementById(viewHeadingId(pathname));
     if (heading instanceof HTMLElement) heading.focus();
   }, [pathname]);

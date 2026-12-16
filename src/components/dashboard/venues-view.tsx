@@ -3,10 +3,12 @@
 import { SectionMark } from "@/components/ui/section-mark";
 
 import { useCatalogData } from "./catalog-context";
+import { useHashAnchorScroll } from "./use-hash-anchor";
 import { VenueDirectory } from "./venue-directory";
 
 export function VenuesView() {
   const { feed, venueDirectory, retryVenues } = useCatalogData();
+  useHashAnchorScroll("venue-", venueDirectory.status === "ready");
 
   return (
     <section

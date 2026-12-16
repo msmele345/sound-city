@@ -734,6 +734,55 @@ describe("Events route", () => {
     ).toBeInTheDocument();
     expect(eventCalls).toBe(2);
   });
+
+  it("links artists directly to /artists#artist-<slug> without carrying an active style filter", async () => {
+    navigationStub.search = "style=hard";
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        city: { slug: "chicago" },
+        events: [
+          {
+            id: "event_hard_crossover",
+            title: "Warehouse Pressure",
+            startsAt: "2026-05-23T03:00:00.000Z",
+            venue: {
+              name: "Podlasie Club",
+              slug: "podlasie-club",
+              neighborhood: "Avondale",
+              capacity: 220,
+            },
+            artists: [{ name: "Posthuman", slug: "posthuman" }],
+            styles: ["hard", "techno"],
+            source: {
+              title: "Resident Advisor event",
+              url: "https://example.com/hard-crossover",
+              lastVerifiedAt: "2026-05-15",
+            },
+          },
+        ],
+      }),
+    });
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    const artistLink = await within(feed).findByRole("link", {
+      name: /^posthuman on artists$/i,
+    });
+    expect(artistLink).toHaveAttribute("href", "/artists#artist-posthuman");
+
+    const venueLink = within(feed).getByRole("link", {
+      name: /^podlasie club on venues$/i,
+    });
+    expect(venueLink).toHaveAttribute("href", "/venues#venue-podlasie-club");
+
+    const nav = screen.getByRole("navigation", { name: /primary navigation/i });
+    expect(within(nav).getByRole("link", { name: /artists/i })).toHaveAttribute(
+      "href",
+      "/artists?style=hard",
+    );
+  });
 });
 
 describe("Events time window", () => {

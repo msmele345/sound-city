@@ -1,6 +1,7 @@
 import { LoadError } from "@/components/ui/load-error";
 import { LoadingRows } from "@/components/ui/loading-rows";
 
+import { artistAnchorId } from "./catalog-links";
 import { EventRow } from "./event-row";
 import type { EventFeedState, ShowcaseState } from "./types";
 
@@ -62,7 +63,11 @@ export function ArtistShowcase({
       : [];
 
   return (
-    <div className="mt-5">
+    <div
+      id={artistAnchorId(artist.slug)}
+      tabIndex={-1}
+      className="mt-5 scroll-mt-24 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-signal"
+    >
       <div
         aria-hidden
         className="h-1.5 border-b border-rule"
