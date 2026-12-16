@@ -81,6 +81,13 @@ _Avoid_: Theme, scene, palette
 **Broadcast program**:
 The rig's fixed 18-minute program, a pure function of wall-clock time, so every listener sees the same look at the same moment.
 
+**Room**:
+The rig's structure in one-point perspective, running the length of the venue behind For You: truss rows and spines receding toward a vanishing point at the center of the wordmark, 6 rows at `lg` and up and 4 below. The front row runs off both screen edges, and the rear rows fade into the haze.
+_Avoid_: Scene, stage, set
+
+**Back wall**:
+The soft wash at the far end of the rig's room, in the look's back-wall color, glowing at the vanishing point behind the wordmark and held under the wordmark's ceiling. Off in house lights.
+
 **Truss row**:
 One lateral truss across the rig's room at a fixed depth, numbered from the front. A **spine** is a truss running front to back.
 
