@@ -68,16 +68,19 @@ feed is the Latest Events section.
 ## Before and after screenshots for a PR
 
 `npm run screenshots:pr` captures every state a PR changes, at both widths, on
-the base branch and on your change, and prints the table for the PR body.
+the base branch and on your change. With `--publish`, it pushes the captures to
+the `screenshots` branch and prints the table for the PR body.
 
 ```bash
 npm run screenshots:pr -- admin-ux/11-catalog-relationship-pickers
+npm run screenshots:pr -- admin-ux/11-catalog-relationship-pickers --publish
 ```
 
 The argument is a key. It names the shot list at
 `scripts/screenshots/shots/<key>.ts` and the output folder
 `docs/screenshots/<key>/`. Each file is saved as
-`before/<state>-1024.png` or `after/<state>-375.png`.
+`before/<state>-1024.png` or `after/<state>-375.png`. Git ignores
+`docs/screenshots/`, so the images never reach `develop`.
 
 The script:
 
@@ -105,7 +108,8 @@ The script:
      the base, and `CHECK` when the page scrolls sideways;
    - the path of a contact sheet, one image with every state's before and after
      at every width;
-   - the markdown table with GitHub links for the current branch.
+   - with `--publish`, the commit it pushed to `screenshots` and the markdown
+     table that links to it. Without it, a reminder to publish.
 6. Stops the servers it started and removes the temporary checkout.
 
 Read the printed verdict before you open any image. Open the contact sheet to
@@ -122,11 +126,26 @@ Options:
 | `--after-url <origin>` | none | Capture the working tree from a fixture server already running, such as `npm run dev:screenshots` on `http://localhost:3000` |
 | `--out <dir>` | `docs/screenshots/<key>` | Save somewhere else, such as a scratch folder |
 | `--no-cache` | cache on | Recapture the base even when a cache exists |
+| `--publish` | off | Push the captures to the `screenshots` branch and print the PR table |
 
 Without `--after-url`, stop any `next dev` you already have running in this
 checkout first. Next.js allows one dev server per project folder. With
 `--after-url`, keep one `npm run dev:screenshots` running for the whole slice
 and point `screenshots:pr`, `rig:ceilings --url` and `rig:trace --url` at it.
+
+### The screenshots branch
+
+`screenshots` holds the images the PR tables show. It is never merged, and it
+shares no history with `develop`. Each `--publish` adds one commit that
+replaces `<key>/` with this run's captures and keeps every other key. The
+script commits through a temporary git index, so your checkout, its branch and
+your uncommitted work stay as they were. The table links to that commit, not
+to the branch, so publishing the key again later does not change the images in
+an earlier PR. Publish once, when the captures are final. Each publish pushes
+one more commit of images to the repository.
+
+Captures from before this branch existed are in the history of `develop` and of
+each PR's feature branch.
 
 ### Write a shot list
 

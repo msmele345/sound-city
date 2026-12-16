@@ -25,6 +25,8 @@ import {
   blobBase,
   parseArgs,
   prTable,
+  publishedFiles,
+  screenshotsBranch,
   shotFile,
   touchRegressions,
   touchShortfalls,
@@ -37,6 +39,7 @@ import {
   type TouchTarget,
   type Viewport,
 } from "./plan";
+import { publish } from "./publish";
 import { root, serve, stopServers, waitFor } from "./server";
 
 const ports: Record<Side, number> = { before: 3100, after: 3200 };
@@ -323,15 +326,17 @@ async function main() {
     console.log("\nVerdict (pixels changed against before, sideways scroll):");
     for (const line of verdictLines(measures)) console.log(line);
     console.log(`\nContact sheet, every state in one image: ${relative(root, sheet)}`);
-    console.log("\nPR table:\n");
-    console.log(
-      prTable(
-        shots,
-        relative(root, out),
-        blobBase(git("remote", "get-url", "origin"), git("branch", "--show-current")),
-        widths,
-      ),
-    );
+    if (options.publish) {
+      const commit = publish(root, options.key, publishedFiles(shots, options.key, out, widths));
+      console.log(`\nPublished to the ${screenshotsBranch} branch at ${commit.slice(0, 7)}. PR table:\n`);
+      console.log(
+        prTable(shots, options.key, blobBase(git("remote", "get-url", "origin"), commit), widths),
+      );
+    } else {
+      console.log(
+        `\nRun again with --publish to push the captures to the ${screenshotsBranch} branch and print the PR table.`,
+      );
+    }
   } finally {
     await browser.close();
   }

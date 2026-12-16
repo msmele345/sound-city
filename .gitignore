@@ -19,3 +19,6 @@ plans/admin-crud-guide.md
 
 # Next.js rewrites this on every dev, build or typegen run
 next-env.d.ts
+
+# PR screenshots: pushed to the screenshots branch by `npm run screenshots:pr -- <key> --publish`
+/docs/screenshots/
