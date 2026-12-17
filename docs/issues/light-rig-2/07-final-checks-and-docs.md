@@ -13,7 +13,7 @@
   - at the top of the page and scrolled into the feed
   - at 1440×900, 1024×768, and 375×812
 - [x] A `screenshots:pr` shot list captures each look, a converge peak, a mid-roll frame, Lights off, and reduce motion at 1024×768 and 375×812.
-- [ ] Someone watches a full 18-minute cycle in a real browser and sees no flashes, no cuts, no hard edge around the floor, and no amber anywhere in the room. Tune controls, Save, Dismiss, Attended, the Next up title links, the event row links, and the nav all work while the show runs.
+- [ ] Someone watches a full 18-minute cycle in a real browser and sees no flashes, no cuts, no hard edge around the floor, and no amber anywhere in the room. Tune controls, Save, Dismiss, Attended, the Next up title links, the Calendar button and the venue and artist links on event rows (enhancements [02](../enhancments/02-add-to-calendar-ics-export.md) and [04](../enhancments/04-cross-link-venues-and-artists.md), shipped in #102), and the nav all work while the show runs. This watch also closes round one's watch check in [light rig 06](../light-rig/06-final-checks-and-docs.md).
 - [ ] A keyboard and screen-reader pass on `/` finds the page reads as before, plus the Lights button. The rig is never announced or focusable.
 - [x] The rig is checked with reduce motion on, Lights off, WebGL turned off, and a tab hidden and restored.
 - [x] The UX redesign contract's rig section, the glossary (the updated Rig entry and the new room terms), and the spec match what shipped. The spec gains a closing "What shipped" note, as round one's has.
