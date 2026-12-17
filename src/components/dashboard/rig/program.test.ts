@@ -1,8 +1,8 @@
 import { interpolateViaNeutral, nonNegativeLinear, relativeLuminance } from "./color";
 import { cueListFor, cueMove } from "./cues";
-import { looks, type Oklch } from "./looks";
+import { looks, type FixtureColors, type Look, type Oklch } from "./looks";
 import { lookAt, mixWithHouse, pinnedEpochMs, rigStateAt, type RigRowState } from "./program";
-import { computeRoom, convergedPan } from "./room";
+import { aimedPan, computeRoom } from "./room";
 import { standardLayouts } from "./room-fixtures";
 
 const second = 1000;
@@ -13,6 +13,9 @@ const phrase16Ms = 16 * barMs; // 30 s
 const lookWindowMs = 3 * minute; // 96 bars
 const cycleMs = 18 * minute; // 1080 s
 const fixtureRoles = ["strips", "battens", "beams", "lenses"] as const;
+/** A row's fixture colors in a look: the second hero row (row 1) takes the look's own second-row beams, if it has them. */
+const rowColorsOf = (look: Look, row: number): FixtureColors =>
+  row === 1 && look.secondRowBeams ? { ...look.fixtures, beams: look.secondRowBeams } : look.fixtures;
 
 describe("broadcast program", () => {
   it("gives each look its own 3-minute window, in broadcast order", () => {
@@ -120,8 +123,8 @@ describe("rig state modes and periodicity", () => {
         backWallLevel: 1,
       });
       expect(atStart.rows).toHaveLength(6);
-      for (const row of atStart.rows) {
-        expect(row.colors).toEqual(look.fixtures);
+      for (const [r, row] of atStart.rows.entries()) {
+        expect(row.colors).toEqual(rowColorsOf(look, r));
         expect(row.level).toBe(1);
       }
       expect(atStart.structure.level).toBe(0);
@@ -263,8 +266,8 @@ describe("look change", () => {
       expect(midHold.room.haze).toEqual(current.room.haze);
       expect(midHold.room.backWall).toEqual(current.room.backWall);
       expect(midHold.rows).toHaveLength(6);
-      for (const row of midHold.rows) {
-        expect(row.colors).toEqual(current.fixtures);
+      for (const [r, row] of midHold.rows.entries()) {
+        expect(row.colors).toEqual(rowColorsOf(current, r));
         expect(row.level).toBe(1);
       }
     }
@@ -370,8 +373,8 @@ describe("rolling dark change", () => {
         state.rows.forEach((row, r) => {
           for (const role of fixtureRoles) {
             const color = row.colors[role];
-            const isOld = sameColor(color, old.fixtures[role]);
-            const isNew = sameColor(color, next.fixtures[role]);
+            const isOld = sameColor(color, rowColorsOf(old, r)[role]);
+            const isNew = sameColor(color, rowColorsOf(next, r)[role]);
             if (!isOld && !isNew) {
               throw new Error(`${old.name} -> ${next.name} row ${r} ${role} showed a blend at sample ${s}`);
             }
@@ -798,7 +801,8 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
     let maxHeadTiltSpeed = 0;
     let prevHeads = first.heads;
 
-    // The pan the renderer actually aims, with each head's converge weight applied against the room.
+    // The pan the renderer actually aims: each head's tilt swing toward the
+    // vanishing point, then its converge weight, applied against the room.
     const rooms = standardLayouts.map(({ label, viewport, zones }) => ({
       label,
       room: computeRoom(viewport, zones),
@@ -807,7 +811,7 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
       rooms.map(({ room }) =>
         room.heads.map((placed) => {
           const head = heads[placed.row * 8 + placed.index]!;
-          return convergedPan(head.pan, head.converge, placed, room.convergePoint);
+          return aimedPan(head, placed, room);
         }),
       );
     let prevBlended = blendedPans(first.heads);
@@ -873,7 +877,7 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
 
     expect(maxHeadPanSpeed).toBeLessThanOrEqual(12);
     expect(maxHeadTiltSpeed).toBeLessThanOrEqual(12);
-    // The blend moves pan only, so tilt is the raw tilt above.
+    // The tilt swing and the converge move pan only, so tilt is the raw tilt above.
     expect(maxBlendedPanSpeed).toBeLessThanOrEqual(12);
 
     // Check every fixture for cuts (> 0.01 per sample) and 1 s opposing changes (>= 10% of peak).

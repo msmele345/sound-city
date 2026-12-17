@@ -1,7 +1,7 @@
 import { floorLightBudget } from "./ceilings";
 import { nonNegativeLinear, relativeLuminance } from "./color";
 import { rigStateAt } from "./program";
-import { computeRoom } from "./room";
+import { computeRoom, tiltUpstageWeight } from "./room";
 import { standardLayouts } from "./room-fixtures";
 import { createWebglRenderer, type RigFrame } from "./webgl-renderer";
 import type { RigZones } from "./zones";
@@ -580,17 +580,53 @@ describe("WebGL renderer hero heads", () => {
     renderer.dispose();
   });
 
-  it("points the heads along the program's own pan when nothing is converging", () => {
+  it("points untilted heads along the program's own pan when nothing is converging", () => {
     const fake = createFakeGl();
     const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
     // Bar 40 of Red room: a fan, no converge weight.
     const epochMs = 40 * 1875;
-    const state = rigStateAt(epochMs, "show");
+    const shown = rigStateAt(epochMs, "show");
+    const state = { ...shown, heads: shown.heads.map((head) => ({ ...head, tilt: 0 })) };
     renderer.draw(makeFrame(epochMs, { state }));
     const dir = fake.uniforms.get("uHeadDir")!;
     state.heads.forEach((head, i) => {
       expect(head.converge).toBe(0);
       expect(dir[i * 4]!, `head ${i}`).toBeCloseTo(Math.sin((head.pan * Math.PI) / 180), 5);
+    });
+    renderer.dispose();
+  });
+
+  it("swings a head's beam toward the vanishing point by its tilt above rest, more with more tilt", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const epochMs = 40 * 1875;
+    const shown = rigStateAt(epochMs, "show");
+    const frame = makeFrame(epochMs, { state: shown });
+    const room = computeRoom(frame.viewport, frame.zones);
+    const offVanish = (tilt: number) => {
+      renderer.draw(
+        makeFrame(epochMs, { state: { ...shown, heads: shown.heads.map((head) => ({ ...head, tilt })) } }),
+      );
+      const dir = fake.uniforms.get("uHeadDir")!;
+      return room.heads.map((placed, i) => {
+        const toVanish = Math.atan2(room.vanish.x - placed.x, room.vanish.y - placed.y);
+        return Math.abs(Math.atan2(dir[i * 4]!, dir[i * 4 + 1]!) - toVanish);
+      });
+    };
+    const flat = offVanish(0);
+    const some = offVanish(22);
+    const more = offVanish(30);
+    // Only tilt above a row's resting tilt (8 front, 16 second) swings the beam.
+    expect(tiltUpstageWeight(8, 0)).toBe(0);
+    expect(tiltUpstageWeight(16, 1)).toBe(0);
+    expect(tiltUpstageWeight(-10, 0)).toBe(0);
+    expect(tiltUpstageWeight(30, 0)).toBeCloseTo(0.6, 9);
+    expect(tiltUpstageWeight(30, 1)).toBeCloseTo(0.6, 9);
+    room.heads.forEach((_, i) => {
+      if (flat[i]! < 1e-6) return;
+      expect(some[i]!, `head ${i}`).toBeLessThan(flat[i]!);
+      expect(more[i]!, `head ${i}`).toBeLessThan(some[i]!);
+      expect(more[i]! / flat[i]!, `head ${i}`).toBeCloseTo(0.4, 5);
     });
     renderer.dispose();
   });

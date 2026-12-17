@@ -149,6 +149,25 @@ export function pinnedEpochMs(
   return seconds * 1000;
 }
 
+/**
+ * `?rig-play=<seconds>` starts the show at that point of the cycle and keeps it
+ * running: the offset to add to the wall clock so program time reads `seconds`
+ * at `nowMs`. 0 when absent or invalid. Production builds ignore it, as they
+ * ignore `rig-at`.
+ */
+export function playOffsetMs(
+  search: string,
+  nodeEnv: string | undefined,
+  nowMs: number,
+): number {
+  if (nodeEnv === "production") return 0;
+  const raw = new URLSearchParams(search).get("rig-play");
+  if (!raw) return 0;
+  const seconds = Number(raw);
+  if (!Number.isFinite(seconds) || seconds < 0) return 0;
+  return seconds * 1000 - wrapProgramMs(nowMs);
+}
+
 /** `show` is the moving broadcast program; `still` is a lit resting room; `house` is parked. */
 export type RigMode = "show" | "still" | "house";
 
@@ -210,13 +229,27 @@ export type RigState = {
   haze: { density: number; nearDrift: number; farDrift: number };
 };
 
+/** The truss row whose beams take a look's `secondRowBeams`: the second hero row. */
+const secondHeroRow = 1;
+
+/** What one truss row's fixtures show in a look: its fixture colors, with the second hero row's own beams if it has them. */
+function rowFixtures(look: Look, row: number): FixtureColors {
+  if (row !== secondHeroRow || !look.secondRowBeams) return look.fixtures;
+  return { ...look.fixtures, beams: look.secondRowBeams };
+}
+
 function makeRows(
-  colors: FixtureColors,
+  look: Look,
   level: number,
   lenses: readonly number[],
   batten: number,
 ): RigRowState[] {
-  return Array.from({ length: rowCount }, () => ({ colors, level, lenses, batten }));
+  return Array.from({ length: rowCount }, (_, row) => ({
+    colors: rowFixtures(look, row),
+    level,
+    lenses,
+    batten,
+  }));
 }
 
 /**
@@ -253,7 +286,7 @@ function makeRollingRows(
     const { level, isNew } = rollOf(row, sinceWindowMs);
     const rowChase = chase(row);
     return {
-      colors: (isNew ? next : current).fixtures,
+      colors: rowFixtures(isNew ? next : current, row),
       level,
       lenses: Array(lensesPerRow).fill(rowChase * lensGain),
       batten: rowChase,
@@ -298,7 +331,7 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
       cue: stillCue,
       arc: 1,
       room: { ...current.room, backWallLevel: 1 },
-      rows: makeRows(current.fixtures, 1, fullLenses, 1),
+      rows: makeRows(current, 1, fullLenses, 1),
       structure: { level: 0, color: workLightColor },
       strips: { level: 1 },
       heads: makeHeads(convergePoses, () => 1, () => 1),
@@ -312,7 +345,7 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
       cue: stillCue,
       arc: 0,
       room: { ...current.room, backWallLevel: 0 },
-      rows: makeRows(current.fixtures, 0, zeroLenses, 0),
+      rows: makeRows(current, 0, zeroLenses, 0),
       structure: { level: houseStructureLevel, color: workLightColor },
       strips: { level: 0 },
       heads: makeHeads(convergePoses, () => 0, () => 1),

@@ -28,6 +28,12 @@ export type Look = {
   name: string;
   room: { haze: Oklch; backWall: Oklch };
   fixtures: FixtureColors;
+  /**
+   * The second hero row's beams, when they differ from `fixtures.beams`: a fan
+   * of a contrasting color behind the front row. That row's lenses, strip and
+   * battens keep `fixtures`.
+   */
+  secondRowBeams?: Oklch;
 };
 
 const red: Oklch = { l: 0.6, c: 0.23, h: 27 };
@@ -67,6 +73,8 @@ export const looks: readonly Look[] = [
     name: "Green rig",
     room: { haze: deepGreen, backWall: deepGreen },
     fixtures: { strips: green, battens: green, beams: green, lenses: green },
+    // Prototype: a cold-white fan from the second row, over the green front row.
+    secondRowBeams: coldWhite,
   },
   {
     id: "acid-split",

@@ -6,6 +6,7 @@ import type { LookId } from "./looks";
 import {
   mixWithHouse,
   pinnedEpochMs,
+  playOffsetMs,
   rigStateAt,
   type RigMode,
   type RigState,
@@ -87,6 +88,8 @@ export function LightRig() {
   const [clock, setClock] = useState<{
     pinned: number | null;
     mountEpochMs: number;
+    /** `?rig-play=`: added to the wall clock, so the show runs from that point. */
+    offsetMs: number;
   } | null>(null);
   const [engine, setEngine] = useState<Engine>("pending");
   // The canvas stays mounted, hidden, while the context is lost, so the
@@ -121,9 +124,10 @@ export function LightRig() {
   useEffect(() => {
     const capable = typeof WebGL2RenderingContext !== "undefined";
     const pinned = pinnedEpochMs(window.location.search, process.env.NODE_ENV);
-    const mountEpochMs = pinned ?? Date.now();
+    const offsetMs = playOffsetMs(window.location.search, process.env.NODE_ENV, Date.now());
+    const mountEpochMs = pinned ?? Date.now() + offsetMs;
     /* eslint-disable react-hooks/set-state-in-effect -- the broadcast clock and the renderer's support are read after hydration, so the server and the first paint stay the dark room */
-    setClock({ pinned, mountEpochMs });
+    setClock({ pinned, mountEpochMs, offsetMs });
     setHasCanvas(capable);
     setEngine(capable ? "pending" : "still");
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -156,7 +160,7 @@ export function LightRig() {
     const currentEpoch = () => {
       const c = clockRef.current;
       if (c && c.pinned !== null) return c.pinned;
-      return Date.now();
+      return Date.now() + (c?.offsetMs ?? 0);
     };
 
     const isHidden = () => document.visibilityState === "hidden";

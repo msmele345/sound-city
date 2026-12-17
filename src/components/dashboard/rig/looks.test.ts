@@ -7,6 +7,7 @@ function namedColors(look: Look): [string, Oklch][] {
   return [
     ...Object.entries(look.room).map(([role, color]): [string, Oklch] => [`room ${role}`, color]),
     ...Object.entries(look.fixtures).map(([role, color]): [string, Oklch] => [`${role}`, color]),
+    ...(look.secondRowBeams ? [["second row beams", look.secondRowBeams] as [string, Oklch]] : []),
   ];
 }
 

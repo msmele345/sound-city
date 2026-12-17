@@ -149,6 +149,46 @@ export function convergedPan(pan: number, converge: number, head: Point, target:
   return pan + converge * (aimPan - pan);
 }
 
+/** Each hero row's resting tilt in degrees: the second row leans further toward the listener. */
+export const restingTiltDeg: readonly number[] = [8, 16];
+
+/**
+ * Tilt above a row's resting tilt reads as a beam leaning upstage, away from
+ * the viewer: its screen direction swings toward the vanishing point. At
+ * `tiltReferenceDeg` (the tilt wave's peak) it has swung
+ * `tiltUpstageAtReference` of the way there, on either row; the weight follows
+ * `sin(tilt - rest)`, is 0 at or below the resting tilt, and never passes 1.
+ * Fans, crosses, rakes and the converge hold near rest, so only the tilt wave swings.
+ */
+export const tiltUpstageAtReference = 0.6;
+export const tiltReferenceDeg = 30;
+
+/** How far (0 to 1) a head on `row` has swung toward the vanishing point at `tilt` degrees. */
+export function tiltUpstageWeight(tilt: number, row: number): number {
+  const rest = restingTiltDeg[row] ?? restingTiltDeg[restingTiltDeg.length - 1]!;
+  const excess = tilt - rest;
+  if (!(excess > 0)) return 0;
+  const toRad = Math.PI / 180;
+  const weight =
+    (tiltUpstageAtReference * Math.sin(excess * toRad)) /
+    Math.sin((tiltReferenceDeg - rest) * toRad);
+  return Math.min(Math.max(weight, 0), 1);
+}
+
+/**
+ * The pan the renderer aims a head at: the program's pan, swung toward the
+ * room's vanishing point by its tilt above rest, then gathered toward the
+ * converge point by its converge weight. Degrees from straight down, positive right.
+ */
+export function aimedPan(
+  head: { pan: number; tilt: number; converge: number },
+  placed: Point & { row: number },
+  room: { vanish: Point; convergePoint: Point },
+): number {
+  const tilted = convergedPan(head.pan, tiltUpstageWeight(head.tilt, placed.row), placed, room.vanish);
+  return convergedPan(tilted, head.converge, placed, room.convergePoint);
+}
+
 /** Project a point on the front plane (z = 1) toward the vanishing point by `scale = 1 / z`. */
 function project(front: Point, vanish: Point, scale: number): Point {
   return {

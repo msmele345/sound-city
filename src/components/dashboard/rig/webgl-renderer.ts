@@ -9,8 +9,8 @@ import {
 import type { Oklch } from "./looks";
 import type { RigState } from "./program";
 import {
+  aimedPan,
   computeRoom,
-  convergedPan,
   flyFeather,
   headsPerRow,
   maxRoomBattens,
@@ -61,6 +61,28 @@ const washPeak = 0.3;
  * green and Cold's cold white light no harder than Red room's red.
  */
 const ledPeak = 0.19;
+
+/**
+ * Prototype A: a hero beam lights the haze around it in its own hue, not the
+ * room's haze color, so it reads as a shaft of light rather than another truss
+ * line. Along the throw its scatter runs from the near light, the beam's own
+ * color at the wash peak x `beamHazeNearGain`, to the far light, the beam's hue
+ * at the room haze's luminance x `beamHazeFarGain` (1 is the level the haze took
+ * from beams before). The near share falls by e every `beamHazeNearThrow` of the
+ * throw (1 is the head's whole throw to the bottom of the viewport), and only
+ * inside the fly space, so the gutters and the floor keep the old luminance.
+ */
+const beamHazeNearGain = 6.0;
+const beamHazeFarGain = 1.0;
+const beamHazeNearThrow = 0.35;
+
+/**
+ * A head tilted upstage foreshortens its throw, so its beam thins faster:
+ * falloff grows by this much times sin(tilt). Kept at 1.5: softening it to 0.75
+ * sent more light down every throw and failed the gutter-floor and
+ * wordmark-floor steps in `rig:ceilings`.
+ */
+const tiltFalloffGain = 1.5;
 
 const vertexSource = `#version 300 es
 void main() {
@@ -258,6 +280,9 @@ const float BEAM_FLOOR_SHARE = 0.02;
 const float SCATTER_SIGMA = 0.075;
 // Past this angle the scatter is under exp(-9) of its peak, so the beam is skipped.
 const float BEAM_CUTOFF = 3.0 * SCATTER_SIGMA;
+const float BEAM_HAZE_NEAR_GAIN = ${glslFloat(beamHazeNearGain)};
+const float BEAM_HAZE_FAR_GAIN = ${glslFloat(beamHazeFarGain)};
+const float BEAM_HAZE_NEAR_THROW = ${glslFloat(beamHazeNearThrow)};
 
 // A hero head's scatter cone lights the haze: strongest at the head, thinning
 // and narrowing along the throw, and still holding a third of its strength at
@@ -274,6 +299,11 @@ float heroBeamScatter(vec2 p, vec4 pos, vec4 dir) {
   float scatterSigma = SCATTER_SIGMA * (1.0 - 0.3 * clamp(fall, 0.0, 1.0));
   float base = dir.w * smoothstep(0.0, 36.0, along);
   return base * exp(-phi2 / (scatterSigma * scatterSigma) - fall);
+}
+
+float heroBeamNearness(vec2 p, vec4 pos, vec4 dir) {
+  float fall = max(dot(p - pos.xy, dir.xy), 0.0) * dir.z;
+  return exp(-fall / BEAM_HAZE_NEAR_THROW);
 }
 
 // One lens: a gaussian point in a soft halo (x, y) and a short soft cone
@@ -595,6 +625,9 @@ uniform int uGutterBattenCount; // battens standing in a gutter
 uniform int uHeadCount;    // hero heads drawn: 16 at lg and up, 8 below
 uniform vec4 uHeadPos[${maxHeads}];   // x, y, scale, row
 uniform vec4 uHeadDir[${maxHeads}];   // dir.x, dir.y, falloff per px of throw, intensity x master
+uniform vec3 uRowBeam[${maxHeroRows}];
+uniform vec3 uRowBeamHaze[${maxHeroRows}];
+uniform float uHazeDensity;
 uniform int uLensCount;    // lenses drawn: 32 at lg and up, 24 below
 uniform vec4 uLensPos[${maxLenses}];  // x, y, scale, reach
 uniform float uLensGlow[${maxLenses}]; // haze light per lens, precomputed from its color
@@ -620,13 +653,20 @@ void main() {
     light += uHaze * depthWash * fogNoise * 0.22 * ceilingFade;
   }
 
-  // Light the beams and lenses throw into the haze.
+  // Light the beams and lenses throw into the haze. See beamHazeNearGain.
+  float flyW = ramp(uFlyBottom - p.y, INSET, ${flyFeatherGlsl});
+  vec3 beamHaze = vec3(0.0);
   float hazeLight = 0.0;
   for (int i = 0; i < ${maxHeads}; i++) {
     vec4 pos = uHeadPos[i];
     vec4 dir = uHeadDir[i];
     if (dir.w <= 0.0) continue;
-    hazeLight += heroBeamScatter(p, pos, dir);
+    float scatter = heroBeamScatter(p, pos, dir);
+    if (scatter <= 0.0) continue;
+    int row = int(pos.w);
+    float near = heroBeamNearness(p, pos, dir) * flyW;
+    beamHaze += mix(uRowBeamHaze[row] * BEAM_HAZE_FAR_GAIN, uRowBeam[row] * BEAM_HAZE_NEAR_GAIN, near)
+      * scatter;
   }
   if (uLensCount > 0 && p.y < uLensReachY && ceilingFade > 0.0) {
     for (int i = 0; i < ${maxLenses}; i++) {
@@ -639,18 +679,19 @@ void main() {
       hazeLight += lensShape(d, pos.z).y * glow;
     }
   }
-  float flyW = ramp(uFlyBottom - p.y, INSET, ${flyFeatherGlsl});
   float gutterW = ramp(outsideDistance(p, uColumn), INSET, 56.0);
   float openW = 1.0 - (1.0 - flyW) * (1.0 - gutterW);
-  hazeLight *= mix(BEAM_FLOOR_SHARE, 1.0, openW * openW * openW);
+  float openShare = mix(BEAM_FLOOR_SHARE, 1.0, openW * openW * openW);
+  hazeLight *= openShare;
+  beamHaze *= openShare * uHazeDensity;
 
   // Haze shows only where light falls on it, in two layers: a larger, slower
   // near layer and a finer, slower-still far one.
-  if (hazeLight > 1e-4 && uHaze.r + uHaze.g + uHaze.b > 0.0) {
+  if ((hazeLight > 1e-4 || lum(beamHaze) > 1e-4) && uHaze.r + uHaze.g + uHaze.b > 0.0) {
     float nearNoise = fbm(p / 300.0 + nearDrift, 2);
     float farNoise = fbm(p / 110.0 + farDrift, 3);
     float haze = 0.35 + 1.3 * (0.55 * nearNoise + 0.45 * farNoise);
-    light += uHaze * hazeLight * haze * 0.18;
+    light += (uHaze * hazeLight + beamHaze) * haze * 0.18;
   }
 
   // Room haze spilling softly into the floor: strongest next to the fly space
@@ -736,6 +777,9 @@ const hazeUniformNames = [
   "uHeadCount",
   "uHeadPos",
   "uHeadDir",
+  "uRowBeam",
+  "uRowBeamHaze",
+  "uHazeDensity",
   "uLensCount",
   "uLensPos",
   "uLensGlow",
@@ -949,6 +993,7 @@ export function createWebglRenderer(
   const headDirData = new Float32Array(maxHeads * 4);
   const headLampData = new Float32Array(maxHeads);
   const rowBeamData = new Float32Array(maxHeroRows * 3);
+  const rowBeamHazeData = new Float32Array(maxHeroRows * 3);
   const lensPosData = new Float32Array(maxLenses * 4);
   const lensColorData = new Float32Array(maxLenses * 3);
   const lensFadeData = new Float32Array(maxLenses * 2);
@@ -1079,12 +1124,17 @@ export function createWebglRenderer(
       headLampData.fill(0);
       heads.forEach((placed, i) => {
         const head = state.heads[placed.row * headsPerRow + placed.index];
-        // The program only says how far the beam has gathered; the room says where the converge point is.
+        // The program says how far the beam has tilted upstage and gathered; the
+        // room says where the vanishing point and the converge point are.
         const pan =
-          convergedPan(head?.pan ?? 0, head?.converge ?? 0, placed, room.convergePoint) * degToRad;
+          aimedPan(
+            { pan: head?.pan ?? 0, tilt: head?.tilt ?? 0, converge: head?.converge ?? 0 },
+            placed,
+            room,
+          ) * degToRad;
         const tilt = (head?.tilt ?? 0) * degToRad;
-        // The throw runs to the bottom of the viewport; a head tilted toward the
-        // listener foreshortens it, so its beam thins a little faster.
+        // The throw runs to the bottom of the viewport; a head tilted upstage
+        // foreshortens it, so its beam thins a little faster.
         const throwPx = Math.max(viewport.height - placed.y, 240);
         const lampR = 3 * placed.scale + 2;
         headPosData.set([placed.x, placed.y, placed.scale, placed.row], i * 4);
@@ -1092,7 +1142,7 @@ export function createWebglRenderer(
           [
             Math.sin(pan),
             Math.cos(pan),
-            (1 + 1.5 * Math.sin(tilt)) / throwPx,
+            (1 + tiltFalloffGain * Math.sin(tilt)) / throwPx,
             (head?.intensity ?? 0) * master,
           ],
           i * 4,
@@ -1100,9 +1150,15 @@ export function createWebglRenderer(
         headLampData[i] = 1 / (lampR * lampR);
       });
       rowBeamData.fill(0);
+      rowBeamHazeData.fill(0);
+      // The far scatter keeps the room haze's luminance, so gutters and floor hold their old brightness.
+      const roomHazeLuminance = linearLuminance(scaled(state.room.haze, 1, washPeak));
       for (let row = 0; row < maxHeroRows; row += 1) {
         const colors = (state.rows[row] ?? frontRow).colors;
-        rowBeamData.set(scaled(colors.beams, 1, washPeak), row * 3);
+        const beam = scaled(colors.beams, 1, washPeak);
+        rowBeamData.set(beam, row * 3);
+        const { r, g, b } = scaleToLuminance(colors.beams, Math.min(roomHazeLuminance, linearLuminance(beam)));
+        rowBeamHazeData.set([r, g, b], row * 3);
       }
 
       // Each lens's light: its row's lens color at the LED peak, at its chase level.
@@ -1233,6 +1289,9 @@ export function createWebglRenderer(
       gl.uniform1i(hazeUniforms.uHeadCount, heads.length);
       gl.uniform4fv(hazeUniforms.uHeadPos, headPosData);
       gl.uniform4fv(hazeUniforms.uHeadDir, headDirData);
+      gl.uniform3fv(hazeUniforms.uRowBeam, rowBeamData);
+      gl.uniform3fv(hazeUniforms.uRowBeamHaze, rowBeamHazeData);
+      gl.uniform1f(hazeUniforms.uHazeDensity, state.haze.density);
       gl.uniform1i(hazeUniforms.uLensCount, lenses.length);
       gl.uniform4fv(hazeUniforms.uLensPos, lensPosData);
       gl.uniform1fv(hazeUniforms.uLensGlow, lensGlowData);
