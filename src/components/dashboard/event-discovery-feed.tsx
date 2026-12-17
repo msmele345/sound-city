@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { compareStartsAt } from "@/lib/starts-at";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { useEventActions } from "./event-actions";
 import { EventRow } from "./event-row";
 import { groupFeedRows } from "./feed-rows";
 import { NothingTonight } from "./nothing-tonight";
+import { matchesEventQuery, QuickSearch } from "./quick-search";
 import { StyleFilterControl, styleFilterOptions } from "./style-filter-control";
 import {
   timeWindowFilter,
@@ -46,6 +47,9 @@ export function EventDiscoveryFeed({
 }) {
   const eventActions = useEventActions();
   const windowControl = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const trimmedQuery = query.trim();
   const events = useMemo(
     () =>
       feed.events.toSorted((a, b) => compareStartsAt(a.startsAt, b.startsAt)),
@@ -63,11 +67,18 @@ export function EventDiscoveryFeed({
     const now = new Date();
     const today = chicagoDayKey(now);
     const inWindow = timeWindowFilter(timeWindow, now);
-    const visibleEvents = styleEvents.filter((event) => inWindow(event.startsAt));
+    const windowEvents = styleEvents.filter((event) => inWindow(event.startsAt));
+    const visibleEvents = trimmedQuery
+      ? windowEvents.filter((event) => matchesEventQuery(event, trimmedQuery))
+      : windowEvents;
     const windowCoversTonight = inWindow(now.toISOString());
     return {
+      windowEvents,
       visibleEvents,
-      nextAfterTonight: windowCoversTonight ? nextDateAfterTonight(visibleEvents, now) : null,
+      nextAfterTonight:
+        !trimmedQuery && windowCoversTonight
+          ? nextDateAfterTonight(visibleEvents, now)
+          : null,
       nextOutsideWindow: nextDateAfterTonight(styleEvents, now),
       groups: groupFeedRows(visibleEvents, (event) =>
         chicagoDayKey(new Date(event.startsAt)),
@@ -76,13 +87,18 @@ export function EventDiscoveryFeed({
         heading: dayHeading(group.label, today, group.rows[0].item.startsAt),
       })),
     };
-  }, [styleEvents, timeWindow]);
+  }, [styleEvents, timeWindow, trimmedQuery]);
 
   function showAllUpcoming() {
     onTimeWindowChange("all");
     windowControl.current
       ?.querySelector<HTMLInputElement>('input[value="all"]')
       ?.focus();
+  }
+
+  function clearQuery() {
+    setQuery("");
+    searchInput.current?.focus();
   }
 
   if (feed.status === "loading") {
@@ -107,17 +123,27 @@ export function EventDiscoveryFeed({
   }
 
   const styleLabel = activeStyle === "all" ? "" : `${activeStyle} `;
+  const windowSuffix = timeWindow === "all" ? "" : ` ${windowPhrase[timeWindow]}`;
 
   return (
     <>
-      <div ref={windowControl} className="mt-4 sm:max-w-xl">
-        <SegmentedControl
-          label="When"
-          name="when"
-          value={timeWindow}
-          options={timeWindowOptions}
-          onChange={onTimeWindowChange}
-          phoneColumns={2}
+      <div className="mt-3 grid gap-3 sm:mt-4 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)] lg:items-end lg:gap-6">
+        <div ref={windowControl} className="min-w-0">
+          <SegmentedControl
+            label="When"
+            name="when"
+            value={timeWindow}
+            options={timeWindowOptions}
+            onChange={onTimeWindowChange}
+            phoneColumns={2}
+          />
+        </div>
+        <QuickSearch
+          label="Filter events"
+          placeholder="Title, artist, venue, or neighborhood"
+          value={query}
+          onChange={setQuery}
+          inputRef={searchInput}
         />
       </div>
       <StyleFilterControl
@@ -129,7 +155,7 @@ export function EventDiscoveryFeed({
         <p className="border-b border-rule py-5 text-body text-ink-dim">
           No verified events match that style.
         </p>
-      ) : timeWindow !== "all" && schedule.visibleEvents.length === 0 ? (
+      ) : timeWindow !== "all" && schedule.windowEvents.length === 0 ? (
         timeWindow === "tonight" && schedule.nextOutsideWindow ? (
           <NothingTonight
             message={`No verified ${styleLabel}events tonight.`}
@@ -144,6 +170,13 @@ export function EventDiscoveryFeed({
             <Button onClick={showAllUpcoming}>Show all upcoming events</Button>
           </div>
         )
+      ) : schedule.visibleEvents.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-rule py-5">
+          <p className="text-body text-ink">
+            {`No ${styleLabel}matches for "${trimmedQuery}"${windowSuffix}.`}
+          </p>
+          <Button onClick={clearQuery}>Clear filter</Button>
+        </div>
       ) : (
         <div className="mt-2">
           {schedule.nextAfterTonight ? (
@@ -175,6 +208,7 @@ export function EventDiscoveryFeed({
                     onDismiss={() => eventActions.dismiss(event)}
                     onRestore={() => eventActions.restore(event)}
                     onAttend={() => eventActions.attend(event)}
+                    onCalendar={() => eventActions.exportCalendar(event)}
                   />
                 ))}
               </ol>

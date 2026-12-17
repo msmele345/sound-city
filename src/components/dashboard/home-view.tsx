@@ -35,6 +35,7 @@ export function HomeView() {
           onToggleSaved={eventActions.save}
           onDismiss={eventActions.dismiss}
           onAttend={eventActions.attend}
+          onCalendar={eventActions.exportCalendar}
           onRetry={retryFeed}
         />
       </section>

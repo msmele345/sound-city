@@ -24,7 +24,7 @@ export function StyleFilterControl({
     <div
       role="group"
       aria-label="Filter by style"
-      className="mt-4 flex flex-wrap items-stretch border-y border-rule font-mono text-label uppercase tracking-[0.16em]"
+      className="mt-3 flex flex-nowrap items-stretch overflow-x-auto border-y border-rule font-mono text-label uppercase tracking-[0.16em] sm:mt-4 sm:flex-wrap sm:overflow-visible"
     >
       {["all", ...styles].map((style) => (
         <button

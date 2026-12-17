@@ -734,6 +734,55 @@ describe("Events route", () => {
     ).toBeInTheDocument();
     expect(eventCalls).toBe(2);
   });
+
+  it("links artists directly to /artists#artist-<slug> without carrying an active style filter", async () => {
+    navigationStub.search = "style=hard";
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        city: { slug: "chicago" },
+        events: [
+          {
+            id: "event_hard_crossover",
+            title: "Warehouse Pressure",
+            startsAt: "2026-05-23T03:00:00.000Z",
+            venue: {
+              name: "Podlasie Club",
+              slug: "podlasie-club",
+              neighborhood: "Avondale",
+              capacity: 220,
+            },
+            artists: [{ name: "Posthuman", slug: "posthuman" }],
+            styles: ["hard", "techno"],
+            source: {
+              title: "Resident Advisor event",
+              url: "https://example.com/hard-crossover",
+              lastVerifiedAt: "2026-05-15",
+            },
+          },
+        ],
+      }),
+    });
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    const artistLink = await within(feed).findByRole("link", {
+      name: /^posthuman on artists$/i,
+    });
+    expect(artistLink).toHaveAttribute("href", "/artists#artist-posthuman");
+
+    const venueLink = within(feed).getByRole("link", {
+      name: /^podlasie club on venues$/i,
+    });
+    expect(venueLink).toHaveAttribute("href", "/venues#venue-podlasie-club");
+
+    const nav = screen.getByRole("navigation", { name: /primary navigation/i });
+    expect(within(nav).getByRole("link", { name: /artists/i })).toHaveAttribute(
+      "href",
+      "/artists?style=hard",
+    );
+  });
 });
 
 describe("Events time window", () => {
@@ -932,5 +981,270 @@ describe("Events time window", () => {
       "/events?when=week#day-2026-05-23",
     );
     expect(within(feed).queryByRole("heading", { name: /^next friday techno$/i })).toBeNull();
+  });
+});
+
+describe("Events quick search", () => {
+  // Thu, May 21 2026, 1:00 PM in Chicago.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-05-21T18:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const sampleEvents = [
+    {
+      id: "event_thursday",
+      title: "Family Matters",
+      startsAt: "2026-05-22T03:00:00.000Z",
+      venue: { name: "smartbar", neighborhood: "Wrigleyville" },
+      artists: [{ name: "Posthuman" }, { name: "Derrick Carter" }],
+      styles: ["techno"],
+      source: {
+        title: "Listing",
+        url: "https://example.com/family",
+        lastVerifiedAt: "2026-05-15",
+      },
+    },
+    {
+      id: "event_saturday_house",
+      title: "Deep Groove Session",
+      startsAt: "2026-05-24T02:00:00.000Z",
+      venue: { name: "Podlasie Club", neighborhood: "Avondale" },
+      artists: [{ name: "Bunker Signal" }],
+      styles: ["house"],
+      source: {
+        title: "Listing",
+        url: "https://example.com/groove",
+        lastVerifiedAt: "2026-05-15",
+      },
+    },
+    {
+      id: "event_saturday_techno",
+      title: "Control Room",
+      startsAt: "2026-05-24T04:00:00.000Z",
+      venue: { name: "Spybar", neighborhood: "River North" },
+      artists: [{ name: "Late Shift" }],
+      styles: ["techno"],
+      source: {
+        title: "Listing",
+        url: "https://example.com/control",
+        lastVerifiedAt: "2026-05-15",
+      },
+    },
+  ];
+
+  function serveSampleEvents(events = sampleEvents) {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ city: { slug: "chicago" }, events }),
+    });
+  }
+
+  it("filters events case-insensitively by title, artist, venue, and neighborhood without extra fetches", async () => {
+    const user = userEvent.setup({ delay: null });
+    serveSampleEvents();
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    await within(feed).findByRole("heading", { name: /^family matters$/i });
+    const fetchesAfterLoad = fetchMock.mock.calls.length;
+
+    const search = within(feed).getByLabelText(/filter events/i);
+
+    // Match by title (mixed case)
+    await user.type(search, "GROOVE");
+    expect(within(feed).getByRole("heading", { name: /^deep groove session$/i })).toBeInTheDocument();
+    expect(within(feed).queryByRole("heading", { name: /^family matters$/i })).toBeNull();
+    expect(within(feed).queryByRole("heading", { name: /^control room$/i })).toBeNull();
+
+    // Match by artist name
+    await user.clear(search);
+    await user.type(search, "derrick carter");
+    expect(within(feed).getByRole("heading", { name: /^family matters$/i })).toBeInTheDocument();
+    expect(within(feed).queryByRole("heading", { name: /^deep groove session$/i })).toBeNull();
+
+    // Match by venue name
+    await user.clear(search);
+    await user.type(search, "SPYBAR");
+    expect(within(feed).getByRole("heading", { name: /^control room$/i })).toBeInTheDocument();
+    expect(within(feed).queryByRole("heading", { name: /^family matters$/i })).toBeNull();
+
+    // Match by neighborhood
+    await user.clear(search);
+    await user.type(search, "avondale");
+    expect(within(feed).getByRole("heading", { name: /^deep groove session$/i })).toBeInTheDocument();
+    expect(within(feed).queryByRole("heading", { name: /^control room$/i })).toBeNull();
+
+    expect(fetchMock).toHaveBeenCalledTimes(fetchesAfterLoad);
+  });
+
+  it("composes quick search with active style and time-window filters", async () => {
+    const user = userEvent.setup({ delay: null });
+    navigationStub.search = "style=techno&when=weekend";
+    serveSampleEvents();
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    await within(feed).findByRole("heading", { name: /^control room$/i });
+
+    const search = within(feed).getByLabelText(/filter events/i);
+    await user.type(search, "river north");
+
+    expect(within(feed).getByRole("heading", { name: /^control room$/i })).toBeInTheDocument();
+    expect(within(feed).queryByRole("heading", { name: /^family matters$/i })).toBeNull();
+    expect(within(feed).queryByRole("heading", { name: /^deep groove session$/i })).toBeNull();
+    expect(within(feed).queryByText(/nothing on tonight/i)).toBeNull();
+  });
+
+  it("clears via the Clear button with focus return and via Escape", async () => {
+    const user = userEvent.setup({ delay: null });
+    serveSampleEvents();
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    await within(feed).findByRole("heading", { name: /^family matters$/i });
+
+    const search = within(feed).getByLabelText(/filter events/i);
+    expect(within(feed).queryByRole("button", { name: /^clear$/i })).toBeNull();
+
+    await user.type(search, "spybar");
+    expect(within(feed).queryByRole("heading", { name: /^family matters$/i })).toBeNull();
+
+    const clearButton = within(feed).getByRole("button", { name: /^clear$/i });
+    expect(clearButton.className).toContain("min-h-9");
+    expect(clearButton.className).toContain("pointer-coarse:min-h-11");
+
+    await user.click(clearButton);
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(within(feed).queryByRole("button", { name: /^clear$/i })).toBeNull();
+    expect(within(feed).getByRole("heading", { name: /^family matters$/i })).toBeInTheDocument();
+
+    await user.type(search, "avondale");
+    expect(within(feed).queryByRole("heading", { name: /^family matters$/i })).toBeNull();
+
+    await user.keyboard("{Escape}");
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(within(feed).getByRole("heading", { name: /^family matters$/i })).toBeInTheDocument();
+  });
+
+  it("shows a query empty state naming the active window and clears with focus return", async () => {
+    const user = userEvent.setup({ delay: null });
+    navigationStub.search = "when=weekend";
+    serveSampleEvents();
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    await within(feed).findByRole("heading", { name: /^deep groove session$/i });
+
+    const search = within(feed).getByLabelText(/filter events/i);
+    await user.type(search, "pilsen");
+
+    expect(
+      within(feed).getByText(/no matches for "pilsen" this weekend\./i),
+    ).toBeInTheDocument();
+    expect(within(feed).queryAllByRole("listitem")).toHaveLength(0);
+    expect(
+      within(feed).queryByRole("button", { name: /^show all upcoming events$/i }),
+    ).toBeNull();
+
+    await user.click(within(feed).getByRole("button", { name: /^clear filter$/i }));
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(within(feed).getByRole("heading", { name: /^deep groove session$/i })).toBeInTheDocument();
+  });
+
+  it("reports zero matches without a window suffix when All is active", async () => {
+    const user = userEvent.setup({ delay: null });
+    serveSampleEvents();
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    await within(feed).findByRole("heading", { name: /^family matters$/i });
+
+    const search = within(feed).getByLabelText(/filter events/i);
+    await user.type(search, "pilsen");
+
+    expect(
+      within(feed).getByText(/^no matches for "pilsen"\.$/i),
+    ).toBeInTheDocument();
+    expect(
+      within(feed).getByRole("button", { name: /^clear filter$/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("does not stack query and time-window empty states when the window is already empty", async () => {
+    const user = userEvent.setup({ delay: null });
+    navigationStub.search = "style=house&when=tonight";
+    serveSampleEvents();
+
+    const firstRender = renderEvents();
+
+    const tonightFeed = screen.getByRole("region", { name: /latest events/i });
+    expect(
+      await within(tonightFeed).findByText(/^no verified house events tonight\.$/i),
+    ).toBeInTheDocument();
+
+    await user.type(within(tonightFeed).getByLabelText(/filter events/i), "pilsen");
+
+    expect(
+      within(tonightFeed).getByText(/^no verified house events tonight\.$/i),
+    ).toBeInTheDocument();
+    expect(within(tonightFeed).queryByText(/no .*matches for/i)).toBeNull();
+    expect(within(tonightFeed).queryByRole("button", { name: /^clear filter$/i })).toBeNull();
+    firstRender.unmount();
+
+    navigationStub.search = "style=melodic&when=weekend";
+    serveSampleEvents([
+      {
+        ...sampleEvents[0],
+        styles: ["melodic"],
+      },
+    ]);
+
+    renderEvents();
+
+    const weekendFeed = screen.getByRole("region", { name: /latest events/i });
+    expect(
+      await within(weekendFeed).findByText(/^no verified melodic events this weekend\.$/i),
+    ).toBeInTheDocument();
+
+    await user.type(within(weekendFeed).getByLabelText(/filter events/i), "pilsen");
+
+    expect(
+      within(weekendFeed).getByText(/^no verified melodic events this weekend\.$/i),
+    ).toBeInTheDocument();
+    expect(
+      within(weekendFeed).getByRole("button", { name: /^show all upcoming events$/i }),
+    ).toBeInTheDocument();
+    expect(within(weekendFeed).queryByText(/no .*matches for/i)).toBeNull();
+    expect(within(weekendFeed).queryByRole("button", { name: /^clear filter$/i })).toBeNull();
+  });
+
+  it("treats a whitespace-only query as unfiltered while allowing Clear", async () => {
+    const user = userEvent.setup({ delay: null });
+    serveSampleEvents();
+
+    renderEvents();
+
+    const feed = screen.getByRole("region", { name: /latest events/i });
+    await within(feed).findByRole("heading", { name: /^family matters$/i });
+
+    const search = within(feed).getByLabelText(/filter events/i);
+    await user.type(search, "   ");
+
+    expect(within(feed).getByRole("heading", { name: /^family matters$/i })).toBeInTheDocument();
+    expect(within(feed).getByRole("heading", { name: /^deep groove session$/i })).toBeInTheDocument();
+    expect(within(feed).getByRole("button", { name: /^clear$/i })).toBeInTheDocument();
   });
 });

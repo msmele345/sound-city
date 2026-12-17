@@ -296,6 +296,65 @@ describe("public home", () => {
     expect(screen.getByRole("heading", { name: /latest events/i })).toHaveFocus();
   });
 
+  it("focuses the hash anchor instead of the view heading after a cross-linked route change", async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/catalog/showcase?city=chicago") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            artist: {
+              id: "artist_posthuman",
+              citySlug: "chicago",
+              name: "Posthuman",
+              slug: "posthuman",
+              bio: "Acid and techno artist.",
+              styles: ["techno", "acid"],
+              showcase: true,
+              source: {
+                title: "Artist provenance",
+                url: "https://example.com/artist",
+                lastVerifiedAt: "2026-05-15",
+              },
+              links: [],
+            },
+          }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ events: [], venues: [], artists: [] }),
+      });
+    });
+
+    navigationStub.pathname = "/";
+    const { rerender } = render(
+      <PublicShell>
+        <HomeView />
+      </PublicShell>,
+    );
+
+    await screen.findByRole("heading", { name: /^posthuman$/i });
+
+    window.history.replaceState(null, "", "/artists#artist-posthuman");
+    navigationStub.pathname = "/artists";
+    try {
+      rerender(
+        <PublicShell>
+          <ArtistsView />
+        </PublicShell>,
+      );
+
+      const anchor = document.getElementById("artist-posthuman");
+      expect(anchor).not.toBeNull();
+      expect(anchor).toHaveFocus();
+      expect(
+        screen.getByRole("heading", { name: /artist showcase/i }),
+      ).not.toHaveFocus();
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("announces home list loading with skeleton rows", () => {
     fetchMock.mockReturnValue(new Promise(() => undefined));
 

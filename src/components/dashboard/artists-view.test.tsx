@@ -197,6 +197,18 @@ describe("Artists route", () => {
     expect(
       within(showcase).getAllByRole("heading", { name: /^posthuman$/i }),
     ).toHaveLength(1);
+
+    const showcaseAnchor = document.getElementById("artist-posthuman");
+    expect(showcaseAnchor).not.toBeNull();
+    expect(showcaseAnchor?.className).toContain("scroll-mt-36");
+    expect(showcaseAnchor?.className).toContain("sm:scroll-mt-24");
+    expect(within(showcaseAnchor!).getByRole("heading", { name: /^posthuman$/i })).toBeInTheDocument();
+
+    const directoryAnchor = document.getElementById("artist-local-selector");
+    expect(directoryAnchor).not.toBeNull();
+    expect(directoryAnchor?.className).toContain("scroll-mt-36");
+    expect(directoryAnchor?.className).toContain("sm:scroll-mt-24");
+    expect(within(directoryAnchor!).getByRole("heading", { name: /local selector/i })).toBeInTheDocument();
   });
 
   it("shares the style filter with events and carries it in the nav", async () => {
@@ -289,5 +301,89 @@ describe("Artists route", () => {
     expect(navigationStub.replace).toHaveBeenCalledWith("/artists?style=melodic", {
       scroll: false,
     });
+  });
+
+  it("links showcase upcoming event venues to Venues anchors and scrolls to a hash target on load", async () => {
+    const scrollIntoView = vi.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    navigationStub.pathname = "/artists";
+    navigationStub.search = "";
+    window.history.replaceState(null, "", "/artists#artist-local-selector");
+
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/catalog/events?city=chicago") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            events: [
+              {
+                id: "event_posthuman",
+                title: "Family Matters feat. Posthuman",
+                startsAt: "2026-05-22T02:00:00.000Z",
+                venue: {
+                  name: "smartbar",
+                  slug: "smartbar",
+                  neighborhood: "Wrigleyville",
+                  capacity: 400,
+                },
+                artists: [{ name: "Posthuman", slug: "posthuman" }],
+                styles: ["techno", "acid"],
+                source: {
+                  title: "Family Matters event",
+                  url: "https://example.com/event",
+                  lastVerifiedAt: "2026-05-15",
+                },
+              },
+            ],
+          }),
+        });
+      }
+      if (url === "/api/catalog/showcase?city=chicago") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ artist: posthuman }),
+        });
+      }
+      if (url === "/api/catalog/artists?city=chicago") {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            artists: [
+              posthuman,
+              {
+                ...posthuman,
+                id: "artist_local",
+                name: "Local Selector",
+                slug: "local-selector",
+                styles: ["house"],
+                showcase: false,
+                links: [],
+              },
+            ],
+          }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({ venues: [] }) });
+    });
+
+    try {
+      render(
+        <PublicShell>
+          <ArtistsPage />
+        </PublicShell>,
+      );
+
+      const showcase = screen.getByRole("region", { name: /artist showcase/i });
+      const venueCrossLink = await within(showcase).findByRole("link", {
+        name: /^smartbar on venues$/i,
+      });
+      expect(venueCrossLink).toHaveAttribute("href", "/venues#venue-smartbar");
+      expect(document.getElementById("artist-local-selector")).not.toBeNull();
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    } finally {
+      window.history.replaceState(null, "", "/");
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    }
   });
 });

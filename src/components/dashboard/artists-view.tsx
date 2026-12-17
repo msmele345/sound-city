@@ -9,11 +9,16 @@ import { ArtistStyleMatches } from "./artist-style-matches";
 import { useCatalogData } from "./catalog-context";
 import { StyleFilterControl, styleFilterOptions } from "./style-filter-control";
 import { useStyleFilter } from "./style-filter-context";
+import { useHashAnchorScroll } from "./use-hash-anchor";
 
 export function ArtistsView() {
   const { activeStyle, setActiveStyle } = useStyleFilter();
   const { feed, showcase, artistDirectory, retryShowcase, retryArtists } =
     useCatalogData();
+  useHashAnchorScroll(
+    "artist-",
+    Number(showcase.status === "ready") + Number(artistDirectory.status === "ready"),
+  );
   const styles = useMemo(
     () => styleFilterOptions(feed.events),
     [feed.events],

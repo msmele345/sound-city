@@ -9,12 +9,24 @@ import { PublicShell } from "./public-shell";
 const storageKey = "sound-city.local-profile.v1";
 
 const fetchMock = vi.fn();
+const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(
+  navigator,
+  "clipboard",
+);
 
 beforeEach(() => {
   fetchMock.mockReset();
   global.fetch = fetchMock;
   window.localStorage.clear();
   navigationStub.pathname = "/saved";
+});
+
+afterEach(() => {
+  if (originalClipboardDescriptor) {
+    Object.defineProperty(navigator, "clipboard", originalClipboardDescriptor);
+  } else {
+    Reflect.deleteProperty(navigator, "clipboard");
+  }
 });
 
 describe("Saved route", () => {
@@ -656,5 +668,267 @@ describe("Saved route", () => {
     expect(
       within(saved).queryByRole("heading", { name: /dismissed night/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows Copy shortlist only when at least one upcoming saved event snapshot exists", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ events: [] }),
+    });
+
+    // Empty saved list
+    const emptyRender = render(
+      <PublicShell>
+        <SavedPage />
+      </PublicShell>,
+    );
+    const emptySaved = await screen.findByRole("region", { name: /^saved$/i });
+    expect(
+      within(emptySaved).queryByRole("button", { name: /^copy shortlist$/i }),
+    ).not.toBeInTheDocument();
+    emptyRender.unmount();
+
+    // Only past saved events + id-only unavailable save
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        actions: {
+          savedEventIds: ["event_past", "event_id_only"],
+          dismissedEventIds: [],
+          attendedEventIds: [],
+          savedSnapshots: [
+            {
+              id: "event_past",
+              title: "Old Night",
+              startsAt: "2020-01-01T03:00:00.000Z",
+              venueName: "Spybar",
+              neighborhood: "River West",
+              sourceUrl: "https://example.com/old",
+            },
+          ],
+        },
+      }),
+    );
+    const pastOnlyRender = render(
+      <PublicShell>
+        <SavedPage />
+      </PublicShell>,
+    );
+    const pastOnlySaved = await screen.findByRole("region", { name: /^saved$/i });
+    expect(
+      await within(pastOnlySaved).findByRole("heading", { name: /old night/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(pastOnlySaved).queryByRole("button", { name: /^copy shortlist$/i }),
+    ).not.toBeInTheDocument();
+    pastOnlyRender.unmount();
+
+    // Upcoming saved event snapshot present
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        actions: {
+          savedEventIds: ["event_future"],
+          dismissedEventIds: [],
+          attendedEventIds: [],
+          savedSnapshots: [
+            {
+              id: "event_future",
+              title: "Lemtom",
+              startsAt: "2030-05-24T03:00:00.000Z",
+              venueName: "smartbar",
+              neighborhood: "Wrigleyville",
+              sourceUrl: "https://example.com/lemtom",
+            },
+          ],
+        },
+      }),
+    );
+    render(
+      <PublicShell>
+        <SavedPage />
+      </PublicShell>,
+    );
+    const withUpcoming = await screen.findByRole("region", { name: /^saved$/i });
+    const copyButton = await within(withUpcoming).findByRole("button", {
+      name: /^copy shortlist$/i,
+    });
+    expect(copyButton).toBeInTheDocument();
+    expect(copyButton.className).toContain("min-h-9");
+    expect(copyButton.className).toContain("pointer-coarse:min-h-11");
+    expect(copyButton.className).toContain("font-mono");
+    expect(copyButton.className).toContain("border");
+  });
+
+  it("copies upcoming saved events in Chicago time and announces plural and singular confirmations", async () => {
+    const user = userEvent.setup({ delay: null });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        actions: {
+          savedEventIds: ["event_later", "event_earlier", "event_past"],
+          dismissedEventIds: [],
+          attendedEventIds: [],
+          savedSnapshots: [
+            {
+              id: "event_past",
+              title: "Old Night",
+              startsAt: "2020-01-01T03:00:00.000Z",
+              venueName: "Spybar",
+              neighborhood: "River West",
+              sourceUrl: "https://example.com/old",
+            },
+            {
+              id: "event_later",
+              title: "Later Night",
+              startsAt: "2030-05-25T04:00:00.000Z",
+              venueName: "Podlasie",
+              neighborhood: "Avondale",
+              sourceUrl: "",
+            },
+            {
+              id: "event_earlier",
+              title: "Lemtom",
+              startsAt: "2030-05-24T03:00:00.000Z",
+              venueName: "smartbar",
+              neighborhood: "Wrigleyville",
+              sourceUrl: "https://example.com/lemtom",
+            },
+          ],
+        },
+      }),
+    );
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ events: [] }),
+    });
+
+    render(
+      <PublicShell>
+        <SavedPage />
+      </PublicShell>,
+    );
+
+    const saved = await screen.findByRole("region", { name: /^saved$/i });
+    await user.click(
+      await within(saved).findByRole("button", { name: /^copy shortlist$/i }),
+    );
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith(
+      [
+        "Thu May 23 · 10:00 PM — Lemtom @ smartbar (https://example.com/lemtom)",
+        "Fri May 24 · 11:00 PM — Later Night @ Podlasie",
+      ].join("\n"),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Copied 2 saved events to clipboard",
+    );
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+
+    // Unsave one upcoming event so 1 remains, then copy again for singular wording.
+    const laterRow = within(saved)
+      .getByRole("heading", { name: /^later night$/i })
+      .closest("li");
+    expect(laterRow).not.toBeNull();
+    await user.click(within(laterRow!).getByRole("button", { name: /^saved$/i }));
+
+    await user.click(
+      within(saved).getByRole("button", { name: /^copy shortlist$/i }),
+    );
+
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(writeText).toHaveBeenLastCalledWith(
+      "Thu May 23 · 10:00 PM — Lemtom @ smartbar (https://example.com/lemtom)",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Copied 1 saved event to clipboard",
+    );
+  });
+
+  it("announces a fallback message when clipboard access is unavailable or rejected", async () => {
+    const user = userEvent.setup({ delay: null });
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        actions: {
+          savedEventIds: ["event_future"],
+          dismissedEventIds: [],
+          attendedEventIds: [],
+          savedSnapshots: [
+            {
+              id: "event_future",
+              title: "Lemtom",
+              startsAt: "2030-05-24T03:00:00.000Z",
+              venueName: "smartbar",
+              neighborhood: "Wrigleyville",
+              sourceUrl: "https://example.com/lemtom",
+            },
+          ],
+        },
+      }),
+    );
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ events: [] }),
+    });
+
+    // Clipboard unavailable
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: undefined,
+    });
+
+    const firstRender = render(
+      <PublicShell>
+        <SavedPage />
+      </PublicShell>,
+    );
+
+    const savedUnavailable = await screen.findByRole("region", { name: /^saved$/i });
+    await user.click(
+      await within(savedUnavailable).findByRole("button", {
+        name: /^copy shortlist$/i,
+      }),
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Could not copy shortlist to clipboard",
+    );
+    firstRender.unmount();
+
+    // Clipboard write rejected
+    const writeText = vi
+      .fn()
+      .mockRejectedValue(new DOMException("Not allowed", "NotAllowedError"));
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    render(
+      <PublicShell>
+        <SavedPage />
+      </PublicShell>,
+    );
+
+    const savedRejected = await screen.findByRole("region", { name: /^saved$/i });
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    await user.click(
+      await within(savedRejected).findByRole("button", {
+        name: /^copy shortlist$/i,
+      }),
+    );
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Could not copy shortlist to clipboard",
+    );
   });
 });

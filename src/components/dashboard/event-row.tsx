@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { isHttpUrl } from "@/lib/http-url";
@@ -8,6 +9,7 @@ import { formatEventDate, formatEventTime } from "@/components/ui/format";
 import { feedbackMs, prefersReducedMotion } from "@/components/ui/motion";
 import { SourceTrustLine } from "@/components/ui/source-trust-line";
 
+import { artistHref, venueHref } from "./catalog-links";
 import { MatchMeter } from "./match-meter";
 import type { CatalogEvent } from "./types";
 
@@ -51,6 +53,7 @@ type EventRowProps = {
   onDismiss?: () => void;
   onRestore?: () => void;
   onAttend?: () => void;
+  onCalendar?: () => void;
   /** Nested upcoming rows. Venue lists omit the venue name; artist lists include it. */
   compact?: "venue" | "artist";
   /** Visual-only exit. Hidden from assistive tech while the row leaves. */
@@ -93,6 +96,91 @@ function SaveButton({
   );
 }
 
+function CalendarButton({
+  title,
+  onCalendar,
+}: {
+  title: string;
+  onCalendar: () => void;
+}) {
+  const cleanTitle = title.trim();
+  const label = cleanTitle ? `Add ${cleanTitle} to calendar` : "Add to calendar";
+
+  return (
+    <Button variant="quiet" aria-label={label} onClick={onCalendar}>
+      Calendar
+    </Button>
+  );
+}
+
+const crossLinkClass =
+  "inline-flex min-h-9 min-w-9 max-w-full items-center break-words underline decoration-rule-strong underline-offset-4 transition-colors duration-150 pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-signal hover:decoration-signal focus-visible:text-signal";
+
+function VenueName({
+  venue,
+  className,
+}: {
+  venue: CatalogEvent["venue"];
+  className?: string;
+}) {
+  const href = venueHref(venue.slug);
+  if (!href) {
+    return <span>{venue.name}</span>;
+  }
+
+  return (
+    <Link
+      href={href}
+      aria-label={`${venue.name} on Venues`}
+      className={className ? `${crossLinkClass} ${className}` : crossLinkClass}
+    >
+      {venue.name}
+    </Link>
+  );
+}
+
+function ArtistLineup({
+  artists,
+}: {
+  artists: CatalogEvent["artists"];
+}) {
+  if (artists.length === 0) return null;
+
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-body text-ink-dim">
+      {artists.map((artist, artistIndex) => {
+        const href = artistHref(artist.slug);
+        const separator =
+          artistIndex < artists.length - 1 ? (
+            <span aria-hidden className="text-ink-faint">
+              ,
+            </span>
+          ) : null;
+
+        return (
+          <span
+            key={`${artist.slug ?? artist.name}-${artistIndex}`}
+            className="inline-flex max-w-full items-center"
+          >
+            {href ? (
+              <Link
+                href={href}
+                aria-label={`${artist.name} on Artists`}
+                className={crossLinkClass}
+              >
+                {artist.name}
+              </Link>
+            ) : (
+              artist.name
+            )}
+            {separator}
+          </span>
+        );
+      })}
+    </p>
+  );
+}
+
 export function EventRow({
   event,
   variant,
@@ -106,6 +194,7 @@ export function EventRow({
   onDismiss,
   onRestore,
   onAttend,
+  onCalendar,
   compact = "venue",
   exiting = false,
 }: EventRowProps) {
@@ -133,12 +222,15 @@ export function EventRow({
               {formatEventTime(event.startsAt)}
             </p>
           </div>
-          <p className="mt-2 font-mono text-meta uppercase tracking-[0.12em] text-ink-dim">
-            {event.venue.name}
-            <span className="text-ink-faint"> / </span>
-            {event.venue.neighborhood}
+          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 font-mono text-meta uppercase tracking-[0.12em] text-ink-dim">
+            <VenueName venue={event.venue} />
+            <span aria-hidden className="text-ink-faint">
+              /
+            </span>
+            <span>{event.venue.neighborhood}</span>
           </p>
-          <p className="mt-3 max-w-xl text-body text-ink-dim">
+          <ArtistLineup artists={event.artists} />
+          <p className="mt-2 max-w-xl text-body text-ink-dim">
             {reason}
           </p>
           <SourceTrustLine source={event.source} />
@@ -153,6 +245,9 @@ export function EventRow({
             <Button variant="quiet" onClick={onAttend}>
               Mark attended
             </Button>
+            {onCalendar && !dismissed ? (
+              <CalendarButton title={event.title} onCalendar={onCalendar} />
+            ) : null}
           </div>
         </div>
       </li>
@@ -196,6 +291,9 @@ export function EventRow({
               Attended
             </Button>
           ) : null}
+          {onCalendar && !dismissed ? (
+            <CalendarButton title={event.title} onCalendar={onCalendar} />
+          ) : null}
         </div>
       </li>
     );
@@ -217,16 +315,14 @@ export function EventRow({
             heading="h3"
             className="min-w-0 break-words font-display text-2xl uppercase leading-none tracking-[0.01em] text-ink"
           />
-          <p className="mt-2 font-mono text-meta uppercase tracking-[0.12em] text-ink-dim">
-            {event.venue.name}
-            <span className="text-ink-faint"> / </span>
-            {event.venue.neighborhood}
+          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 font-mono text-meta uppercase tracking-[0.12em] text-ink-dim">
+            <VenueName venue={event.venue} />
+            <span aria-hidden className="text-ink-faint">
+              /
+            </span>
+            <span>{event.venue.neighborhood}</span>
           </p>
-          {event.artists.length > 0 ? (
-            <p className="mt-2 text-body text-ink-dim">
-              {event.artists.map((artist) => artist.name).join(", ")}
-            </p>
-          ) : null}
+          <ArtistLineup artists={event.artists} />
           <SourceTrustLine source={event.source} />
         </div>
         <p className="font-mono text-meta uppercase tracking-[0.14em] text-ink-faint">
@@ -252,6 +348,9 @@ export function EventRow({
           >
             Attended
           </Button>
+          {onCalendar && !dismissed ? (
+            <CalendarButton title={event.title} onCalendar={onCalendar} />
+          ) : null}
         </div>
       </li>
     );
@@ -266,17 +365,22 @@ export function EventRow({
         heading={Heading}
         className="font-display text-xl uppercase leading-none text-ink"
       />
-      <p className="mt-2 font-mono text-meta uppercase tracking-[0.13em] text-ink-faint">
-        {formatEventDate(event.startsAt)}
-        <span className="text-ink-faint"> / </span>
-        {formatEventTime(event.startsAt)}
+      <p className="mt-1 flex flex-wrap items-center gap-x-1.5 font-mono text-meta uppercase tracking-[0.13em] text-ink-faint">
+        <span>{formatEventDate(event.startsAt)}</span>
+        <span aria-hidden className="text-ink-faint">
+          /
+        </span>
+        <span>{formatEventTime(event.startsAt)}</span>
         {compact === "artist" ? (
           <>
-            <span className="text-ink-faint"> / </span>
-            {event.venue.name}
+            <span aria-hidden className="text-ink-faint">
+              /
+            </span>
+            <VenueName venue={event.venue} className="text-ink-dim" />
           </>
         ) : null}
       </p>
+      {compact === "venue" ? <ArtistLineup artists={event.artists} /> : null}
       <SourceTrustLine source={event.source} />
     </li>
   );

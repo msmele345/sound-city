@@ -1,10 +1,33 @@
 "use client";
 
+import {
+  buildCalendarInvite,
+  downloadIcsFile,
+  type CalendarExportEvent,
+} from "@/lib/calendar-export";
+import type { EventSnapshot } from "@/lib/recommendations";
+
 import { usePersonalizationData } from "./personalization-context";
 import type { PersonalizationEvent } from "./use-personalization";
 
 function place(event: PersonalizationEvent) {
   return `${event.title} at ${event.venue.name}`;
+}
+
+function toCalendarExportEvent(
+  event: PersonalizationEvent | EventSnapshot,
+): CalendarExportEvent {
+  if ("venue" in event) {
+    return {
+      id: event.id,
+      title: event.title,
+      startsAt: event.startsAt,
+      venueName: event.venue.name,
+      neighborhood: event.venue.neighborhood,
+      sourceUrl: event.source.url,
+    };
+  }
+  return event;
 }
 
 export function useEventActions() {
@@ -50,6 +73,16 @@ export function useEventActions() {
           ? `Attended ${place(event)}`
           : `Removed attended ${place(event)}`,
       );
+    },
+    exportCalendar(event: PersonalizationEvent | EventSnapshot) {
+      const title = event.title.trim() || "event";
+      const invite = buildCalendarInvite(toCalendarExportEvent(event));
+      if (!invite || !downloadIcsFile(invite.filename, invite.content)) {
+        announce(`Could not download calendar invite for ${title}`);
+        return false;
+      }
+      announce(`Downloaded calendar invite for ${title}`);
+      return true;
     },
   };
 }
