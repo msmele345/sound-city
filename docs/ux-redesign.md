@@ -181,7 +181,9 @@ Events, Artists, Venues, and Saved have no rig and no fly space.
 `?rig-at=<seconds>` pins the **broadcast program** time outside production
 (`?rig-at=200` shows Cyan cut). See
 [screenshot-fixture.md](screenshot-fixture.md#pinning-the-rig-with-rig-at) for
-the look windows and the pins the shot lists use.
+the look windows and the pins the shot lists use. `?rig-play=<seconds>`, also
+dev only, starts the show at that point and plays on (see
+[Playing the rig from a point](screenshot-fixture.md#playing-the-rig-from-a-point-with-rig-play)).
 
 **Renderers.** After mount, the rig draws with a lazily loaded WebGL2 renderer
 (`rig/webgl-renderer.ts`, about 11.6 kB gzipped against a 12 kB budget). The CSS still takes over when

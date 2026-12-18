@@ -965,3 +965,180 @@ describe("phones", () => {
     expect(drawn.length).toBeGreaterThan(whenStageLeft);
   });
 });
+
+/** The live broadcast clock at `startMs`, with `?rig-play` in the URL. `liveClock` resets the URL, so the query goes in after it. */
+function playingFrom(startMs: number, query = "rig-play=375") {
+  const broadcast = liveClock(startMs);
+  window.history.replaceState(null, "", `/?${query}`);
+  return broadcast;
+}
+
+describe("playing from a point with ?rig-play", () => {
+  it("starts in that look and keeps playing in real time from there", async () => {
+    const broadcast = playingFrom(90_000); // Red room on the broadcast clock
+    await renderWithWebgl();
+    await runFrame(0);
+    await runFrame(2500);
+
+    expect(rigLayer()).toHaveAttribute("data-look", "violet-haze");
+    const first = drawn.at(-1)!;
+    expect(first.state.look.current).toBe("violet-haze");
+    expect(first.master).toBe(1);
+
+    broadcast.advance(10_000);
+    await runFrame(12_500);
+
+    const later = drawn.at(-1)!;
+    expect(later.state.look.current).toBe("violet-haze");
+    expect(later.state.haze.nearDrift).not.toBe(first.state.haze.nearDrift);
+    expect(later.state.haze.farDrift).not.toBe(first.state.haze.farDrift);
+  });
+
+  it("wraps from the end of the cycle to Red room after 705 seconds", async () => {
+    const broadcast = playingFrom(90_000);
+    await renderWithWebgl();
+    await runFrame(0);
+    await runFrame(2500);
+    expect(rigLayer()).toHaveAttribute("data-look", "violet-haze");
+
+    broadcast.advance(705_000);
+    await runFrame(707_500);
+
+    expect(drawn.at(-1)!.state.look.current).toBe("red-room");
+    expect(rigLayer()).toHaveAttribute("data-look", "red-room");
+  });
+
+  it("freezes the frame at ?rig-at when both are given", async () => {
+    const broadcast = playingFrom(500_000, "rig-at=90&rig-play=375");
+    await renderWithWebgl();
+    await runFrame(0);
+    await runFrame(2500);
+
+    expect(rigLayer()).toHaveAttribute("data-look", "red-room");
+    const first = drawn.at(-1)!;
+    expect(first.state.look.current).toBe("red-room");
+
+    broadcast.advance(60_000);
+    await runFrame(62_500);
+
+    expect(drawn.at(-1)!.state).toEqual(first.state);
+    expect(rigLayer()).toHaveAttribute("data-look", "red-room");
+  });
+
+  it("is ignored in a production build, where the broadcast clock rules", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      playingFrom(90_000); // Red room on the broadcast clock
+      await renderWithWebgl();
+      await runFrame(0);
+      await runFrame(2500);
+
+      expect(rigLayer()).toHaveAttribute("data-look", "red-room");
+      expect(drawn.at(-1)!.state.look.current).toBe("red-room");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("draws one still frame of that look with no animation loop under reduced motion", async () => {
+    const broadcast = playingFrom(90_000);
+    reducedMotion = stubMatchMedia(true);
+
+    await renderWithWebgl();
+
+    expect(rafCalls).toBe(0);
+    expect(queue.size).toBe(0);
+    expect(drawn).toHaveLength(1);
+    expect(rigLayer()).toHaveAttribute("data-rig-mode", "still");
+    expect(drawn[0]!.state.look.current).toBe("violet-haze");
+    expect(drawn[0]!.state).toEqual(rigStateAt(375_000, "still"));
+
+    // The show does not move on while the page sits open.
+    broadcast.advance(10 * 60_000);
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+    expect(drawn.at(-1)!.state).toEqual(rigStateAt(375_000, "still"));
+    expect(rafCalls).toBe(0);
+  });
+
+  it("parks house lights directly when Lights was stored off, with no animation loop", async () => {
+    playingFrom(90_000);
+    localStorage.setItem("sound-city.lights.v1", "off");
+
+    await renderWithWebgl();
+
+    expect(rigLayer()).toHaveAttribute("data-rig-mode", "house");
+    expect(rafCalls).toBe(0);
+    expect(queue.size).toBe(0);
+    expect(drawn).toHaveLength(1);
+    const { state, master } = drawn[0]!;
+    expect(state.structure.level).toBe(0.15);
+    expect(state.strips.level).toBe(0);
+    expect(state.heads.every((head) => head.intensity === 0)).toBe(true);
+    expect(state.haze.density).toBe(0);
+    expect(master).toBe(1);
+  });
+
+  it("stops rendering when the tab is hidden and picks the show up where it has got to on return", async () => {
+    const broadcast = playingFrom(90_000);
+    await renderWithWebgl();
+    await runFrame(0);
+    await runFrame(2500);
+    expect(drawn.at(-1)!.state.look.current).toBe("violet-haze");
+
+    setVisibility("hidden");
+    expect(queue.size).toBe(0);
+    const countWhenHidden = drawn.length;
+
+    // 5 minutes pass while hidden: 375 s + 300 s is 675 s, Green rig.
+    broadcast.advance(5 * 60_000);
+    await runFrame(242_500);
+    expect(drawn).toHaveLength(countWhenHidden);
+
+    setVisibility("visible");
+    expect(queue.size).toBeGreaterThan(0);
+    await runFrame(242_600);
+
+    const resumed = drawn.at(-1)!;
+    expect(resumed.state.look.current).toBe("green-rig");
+    expect(resumed.master).toBe(1);
+    expect(rigLayer()).toHaveAttribute("data-look", "green-rig");
+  });
+
+  describe("on a phone", () => {
+    beforeEach(() => {
+      vi.stubGlobal("innerWidth", 375);
+      vi.stubGlobal("innerHeight", 812);
+      vi.stubGlobal("devicePixelRatio", 3);
+    });
+
+    it("stops drawing when the stage scrolls away, and resumes where the show has got to when it is back", async () => {
+      const stage = stubStage();
+      const broadcast = playingFrom(90_000);
+      await renderWithWebgl();
+      stage.set(flySpace(), true);
+      stage.set(masthead(), true);
+      await runFrame(0);
+      await runFrame(2500);
+      expect(drawn.at(-1)!.state.look.current).toBe("violet-haze");
+
+      stage.set(flySpace(), false);
+      stage.set(masthead(), false);
+      const whenStageLeft = drawn.length;
+      expect(queue.size).toBe(0);
+
+      // 5 minutes pass while the stage is away: 375 s + 300 s is 675 s, Green rig.
+      broadcast.advance(5 * 60_000);
+      await runFrame(242_500);
+      expect(drawn).toHaveLength(whenStageLeft);
+
+      stage.set(masthead(), true);
+      expect(queue.size).toBeGreaterThan(0);
+      await runFrame(242_600);
+
+      expect(drawn.at(-1)!.state.look.current).toBe("green-rig");
+      expect(drawn.at(-1)!.master).toBe(1);
+    });
+  });
+});

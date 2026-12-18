@@ -222,6 +222,34 @@ capture. The rig shot lists under `scripts/screenshots/shots/light-rig-2/`, and
 `npm run rig:ceilings`, use these pins. `npm run rig:trace` leaves the
 parameter off, because a pinned show has no motion to measure.
 
+### Playing the rig from a point with `?rig-play=`
+
+`?rig-at=` freezes one frame. To watch a stretch of the show move, add
+`?rig-play=<seconds>` instead: the show starts that many seconds into the
+program and plays on in real time from there, wrapping at 1080 s back to Red
+room.
+
+```text
+http://localhost:3000/?rig-play=375
+```
+
+The value is seconds into the program, as for `?rig-at=`. To start look `n`
+(counting from 0 in the table above, Red room first) at bar `b` of its window:
+
+```text
+seconds = n × 180 + b × 1.875
+```
+
+So `?rig-play=375` (2 × 180 + 8 × 1.875) opens Violet haze at bar 8, and
+`?rig-play=480` (2 × 180 + 64 × 1.875) opens its converge. The parsing rules
+match `?rig-at=`: values from 1080 up wrap, a missing, negative, or non-numeric
+value is ignored, and production builds ignore the parameter. If both are
+given, `?rig-at=` wins and the frame stays frozen. Lights off, reduce motion,
+the hidden-tab pause, and the phone scroll-away stop behave as without it; a
+hidden tab doesn't hold the show back, so it resumes where the offset clock
+has reached, as the broadcast clock does. Each later round-three ticket uses
+it to watch its change move.
+
 ### Rig pixel ceiling check
 
 `npm run rig:ceilings` checks that the rig never lights the background past a
