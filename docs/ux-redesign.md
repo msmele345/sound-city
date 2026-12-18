@@ -130,7 +130,9 @@ masthead, an LED **strip** lit in the look's color along every truss row,
 **hero heads** on the front rows throwing beams the full height of the
 viewport, **lenses** glowing on the rear rows, **battens** hung from both ends
 of every truss row down the side walls and the gutters, and two
-drifting layers of haze. It is the one sanctioned exception to
+drifting layers of haze. Each beam lights the haze in its own color, brightest
+near its lamp inside the fly space; below the fly space its glow is no brighter
+than the room haze. It is the one sanctioned exception to
 the no-glow rule. The full design is in
 [`docs/light-rig-spec.md`](light-rig-spec.md) and
 [`docs/light-rig-2-spec.md`](light-rig-2-spec.md), and the code lives
@@ -186,7 +188,7 @@ dev only, starts the show at that point and plays on (see
 [Playing the rig from a point](screenshot-fixture.md#playing-the-rig-from-a-point-with-rig-play)).
 
 **Renderers.** After mount, the rig draws with a lazily loaded WebGL2 renderer
-(`rig/webgl-renderer.ts`, about 11.6 kB gzipped against a 12 kB budget). The CSS still takes over when
+(`rig/webgl-renderer.ts`, about 12.0 kB gzipped against a 12 kB budget). The CSS still takes over when
 WebGL2 is missing, the chunk fails to load, or the context is lost, and WebGL
 takes back over when the context is restored. `data-rig` on the layer names the
 renderer: `pending` (the dark room while the chunk loads), `webgl`, or `still`.

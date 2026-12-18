@@ -107,7 +107,7 @@ A vertical LED bar hung from one end of a truss row, lit in the look's batten co
 _Avoid_: Edge bar
 
 **Haze**:
-The atmosphere in the rig's room, in the look's room color. Two layers drift at different speeds (a larger near layer over 32 bars, a finer far layer over 64), and haze shows only where light falls on it.
+The atmosphere in the rig's room, in the look's room color. Two layers drift at different speeds (a larger near layer over 32 bars, a finer far layer over 64), and haze shows only where light falls on it. A hero beam lights the haze in the beam's own color, so it reads as a shaft of light: strongest near the lamp in the fly space, and no brighter than the room haze further down.
 _Avoid_: Fog effect, smoke
 
 **Dark change**:
