@@ -901,3 +901,131 @@ describe("WebGL renderer battens", () => {
     renderer.dispose();
   });
 });
+
+/** One look's window in the show, and one bar at 128 BPM, in ms. */
+const lookWindowMs = 180_000;
+const barMs = 1875;
+const lookMidHold = (lookIndex: number) => lookIndex * lookWindowMs + lookWindowMs / 2;
+const barOfLook = (lookIndex: number, bar: number) => lookIndex * lookWindowMs + bar * barMs;
+/** The looks in show order: index n is the nth look's window. */
+const lookNames = ["Red room", "Cyan cut", "Violet haze", "Green rig", "Acid split", "Cold"];
+
+describe("WebGL renderer beam haze", () => {
+  /** What the haze pass is given at an instant: the room haze and each hero row's beam glow, far and near. */
+  function hazeGlow(epochMs: number, frameOverrides: Partial<RigFrame> = {}) {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const frame = makeFrame(epochMs, frameOverrides);
+    renderer.draw(frame);
+    const haze = fake.draws.filter((d) => d.pass === "haze").at(-1)!;
+    renderer.dispose();
+    // Every hero row the room hangs heads on.
+    const heroRows = new Set(computeRoom(frame.viewport, frame.zones).heads.map((head) => head.row));
+    const rows = [...heroRows].map((row) => ({
+      far: haze.uniforms.get("uRowBeamFar")!.slice(row * 3, row * 3 + 3),
+      near: haze.uniforms.get("uRowBeamNear")!.slice(row * 3, row * 3 + 3),
+      beams: nonNegativeLinear(frame.state.rows[row]!.colors.beams),
+    }));
+    return { rows, haze: haze.uniforms.get("uHaze")!.slice(), density: frame.state.haze.density };
+  }
+
+  const hue = ([r, g, b]: number[]) => {
+    const total = r! + g! + b!;
+    return total > 0 ? [r! / total, g! / total, b! / total] : [0, 0, 0];
+  };
+  const hueDistance = (a: number[], b: number[]) =>
+    Math.max(...hue(a).map((v, i) => Math.abs(v - hue(b)[i]!)));
+
+  it.each(lookNames.map((name, i) => [name, i] as const))(
+    "lights each lit hero row's beam in its own hue, near the lamp and far along the throw, in %s",
+    (_name, lookIndex) => {
+      const { rows } = hazeGlow(lookMidHold(lookIndex));
+
+      for (const { far, near, beams } of rows) {
+        const own = [beams.r, beams.g, beams.b];
+        expect(luminanceOfRgb(far)).toBeGreaterThan(0);
+        expect(luminanceOfRgb(near)).toBeGreaterThan(0);
+        expect(hueDistance(far, own)).toBeLessThan(0.01);
+        expect(hueDistance(near, own)).toBeLessThan(0.01);
+      }
+    },
+  );
+
+  it("lights Violet haze's beams a different color from the haze", () => {
+    const { rows, haze } = hazeGlow(lookMidHold(2));
+
+    for (const { far, near } of rows) {
+      expect(hueDistance(far, haze)).toBeGreaterThan(0.1);
+      expect(hueDistance(near, haze)).toBeGreaterThan(0.1);
+    }
+  });
+
+  const hazeInstants: [string, number][] = [
+    ...lookNames.map((name, i): [string, number] => [`${name} mid-hold`, lookMidHold(i)]),
+    ["Red room bar 8", barOfLook(0, 8)],
+    ["Red room bar 44", barOfLook(0, 44)],
+    ["Violet haze bar 8", barOfLook(2, 8)],
+    ["Green rig bar 24", barOfLook(3, 24)],
+  ];
+
+  it.each(hazeInstants)(
+    "gives the far glow no more light than the room haze it replaces, so gutters and floor gain nothing, at %s",
+    (_label, epochMs) => {
+      const { rows, haze } = hazeGlow(epochMs);
+      const hazeLuminance = luminanceOfRgb(haze);
+
+      for (const { far, near } of rows) {
+        // Uniforms travel as float32, so allow its rounding.
+        expect(luminanceOfRgb(far)).toBeLessThanOrEqual(hazeLuminance + 1e-6);
+        // Where the beam is at least as bright as the haze, the far glow is exactly the haze's brightness.
+        if (luminanceOfRgb(near) >= hazeLuminance) {
+          expect(luminanceOfRgb(far)).toBeCloseTo(hazeLuminance, 6);
+        }
+      }
+    },
+  );
+
+  it.each(lookNames.map((name, i) => [name, i] as const))(
+    "gives the near glow the beam's own color at the wash peak, scaled by haze density, in %s",
+    (_name, lookIndex) => {
+      const { rows, density } = hazeGlow(lookMidHold(lookIndex));
+
+      for (const { near } of rows) {
+        expect(luminanceOfRgb(near)).toBeGreaterThan(0);
+        expect(luminanceOfRgb(near)).toBeLessThanOrEqual(0.3 * density + 1e-6);
+      }
+    },
+  );
+
+  it.each([
+    ["Red room", 0],
+    ["Green rig", 3],
+  ])("gives the near glow at least the far glow's light in %s, where beam and haze share one color", (_name, lookIndex) => {
+    const { rows } = hazeGlow(lookMidHold(lookIndex));
+
+    // The near-lamp boost itself is a shader gain on this glow, which the fake GL cannot see.
+    for (const { far, near } of rows) {
+      expect(luminanceOfRgb(near)).toBeGreaterThanOrEqual(luminanceOfRgb(far) - 1e-6);
+    }
+  });
+
+  it("gives the haze no beam glow under house lights", () => {
+    const { rows } = hazeGlow(redRoomHold, { state: rigStateAt(redRoomHold, "house") });
+
+    for (const { far, near } of rows) {
+      expect(far.every((v) => v === 0)).toBe(true);
+      expect(near.every((v) => v === 0)).toBe(true);
+    }
+  });
+
+  it("holds the beam glow unchanged between two times in one look under reduce motion", () => {
+    const glowAt = (epochMs: number) => {
+      const { rows } = hazeGlow(epochMs, { state: rigStateAt(epochMs, "still") });
+      return rows.map(({ far, near }) => ({ far, near }));
+    };
+    const held = glowAt(redRoomHold);
+
+    expect(luminanceOfRgb(held[0]!.near)).toBeGreaterThan(0);
+    expect(glowAt(redRoomHold + 61_000)).toEqual(held);
+  });
+});
