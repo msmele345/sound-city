@@ -149,6 +149,43 @@ export function convergedPan(pan: number, converge: number, head: Point, target:
   return pan + converge * (aimPan - pan);
 }
 
+/** A hero row's tilt at rest, in degrees, front row then second: tilt above it swings the beam upstage. */
+export const restingTiltDeg: readonly number[] = [8, 16];
+
+/** How far toward the vanishing point a beam swings at the tilt wave's peak tilt. */
+const tiltUpstagePeakWeight = 0.6;
+/** The tilt wave's peak tilt, in degrees: keep in step with the `tilt-wave` move in cues.ts, which rolls 0 to 30. */
+const tiltWavePeakDeg = 30;
+const degToRad = Math.PI / 180;
+
+/**
+ * How far a head at `tilt` degrees on hero row `row` leans its beam toward the
+ * vanishing point, 0 to 1: 0 at or below the row's resting tilt, about 0.6 at
+ * the tilt wave's 30° peak. A `1 - cos` curve keeps the ±3° wobble of the fan
+ * and cross around rest down to a 1 to 3% swing.
+ */
+export function tiltUpstageWeight(tilt: number, row: number): number {
+  const rest = restingTiltDeg[Math.min(row, restingTiltDeg.length - 1)]!;
+  if (!(tilt > rest)) return 0;
+  const lean = (1 - Math.cos((tilt - rest) * degToRad)) / (1 - Math.cos((tiltWavePeakDeg - rest) * degToRad));
+  return Math.min(Math.max(tiltUpstagePeakWeight * lean, 0), 1);
+}
+
+/**
+ * The pan a hero head's beam is aimed at on screen: the program's pan, swung
+ * toward the vanishing point by how far the head has tilted upstage, then
+ * gathered toward the converge point by `converge`. The renderer and the speed
+ * guard both aim through this.
+ */
+export function aimedPan(
+  head: { pan: number; tilt: number; converge: number },
+  placed: Point & { row: number },
+  room: { vanish: Point; convergePoint: Point },
+): number {
+  const leaned = convergedPan(head.pan, tiltUpstageWeight(head.tilt, placed.row), placed, room.vanish);
+  return convergedPan(leaned, head.converge, placed, room.convergePoint);
+}
+
 /** Project a point on the front plane (z = 1) toward the vanishing point by `scale = 1 / z`. */
 function project(front: Point, vanish: Point, scale: number): Point {
   return {

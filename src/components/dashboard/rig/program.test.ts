@@ -2,7 +2,7 @@ import { interpolateViaNeutral, nonNegativeLinear, relativeLuminance } from "./c
 import { cueListFor, cueMove } from "./cues";
 import { looks, type Oklch } from "./looks";
 import { lookAt, mixWithHouse, pinnedEpochMs, playOffsetMs, rigStateAt, type RigRowState } from "./program";
-import { computeRoom, convergedPan } from "./room";
+import { aimedPan, computeRoom } from "./room";
 import { standardLayouts } from "./room-fixtures";
 
 const second = 1000;
@@ -825,6 +825,92 @@ describe("phrase clock choreography", () => {
   });
 });
 
+describe("tilt wave on screen", () => {
+  const degrees = (radians: number) => (radians * 180) / Math.PI;
+  const room = computeRoom(standardLayouts[0].viewport, standardLayouts[0].zones);
+  const slots = [
+    { look: "violet-haze", from: 0 },
+    { look: "green-rig", from: 16 },
+    { look: "cold", from: 16 },
+  ] as const;
+
+  /** How far a head's aimed beam still is from the vanishing point, as a share of how far its program pan is (1 = not swung upstage at all). */
+  const toVanish = (placed: { x: number; y: number }) =>
+    degrees(Math.atan2(room.vanish.x - placed.x, room.vanish.y - placed.y));
+  const remaining = (pan: number, aimed: number, placed: { x: number; y: number }) => {
+    const gap = Math.abs(pan - toVanish(placed));
+    return gap < 1e-6 ? 1 : Math.abs(aimed - toVanish(placed)) / gap;
+  };
+
+  for (const { look, from } of slots) {
+    it(`swings every lit beam toward the vanishing point and back as a wave across the heads, in ${look}'s tilt-wave slot`, () => {
+      const n = looks.findIndex((candidate) => candidate.id === look);
+      expect(cueListFor(look)[from / 16]).toBe("tilt-wave");
+      const samples = Array.from({ length: 16 * 20 + 1 }, (_, k) => from + k / 20);
+      const states = samples.map((bars) => rigStateAt(n * lookWindowMs + bars * barMs, "show"));
+      const holdIndex = samples.indexOf(from + 12);
+      const deepest = new Map<number, number>();
+
+      room.heads.forEach((placed) => {
+        const h = placed.row * 8 + placed.index;
+        if (!states.some((state) => state.heads[h]!.intensity > 0)) return;
+        // A beam already within 3° of the vanishing point has no swing to see.
+        if (Math.abs(states[holdIndex]!.heads[h]!.pan - toVanish(placed)) <= 3) return;
+        const ratios = states.map((state) => {
+          const head = state.heads[h]!;
+          return remaining(head.pan, aimedPan(head, placed, room), placed);
+        });
+        // At the swell's deepest, the beam has closed at least 40% of its angle to the vanishing point, and by the slot's end it is back.
+        const low = Math.min(...ratios);
+        expect(low, `${look} head ${h}`).toBeLessThanOrEqual(0.6);
+        expect(ratios.at(-1)!, `${look} head ${h} at the slot's end`).toBeGreaterThanOrEqual(0.9);
+        deepest.set(h, samples[ratios.indexOf(low)]!);
+      });
+
+      // Every lit beam swings, and as a wave: the front row's left end leads its right end, and the back row follows the front.
+      // Early in a look only the 8 base heads are lit (the rest join as the arc rises), and two of those already point at the vanishing point.
+      expect(deepest.size).toBeGreaterThanOrEqual(6);
+      expect(deepest.get(0)!, `${look} left before right`).toBeLessThan(deepest.get(7)!);
+      expect(deepest.get(0)!, `${look} front before back`).toBeLessThan(deepest.get(8)!);
+      expect(deepest.get(7)!, `${look} front right before back right`).toBeLessThan(deepest.get(15)!);
+    });
+  }
+});
+
+describe("converge meets with the tilt swing on top", () => {
+  const pointsAtConvergePoint = (
+    heads: ReturnType<typeof rigStateAt>["heads"],
+    label: string,
+    viewport: (typeof standardLayouts)[number]["viewport"],
+    zones: (typeof standardLayouts)[number]["zones"],
+  ) => {
+    const room = computeRoom(viewport, zones);
+    for (const placed of room.heads) {
+      const head = heads[placed.row * 8 + placed.index]!;
+      const pan = (aimedPan(head, placed, room) * Math.PI) / 180;
+      // Walking along the beam from the head down to the converge point's height reaches the converge point.
+      const reach = (room.convergePoint.y - placed.y) / Math.cos(pan);
+      expect(placed.x + reach * Math.sin(pan), `${label} ${placed.row}/${placed.index}`).toBeCloseTo(room.convergePoint.x, 6);
+    }
+  };
+
+  it("crosses every beam at the converge point at bar 72 of every look, at each standard width", () => {
+    for (const [n, look] of looks.entries()) {
+      const { heads } = rigStateAt(n * lookWindowMs + 72 * barMs, "show");
+      for (const { label, viewport, zones } of standardLayouts) pointsAtConvergePoint(heads, `${look.id} ${label}`, viewport, zones);
+    }
+  });
+
+  it("holds that crossing under reduce motion, at every moment of every look and each standard width", () => {
+    for (const [n, look] of looks.entries()) {
+      for (const bars of [0, 30, 72, 95]) {
+        const { heads } = rigStateAt(n * lookWindowMs + bars * barMs, "still");
+        for (const { label, viewport, zones } of standardLayouts) pointsAtConvergePoint(heads, `${look.id} bar ${bars} ${label}`, viewport, zones);
+      }
+    }
+  });
+});
+
 describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
   it("has no cuts, no 1 s brightness reversals >= 10% of peak, and head speed <= 12°/s, raw and blended", { timeout: 30_000 }, () => {
     const hz = 60;
@@ -848,7 +934,7 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
     let maxHeadTiltSpeed = 0;
     let prevHeads = first.heads;
 
-    // The pan the renderer actually aims, with each head's converge weight applied against the room.
+    // The pan the renderer actually aims, through the renderer's own aiming function: the tilt swing and the converge both applied against the room.
     const rooms = standardLayouts.map(({ label, viewport, zones }) => ({
       label,
       room: computeRoom(viewport, zones),
@@ -857,7 +943,7 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
       rooms.map(({ room }) =>
         room.heads.map((placed) => {
           const head = heads[placed.row * 8 + placed.index]!;
-          return convergedPan(head.pan, head.converge, placed, room.convergePoint);
+          return aimedPan(head, placed, room);
         }),
       );
     let prevBlended = blendedPans(first.heads);
@@ -923,7 +1009,7 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
 
     expect(maxHeadPanSpeed).toBeLessThanOrEqual(12);
     expect(maxHeadTiltSpeed).toBeLessThanOrEqual(12);
-    // The blend moves pan only, so tilt is the raw tilt above.
+    // The tilt swing and the converge move pan only, so tilt is the raw tilt above.
     expect(maxBlendedPanSpeed).toBeLessThanOrEqual(12);
 
     // Check every fixture for cuts (> 0.01 per sample) and 1 s opposing changes (>= 10% of peak).

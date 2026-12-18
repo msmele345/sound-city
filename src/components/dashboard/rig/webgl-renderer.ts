@@ -9,8 +9,8 @@ import {
 import type { Oklch } from "./looks";
 import type { RigState } from "./program";
 import {
+  aimedPan,
   computeRoom,
-  convergedPan,
   flyFeather,
   headsPerRow,
   maxRoomBattens,
@@ -1116,12 +1116,17 @@ export function createWebglRenderer(
       headLampData.fill(0);
       heads.forEach((placed, i) => {
         const head = state.heads[placed.row * headsPerRow + placed.index];
-        // The program only says how far the beam has gathered; the room says where the converge point is.
+        // The program says how far the beam has tilted upstage and gathered; the
+        // room says where the vanishing point and the converge point are.
         const pan =
-          convergedPan(head?.pan ?? 0, head?.converge ?? 0, placed, room.convergePoint) * degToRad;
+          aimedPan(
+            { pan: head?.pan ?? 0, tilt: head?.tilt ?? 0, converge: head?.converge ?? 0 },
+            placed,
+            room,
+          ) * degToRad;
         const tilt = (head?.tilt ?? 0) * degToRad;
-        // The throw runs to the bottom of the viewport; a head tilted toward the
-        // listener foreshortens it, so its beam thins a little faster.
+        // The throw runs to the bottom of the viewport; a head tilted upstage
+        // foreshortens it, so its beam thins a little faster.
         const throwPx = Math.max(viewport.height - placed.y, 240);
         const lampR = 3 * placed.scale + 2;
         headPosData.set([placed.x, placed.y, placed.scale, placed.row], i * 4);
