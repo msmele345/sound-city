@@ -83,7 +83,7 @@ them, not by loosening them.
 |---|---|
 | A beam's haze glow is the room's haze color | It is the beam's own color, strongest near the lamp, inside the fly space only |
 | Tilt changes only a beam's falloff | Tilt past the row's resting tilt swings the beam toward the vanishing point |
-| Fan and cross peak around 2.5°/s; 8-bar morphs | About twice as fast; 4-bar morphs |
+| Fan and cross peak around 2.5°/s; 8-bar morphs | About twice as fast (fan ~4.2°/s, cross ~5.0°/s); 4-bar morphs (8 on the converge slot) |
 | Looks open with 8 of 16 heads | 12 of 16 (6 of 8 on phones) |
 | Green rig: green beams on both rows | Second row cold white |
 | No screens | The LED wall: four sections hung from row 1, lit in Violet haze |
@@ -115,6 +115,8 @@ chunk budget.
 - **Faster moves and fuller openings.** The fan runs on a 12-bar sine pan
   period (4° to 34°, ~4.2°/s peak, staying out of lockstep with the 8-bar
   batten chase) and the cross on a 16-bar sine pan period (±24°, ~5.0°/s peak).
+  Both switch from cosine to sine so `cross` clears the 12°/s cap entering the
+  converge and `fan` enters bar 64 without pulling the 1024px gutters.
   Non-converge cue slots morph over 4 bars on a cosine ease, while the converge
   slot keeps its 8-bar morph alongside its 8-bar gather and release over bars
   64 to 80. Looks open with 12 base heads (6 on phones), rising to 16 (8) by the
@@ -181,7 +183,7 @@ chunk budget.
 | `led-wall.ts` | New. The wall's content as a pure function of position along the wall and show time: bands, crest, slot flips, converge dip, the held reduce-motion frame. |
 | `room.ts` | The four sections; the per-row resting tilt; the tilt-upstage aim. |
 | `looks.ts` | Optional second-row beam color; the LED wall's colors on Violet haze. |
-| `program.ts` | `?rig-play=`; faster moves, 4-bar morphs, 12-head openings; the wall's level per row. |
+| `program.ts` | `?rig-play=`; faster moves, 4-bar morphs (8 on converge), 12-head openings; the wall's level per row. |
 | `cues.ts` | Move speeds and morph length. |
 | `webgl-renderer.ts` | Beam-colored haze; the tilt swing; the LED wall. |
 
