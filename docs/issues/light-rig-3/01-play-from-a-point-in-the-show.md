@@ -10,11 +10,11 @@ This is the prefactor for the rest of round three: every later ticket uses it to
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] In dev, `/?rig-play=375` starts the show in Violet haze at bar 8 and keeps playing; the look and bar advance with real time and wrap at 1080 s back to Red room.
-- [ ] In production, `?rig-play=` is ignored and the show follows the broadcast clock.
-- [ ] `?rig-at=` behaves as before. If both are given, `?rig-at=` wins and the frame stays frozen.
-- [ ] Reduce motion, Lights off, the hidden-tab pause and the phone scroll-away stop behave as without the parameter.
-- [ ] `docs/screenshot-fixture.md` documents `?rig-play=` beside `?rig-at=`, with the formula for a look and bar (look n at bar b = n × 180 + b × 1.875).
-- [ ] Behavior is built test-first through what a listener can perceive or do (no class-name or DOM-nesting assertions). Existing shell and view tests stay green; test, typecheck, lint, and production build pass.
+- [x] In dev, `/?rig-play=375` starts the show in Violet haze at bar 8 and keeps playing; the look and bar advance with real time and wrap at 1080 s back to Red room.
+- [x] In production, `?rig-play=` is ignored and the show follows the broadcast clock.
+- [x] `?rig-at=` behaves as before. If both are given, `?rig-at=` wins and the frame stays frozen.
+- [x] Reduce motion, Lights off, the hidden-tab pause and the phone scroll-away stop behave as without the parameter.
+- [x] `docs/screenshot-fixture.md` documents `?rig-play=` beside `?rig-at=`, with the formula for a look and bar (look n at bar b = n × 180 + b × 1.875).
+- [x] Behavior is built test-first through what a listener can perceive or do (no class-name or DOM-nesting assertions). Existing shell and view tests stay green; test, typecheck, lint, and production build pass.
