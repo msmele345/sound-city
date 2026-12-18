@@ -29,10 +29,11 @@ const fromCenter = (head: number) => Math.abs(columnOf(head) - (headsPerRow - 1)
 const baseTilt = (head: number) => restingTiltDeg[rowOf(head)]!;
 
 const moves: Record<CueId, (head: number, bars: number) => HeadPose> = {
-  // A hand of cards: each row's spread breathes between about 8 and 30 degrees,
-  // reaching the middle heads before the outer ones.
+  // A hand of cards: each row's spread breathes between about 4 and 34 degrees,
+  // reaching the middle heads before the outer ones. The 12-bar period stays
+  // out of lockstep with the 8-bar batten chase.
   fan: (head, bars) => {
-    const spread = 19 + 11 * Math.cos(cycle(bars, 16, 0.55 * fromCenter(head) + 1.3 * rowOf(head)));
+    const spread = 19 + 15 * Math.sin(cycle(bars, 12, 0.55 * fromCenter(head) + 1.3 * rowOf(head)));
     return {
       pan: spreadOf(head) * spread,
       tilt: baseTilt(head) + 3 * Math.sin(cycle(bars, 32, 0.4 * columnOf(head))),
@@ -44,7 +45,7 @@ const moves: Record<CueId, (head: number, bars: number) => HeadPose> = {
     pan:
       -Math.sign(spreadOf(head)) *
       24 *
-      Math.cos(cycle(bars, 32, 0.45 * fromCenter(head) + 0.9 * rowOf(head))),
+      Math.sin(cycle(bars, 16, 0.45 * fromCenter(head) + 0.9 * rowOf(head))),
     tilt: baseTilt(head) + 3 * Math.sin(cycle(bars, 32, 0.5 * fromCenter(head))),
   }),
   // Pan holds a gentle spread while tilt rolls 0 to 30 and back, the back row
@@ -73,11 +74,12 @@ export function cueMove(cue: CueId, head: number, bars: number): HeadPose {
 }
 
 const slotBars = 16;
-const morphBars = 8;
+const morphBars = 4;
 const convergeSlot = 4;
+const convergeHalfBars = slotBars / 2;
 const lastSlot = 5;
 /** The bar where the converge weight peaks at 1: halfway through the converge slot. */
-export const convergePeakBars = convergeSlot * slotBars + morphBars;
+export const convergePeakBars = convergeSlot * slotBars + convergeHalfBars;
 
 /**
  * Four moves in a per-look order for slots 1 to 4; slot 5 (bars 64 to 80) is
@@ -112,12 +114,12 @@ export function convergeWeight(head: number, bars: number): number {
   // 0 for the outer pair, rising by one per pair toward the middle pair.
   const innerRank = (headsPerRow - 1) / 2 - fromCenter(head);
   const lead = rowOf(head) === 0 ? (frontLeadBars * innerRank) / (headsPerRow / 2 - 1) : 0;
-  if (bars <= convergePeakBars - morphBars || bars >= convergePeakBars + morphBars) return 0;
+  if (bars <= convergePeakBars - convergeHalfBars || bars >= convergePeakBars + convergeHalfBars) return 0;
   const risingEnd = convergePeakBars - lead;
   const fallingStart = convergePeakBars + lead;
-  if (bars < risingEnd) return cosineEase((bars - (convergePeakBars - morphBars)) / (morphBars - lead));
+  if (bars < risingEnd) return cosineEase((bars - (convergePeakBars - convergeHalfBars)) / (convergeHalfBars - lead));
   if (bars <= fallingStart) return 1;
-  return 1 - cosineEase((bars - fallingStart) / (morphBars - lead));
+  return 1 - cosineEase((bars - fallingStart) / (convergeHalfBars - lead));
 }
 
 export type CuePerformance = {
@@ -129,23 +131,25 @@ export type CuePerformance = {
 };
 
 /**
- * What the heads do `bars` into a look's 96. The first 8 bars of a slot morph
- * from the previous slot's move on a cosine ease, with both moves still
- * running; slot 1 morphs from the previous look's last move. The last 8 bars
- * hold the slot's move and name the upcoming slot's as `next`.
+ * What the heads do `bars` into a look's 96. Non-converge slots morph from the
+ * previous slot's move over their first 4 bars on a cosine ease (with both
+ * moves still running) and hold for 12; slot 1 morphs from the previous look's
+ * last move. Slot 5 (the converge, bars 64 to 80) morphs over its 8-bar gather
+ * into bar 72 alongside `convergeWeight`, then holds for 8.
  */
 export function cueAt(look: LookId, previous: LookId, upcoming: LookId, bars: number): CuePerformance {
   const list = cueListFor(look);
   const slot = Math.min(Math.floor(bars / slotBars), lastSlot);
   const into = bars - slot * slotBars;
   const move = list[slot]!;
+  const slotMorphBars = slot === convergeSlot ? convergeHalfBars : morphBars;
   const converge = Array.from({ length: maxRoomHeads }, (_, head) => convergeWeight(head, bars));
 
-  if (into < morphBars) {
+  if (into < slotMorphBars) {
     const before = slot === 0 ? cueListFor(previous)[lastSlot]! : list[slot - 1]!;
-    const ease = cosineEase(into / morphBars);
+    const ease = cosineEase(into / slotMorphBars);
     return {
-      cue: { current: before, next: move, morph: into / morphBars },
+      cue: { current: before, next: move, morph: into / slotMorphBars },
       poses: Array.from({ length: maxRoomHeads }, (_, head) => {
         const from = moves[before](head, bars);
         const to = moves[move](head, bars);

@@ -58,6 +58,9 @@ const headCount = maxRoomHeads;
  */
 const chaseSteps = [0.35, 0.68, 1, 1, 0.68, 0.35, 0.35, 0.35] as const;
 
+/** Minimum lens gain at arc 0 (gives a 0.28 floor during the hold against the 0.35 chase trough). */
+const lensArcFloor = 0.8;
+
 /**
  * One chase level at `barIndex` steps into the table, smoothed with a cosine
  * ease across the bar so the level only changes on bar boundaries.
@@ -84,13 +87,11 @@ function phraseArc(bars: number) {
 const barInLook = (barIndex: number) =>
   ((barIndex % lookWindowBars) + lookWindowBars) % lookWindowBars;
 
-/** Heads 0, 2, 5, 7 and 8, 10, 13, 15 are always lit when their row is. The rest join in symmetric pairs as the arc rises. */
+/** Heads 0, 1, 2, 5, 6, 7 and 8, 9, 10, 13, 14, 15 are always lit when their row is. The inner pairs join as the arc rises. */
 const joinPairs = [
-  // Every threshold sits above 0.5: arc(88) = 0.5, so each pair has begun to leave by bar 88,
-  // before the rolling dark change brings its row back up, and no fade fights its row's roll.
-  { heads: [1, 6], threshold: 0.625 },
-  { heads: [9, 14], threshold: 0.75 },
-  { heads: [3, 4], threshold: 0.875 },
+  // Every threshold sits above 0.5: arc(88) = 0.5, so each pair finishes leaving by bar 88,
+  // before the rolling dark change starts, and no fade fights its row's roll.
+  { heads: [3, 4], threshold: 0.75 },
   { heads: [11, 12], threshold: 1 },
 ] as const;
 const joinFadeBars = 2;
@@ -208,10 +209,10 @@ export type RigState = {
   /** `change` runs 0 to 1, linearly, across the last 8 bars of a look's window. */
   look: { current: LookId; next: LookId; change: number };
   /**
-   * The hero heads' cue. For the first 8 bars of a 16-bar slot, `current` is the
-   * previous slot's move, `next` is this slot's, and `morph` runs 0 to 1. For
-   * the last 8, `current` is this slot's move, `next` the upcoming slot's, and
-   * `morph` is 0.
+   * The hero heads' cue. On non-converge slots, the first 4 bars morph from the
+   * previous slot's move (`morph` 0 to 1) and the last 12 hold. The converge
+   * slot (bars 64 to 80) morphs over its 8-bar gather into bar 72, alongside
+   * `converge`.
    */
   cue: { current: CueId; next: CueId; morph: number };
   /** The phrase arc, 0 to 1: rises over a look's first 64 bars, holds through the converge, falls to the look change. */
@@ -360,7 +361,7 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
     next,
     windowMs,
     (row) => chaseLevel(barIndex - row, barEase),
-    0.55 + 0.45 * arc,
+    lensArcFloor + (1 - lensArcFloor) * arc,
   );
   const performance = cueAt(current.id, previous.id, next.id, bars);
   const joins = joinFades(bars);
