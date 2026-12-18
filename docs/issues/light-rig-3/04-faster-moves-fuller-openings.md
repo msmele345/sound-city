@@ -11,14 +11,14 @@ These are starting values and can be tuned freely as long as every guard passes.
 
 **Blocked by:** 03 (Tilt the beams upstage). Both spend the same 12°/s headroom and both move light through the gutters.
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Fan and cross peak at about twice today's pan speed, and the speed guard proves every head's blended pan and tilt stay at or under 12°/s at 1440×900, 1024×768, and 375×812 over the full cycle, converge and tilt swing included.
-- [ ] Each cue slot morphs over 4 bars on a cosine ease, starting and ending on bar boundaries; the converge still holds bars 64 to 80. The phrase-lock test proves it.
-- [ ] Each look opens with 12 hero heads lit at `lg` (6 on phones), rising to 16 (8) by the converge. Heads join and leave on bar boundaries with a 2-bar fade.
-- [ ] Lenses never fall below their new floor during a look's hold.
-- [ ] The flash guard passes for every fixture over the full 18-minute cycle at 60 Hz: no sample-to-sample change over 0.01, and no pair of opposing changes each at least 10% of peak inside 1 s.
-- [ ] The gutter guard (`rig:gutter`) has no new failures, and the pixel check passes at every pin at all three widths, top and scrolled, for both renderers.
-- [ ] The spec's cue list and phrase arc sections describe what shipped.
-- [ ] Behavior is built test-first through what a listener can perceive or do (no class-name or DOM-nesting assertions). Existing shell and view tests stay green; test, typecheck, lint, and production build pass.
+- [x] Fan and cross peak at about twice today's pan speed, and the speed guard proves every head's blended pan and tilt stay at or under 12°/s at 1440×900, 1024×768, and 375×812 over the full cycle, converge and tilt swing included.
+- [x] Each non-converge cue slot morphs over 4 bars on a cosine ease, starting and ending on bar boundaries; the converge still holds bars 64 to 80 (keeping its 8-bar morph alongside its 8-bar gather into bar 72 so outer beams don't reverse the 1024px gutters). The phrase-lock test proves it.
+- [x] Each look opens with 12 hero heads lit at `lg` (6 on phones), rising to 16 (8) by the converge. Heads join and leave on bar boundaries with a 2-bar fade.
+- [x] Lenses never fall below their new floor during a look's hold.
+- [x] The flash guard passes for every fixture over the full 18-minute cycle at 60 Hz: no sample-to-sample change over 0.01, and no pair of opposing changes each at least 10% of peak inside 1 s.
+- [x] The gutter guard (`rig:gutter`) has no new failures, and the pixel check passes at every pin at all three widths, top and scrolled, for both renderers.
+- [x] The spec's cue list and phrase arc sections describe what shipped.
+- [x] Behavior is built test-first through what a listener can perceive or do (no class-name or DOM-nesting assertions). Existing shell and view tests stay green; test, typecheck, lint, and production build pass.
 - [ ] The PR includes before-and-after screenshots at 1440×900, 1024×768, and 375×812 of each look at bar 8, and a summary of what was checked at each width.

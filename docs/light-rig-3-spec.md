@@ -112,11 +112,16 @@ chunk budget.
   a weight that reaches about 0.6 at a tilt-wave peak. The converge applies on
   top. The renderer and the speed guard share one aiming function. At or below
   the resting tilt a beam points where it does in round two.
-- **Faster moves and fuller openings.** The fan and the cross run about twice
-  as fast, and morphs take 4 bars on a cosine ease. Looks open with 12 heads
-  (6 on phones), rising to 16 (8) by the converge, still joining and leaving on
-  bar boundaries with a 2-bar fade. The lenses get a higher floor during the
-  hold.
+- **Faster moves and fuller openings.** The fan runs on a 12-bar sine pan
+  period (4° to 34°, ~4.2°/s peak, staying out of lockstep with the 8-bar
+  batten chase) and the cross on a 16-bar sine pan period (±24°, ~5.0°/s peak).
+  Non-converge cue slots morph over 4 bars on a cosine ease, while the converge
+  slot keeps its 8-bar morph alongside its 8-bar gather and release over bars
+  64 to 80. Looks open with 12 base heads (6 on phones), rising to 16 (8) by the
+  converge as inner pairs 3/4 (arc 0.75) and 11/12 (arc 1.0) join and leave on
+  bar boundaries with a 2-bar cosine fade. Lens brightness scales as
+  `0.8 + 0.2 × arc`, giving a 0.28 floor during the hold against the 0.35 chase
+  trough.
 - **A white fan in Green rig.** A look can set an optional second-row beam
   color. Green rig sets it to cold white. Red room stays one color as its
   identity. Phones draw only the front row, so their Green rig doesn't change.

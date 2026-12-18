@@ -257,16 +257,24 @@ travel through the rig as waves instead of moving in lockstep.
 5. **Wordmark converge.** The heads sweep in and their beams cross in the fly
    space above the wordmark, then carry on down and pool on it, then release.
 
-**Cue list.** Each look's 96 bars hold 6 cue slots of 16 bars. The first 8
-bars of each slot morph from the previous slot's pose on a cosine ease. Slot 5
-(bars 64 to 80) is always the converge. The other slots cycle through moves 1
-to 4 in an order set per look, so looks differ in motion as well as color.
+**Cue list.** Each look's 96 bars hold 6 cue slots of 16 bars. On
+non-converge slots, the first 4 bars morph from the previous slot's pose on a
+cosine ease (shortened from 8 in round three). Slot 5 (bars 64 to 80) is always
+the converge, and keeps its 8-bar morph alongside its 8-bar gather and release
+around bar 72 so outer beams don't whip out of the 1024px gutters inside 1 s.
+The other slots cycle through moves 1 to 4 in an order set per look, so looks
+differ in motion as well as color. In round three, the fan runs on a 12-bar
+sine pan period (4° to 34°, ~4.2°/s peak, decoupling from the 8-bar batten
+chase) and the cross on a 16-bar sine pan period (±24°, ~5.0°/s peak).
 
 **Phrase arc.** One value per look, from 0 to 1. It rises over bars 0 to 64,
 holds at 1 through the converge, and falls over bars 80 to 96 into the dark
-change. It scales haze density, how many hero heads are lit (8 to 16 at `lg`,
-4 to 8 below), and lens brightness. Heads join and leave on bar boundaries
-with a 2-bar fade, never a cut.
+change. It scales haze density, how many hero heads are lit (12 to 16 at `lg`,
+6 to 8 below; raised from 8 and 4 in round three, with inner pairs 3/4 and
+11/12 joining at arc 0.75 and 1.0), and lens brightness (scaled 0.8 to 1 over
+the arc, giving a 0.28 floor during the hold against the 0.35 chase trough;
+raised from 0.55 in round three). Heads join and leave on bar boundaries with a
+2-bar fade, never a cut.
 
 **Lens chase.** Rear-row lenses chase from the front of the room to the back,
 one step per bar, with each step smoothed and the 8-bar step table from round
