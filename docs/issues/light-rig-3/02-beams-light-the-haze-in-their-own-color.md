@@ -16,7 +16,7 @@ Light each beam's haze glow in the beam's own color, strongest near the lamp and
 - [x] In Violet haze the beams read as a different color from the haze.
 - [x] Cold, Cyan cut and Acid split keep their contrast: the beam cores stay the brightest part of each beam, and the fly space isn't washed out.
 - [x] The wordmark pool, the beams' fade to 2% behind the content column, the zone ceilings, the wash peak, and the render headroom are unchanged.
-- [ ] The pixel check passes at every pin (each look at mid-hold, at its converge peak, and at the midpoint of its rolling dark change) at 1440×900, 1024×768, and 375×812, at the top of the page and scrolled into the feed, for both renderers. The gutter guard (`rig:gutter`) passes with no new failures.
+- [x] The pixel check passes at every pin (each look at mid-hold, at its converge peak, and at the midpoint of its rolling dark change) at 1440×900, 1024×768, and 375×812, at the top of the page and scrolled into the feed, for both renderers. The gutter guard (`rig:gutter`) passes with no new failures.
 - [x] The renderer chunk stays within its 12 kB gzipped budget.
 - [x] Everything touched follows the design contract and the rig invariants: 12px type floor, AA contrast on faint text, uppercase mono for labels and data only, 36px pointer / 44px touch targets, no rig color or glow on interface elements, and signal amber as the only interface accent.
 - [x] Behavior is built test-first through what a listener can perceive or do (no class-name or DOM-nesting assertions). Existing shell and view tests stay green; test, typecheck, lint, and production build pass.
