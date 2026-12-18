@@ -164,7 +164,8 @@ in `src/components/dashboard/rig/`. These invariants hold:
 5. **Motion caps.** No cuts. No fixture brightness reverses within 1 second.
    Looks change over an 8-bar window (15 s) and hold for 3 minutes. Fixtures
    change color only at zero intensity. Beam pan and tilt stay at or under
-   12° per second for every head, including the wordmark converge. Chases
+   12° per second for every head, measured on the aimed beam with the tilt
+   swing upstage and the wordmark converge both applied. Chases
    step at most once per bar. No strobes, blinders, or beat pulses.
 6. **Listener control.** Reduce motion gets a still frame with no fade: the
    look's converge pose at full phrase arc, beams crossing in the fly space

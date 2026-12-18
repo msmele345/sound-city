@@ -10,13 +10,13 @@ Treat tilt as leaning the beam upstage, away from the listener. A head tilted pa
 
 **Blocked by:** 01 (Play from a point in the show)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
 - [ ] Watched with `?rig-play=`, the tilt-wave slots in Violet haze (bars 0 to 16), Green rig (bars 16 to 32) and Cold (bars 16 to 32) show beams swinging toward the vanishing point and back as a wave across the heads.
 - [ ] At or below its row's resting tilt, a head's beam points exactly where it does today. Pinned frames of the fan, cross and rake slots match today's.
-- [ ] The converge still meets at the converge point at bar 72 in every look, and reduce motion still holds that pose.
-- [ ] The speed guard computes each head's angle with the tilt swing and the converge both applied, sharing the renderer's aiming code, and proves it stays at or under 12°/s at 1440×900, 1024×768, and 375×812 over the full cycle.
-- [ ] The pixel check passes at every pin at all three widths, top and scrolled, for both renderers, including the gutter-to-floor steps in Acid split and Green rig scrolled at 1440×900. The gutter guard has no new failures.
-- [ ] Everything touched follows the design contract and the rig invariants: 12px type floor, AA contrast on faint text, uppercase mono for labels and data only, 36px pointer / 44px touch targets, no rig color or glow on interface elements, and signal amber as the only interface accent.
-- [ ] Behavior is built test-first through what a listener can perceive or do (no class-name or DOM-nesting assertions). Existing shell and view tests stay green; test, typecheck, lint, and production build pass.
-- [ ] The PR includes before-and-after screenshots of each tilt-wave slot at 1440×900, 1024×768, and 375×812, and a summary of what was checked at each width.
+- [x] The converge still meets at the converge point at bar 72 in every look, and reduce motion still holds that pose.
+- [x] The speed guard computes each head's angle with the tilt swing and the converge both applied, sharing the renderer's aiming code, and proves it stays at or under 12°/s at 1440×900, 1024×768, and 375×812 over the full cycle.
+- [x] The pixel check passes at every pin at all three widths, top and scrolled, for both renderers, including the gutter-to-floor steps in Acid split and Green rig scrolled at 1440×900. The gutter guard has no new failures.
+- [x] Everything touched follows the design contract and the rig invariants: 12px type floor, AA contrast on faint text, uppercase mono for labels and data only, 36px pointer / 44px touch targets, no rig color or glow on interface elements, and signal amber as the only interface accent.
+- [x] Behavior is built test-first through what a listener can perceive or do (no class-name or DOM-nesting assertions). Existing shell and view tests stay green; test, typecheck, lint, and production build pass.
+- [x] The PR includes before-and-after screenshots of each tilt-wave slot at 1440×900, 1024×768, and 375×812, and a summary of what was checked at each width.

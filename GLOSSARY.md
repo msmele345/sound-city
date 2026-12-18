@@ -99,6 +99,9 @@ _Avoid_: Slab, light bar, panel
 A moving head hung from one of the front truss rows (the front two at `lg` and up, the front one below) that throws a long beam the full height of the viewport. Each head carries its own pan, tilt, intensity and converge weight, performs the look's cues, and goes dark with its row in a rolling dark change.
 _Avoid_: Spotlight
 
+**Resting tilt**:
+A hero row's tilt at rest: 8° on the front row, 16° on the second. Tilt above it leans the beam upstage, away from the listener, so its beam swings toward the vanishing point, about 60% of the way at a tilt-wave peak. The converge applies on top. At or below the resting tilt a beam points along its pan alone, so only the tilt wave swings.
+
 **Lens**:
 A head on a rear truss row, drawn as a glowing point in the haze with a short soft cone and no long throw. Lenses fade toward the haze color with depth and chase from the front row to the back, one step per bar.
 

@@ -1,7 +1,7 @@
 import { floorLightBudget } from "./ceilings";
 import { nonNegativeLinear, relativeLuminance } from "./color";
 import { rigStateAt } from "./program";
-import { computeRoom } from "./room";
+import { aimedPan, computeRoom, restingTiltDeg } from "./room";
 import { standardLayouts } from "./room-fixtures";
 import { createWebglRenderer, type RigFrame } from "./webgl-renderer";
 import type { RigZones } from "./zones";
@@ -580,18 +580,48 @@ describe("WebGL renderer hero heads", () => {
     renderer.dispose();
   });
 
-  it("points the heads along the program's own pan when nothing is converging", () => {
+  it("points the heads along the program's own pan when nothing is converging and they rest at their row's tilt", () => {
     const fake = createFakeGl();
     const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
-    // Bar 40 of Red room: a fan, no converge weight.
+    // Bar 40 of Red room: a fan, no converge weight. The fan sways a few degrees around rest, so rest the heads there.
     const epochMs = 40 * 1875;
-    const state = rigStateAt(epochMs, "show");
+    const shown = rigStateAt(epochMs, "show");
+    const state = {
+      ...shown,
+      heads: shown.heads.map((head, i) => ({ ...head, tilt: restingTiltDeg[Math.floor(i / 8)]! })),
+    };
     renderer.draw(makeFrame(epochMs, { state }));
     const dir = fake.uniforms.get("uHeadDir")!;
     state.heads.forEach((head, i) => {
       expect(head.converge).toBe(0);
       expect(dir[i * 4]!, `head ${i}`).toBeCloseTo(Math.sin((head.pan * Math.PI) / 180), 5);
     });
+    renderer.dispose();
+  });
+
+  it("swings the heads upstage in a tilt wave: each beam points where the room's aim says, and several lean toward the vanishing point", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    // Bar 10 of Violet haze's window: the tilt wave is mid-swell.
+    const epochMs = 2 * 180_000 + 10 * 1875;
+    const state = rigStateAt(epochMs, "show");
+    expect(state.cue.current).toBe("tilt-wave");
+    renderer.draw(makeFrame(epochMs, { state }));
+    const room = computeRoom({ width: 1440, height: 900 }, baseZones);
+    const dir = fake.uniforms.get("uHeadDir")!;
+    const toVanish = (head: { x: number; y: number }) => Math.atan2(room.vanish.x - head.x, room.vanish.y - head.y);
+
+    let closer = 0;
+    room.heads.forEach((placed, i) => {
+      const head = state.heads[placed.row * 8 + placed.index]!;
+      const pan = (aimedPan(head, placed, room) * Math.PI) / 180;
+      expect(dir[i * 4]!, `head ${i} x`).toBeCloseTo(Math.sin(pan), 5);
+      expect(dir[i * 4 + 1]!, `head ${i} y`).toBeCloseTo(Math.cos(pan), 5);
+      const drawn = Math.atan2(dir[i * 4]!, dir[i * 4 + 1]!);
+      const programmed = (head.pan * Math.PI) / 180;
+      if (Math.abs(drawn - toVanish(placed)) < Math.abs(programmed - toVanish(placed)) - 0.02) closer += 1;
+    });
+    expect(closer).toBeGreaterThanOrEqual(4);
     renderer.dispose();
   });
 

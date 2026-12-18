@@ -1,4 +1,4 @@
-import { headsPerRow, maxRoomHeads } from "./room";
+import { headsPerRow, maxRoomHeads, restingTiltDeg } from "./room";
 import type { LookId } from "./looks";
 
 /**
@@ -25,8 +25,8 @@ const columnOf = (head: number) => head % headsPerRow;
 const spreadOf = (head: number) => (columnOf(head) - (headsPerRow - 1) / 2) / ((headsPerRow - 1) / 2);
 /** Distance of a head from the middle of its row, in head widths. */
 const fromCenter = (head: number) => Math.abs(columnOf(head) - (headsPerRow - 1) / 2);
-/** Resting tilt: the second row leans further toward the listener. */
-const baseTilt = (head: number) => (rowOf(head) === 0 ? 8 : 16);
+/** A head's row's resting tilt (room.ts): tilt above it swings the beam upstage, so only the tilt wave leans. */
+const baseTilt = (head: number) => restingTiltDeg[rowOf(head)]!;
 
 const moves: Record<CueId, (head: number, bars: number) => HeadPose> = {
   // A hand of cards: each row's spread breathes between about 8 and 30 degrees,

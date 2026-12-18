@@ -1,6 +1,9 @@
 import {
+  aimedPan,
   computeRoom,
   convergedPan,
+  restingTiltDeg,
+  tiltUpstageWeight,
   convergeReachPx,
   flyFeatherPx,
   heroRowCount,
@@ -453,6 +456,101 @@ describe("converged aim", () => {
           room.convergePoint.x,
           6,
         );
+      }
+    }
+  });
+});
+
+describe("tilt upstage", () => {
+  it("leans nothing at or below a row's resting tilt, about 60% at the tilt wave's 30° peak, and rises steadily between", () => {
+    restingTiltDeg.forEach((rest, row) => {
+      for (const tilt of [rest, rest - 5, 0, -10, Number.NaN]) {
+        expect(tiltUpstageWeight(tilt, row), `row ${row} tilt ${tilt}`).toBe(0);
+      }
+      expect(tiltUpstageWeight(30, row), `row ${row}`).toBeCloseTo(0.6, 9);
+      let last = 0;
+      for (let tilt = rest + 0.5; tilt <= 30; tilt += 0.5) {
+        const weight = tiltUpstageWeight(tilt, row);
+        expect(weight, `row ${row} tilt ${tilt}`).toBeGreaterThan(last);
+        last = weight;
+      }
+      for (const tilt of [30, 45, 90, 180]) {
+        expect(tiltUpstageWeight(tilt, row), `row ${row} tilt ${tilt}`).toBeLessThanOrEqual(1);
+      }
+    });
+  });
+
+  it("barely moves for the ±3° wobble of the fan and cross around rest, so those moves look as they do today", () => {
+    restingTiltDeg.forEach((rest, row) => {
+      expect(tiltUpstageWeight(rest + 3, row), `row ${row}`).toBeLessThan(0.03);
+    });
+  });
+});
+
+describe("aimed pan", () => {
+  const pans = [-30, -12.5, 0, 7, 24];
+  const converges = [0, 0.25, 0.6, 1];
+  const degrees = (radians: number) => (radians * 180) / Math.PI;
+  const anglePast = (pan: number, head: { x: number; y: number }, target: { x: number; y: number }) =>
+    Math.abs(pan - degrees(Math.atan2(target.x - head.x, target.y - head.y)));
+
+  it("points where the converge alone would at or below the row's resting tilt, for every head at every width", () => {
+    for (const { label, viewport, zones } of standardLayouts) {
+      const room = computeRoom(viewport, zones);
+      for (const placed of room.heads) {
+        const rest = restingTiltDeg[placed.row]!;
+        for (const tilt of [rest, rest - 4, 0, -10]) {
+          for (const pan of pans) {
+            for (const converge of converges) {
+              expect(aimedPan({ pan, tilt, converge }, placed, room), `${label} ${placed.row}/${placed.index}`).toBe(
+                convergedPan(pan, converge, placed, room.convergePoint),
+              );
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("meets exactly at the converge point at full converge, however far the head is tilted", () => {
+    for (const { label, viewport, zones } of standardLayouts) {
+      const room = computeRoom(viewport, zones);
+      for (const placed of room.heads) {
+        const want = degrees(Math.atan2(room.convergePoint.x - placed.x, room.convergePoint.y - placed.y));
+        for (let tilt = 0; tilt <= 30; tilt += 2.5) {
+          for (const pan of pans) {
+            expect(aimedPan({ pan, tilt, converge: 1 }, placed, room), `${label} ${placed.row}/${placed.index}`).toBeCloseTo(
+              want,
+              9,
+            );
+          }
+        }
+      }
+    }
+  });
+
+  it("closes the gap to the vanishing point by 60% at the tilt wave's peak, leaving 40% of it", () => {
+    for (const { label, viewport, zones } of standardLayouts) {
+      const room = computeRoom(viewport, zones);
+      for (const placed of room.heads) {
+        const toVanish = degrees(Math.atan2(room.vanish.x - placed.x, room.vanish.y - placed.y));
+        for (const pan of pans) {
+          if (Math.abs(pan - toVanish) < 1e-6) continue;
+          const rest = restingTiltDeg[placed.row]!;
+          const before = anglePast(aimedPan({ pan, tilt: rest, converge: 0 }, placed, room), placed, room.vanish);
+          const after = anglePast(aimedPan({ pan, tilt: 30, converge: 0 }, placed, room), placed, room.vanish);
+          expect(after / before, `${label} ${placed.row}/${placed.index} pan ${pan}`).toBeCloseTo(0.4, 9);
+        }
+      }
+    }
+  });
+
+  it("hangs every head above the vanishing point, so a beam swung upstage still points down into the room", () => {
+    for (const { label, viewport, zones } of standardLayouts) {
+      const room = computeRoom(viewport, zones);
+      for (const placed of room.heads) {
+        expect(room.vanish.y, `${label} ${placed.row}/${placed.index}`).toBeGreaterThan(placed.y);
+        expect(Math.abs(aimedPan({ pan: 0, tilt: 30, converge: 0 }, placed, room))).toBeLessThan(90);
       }
     }
   });
