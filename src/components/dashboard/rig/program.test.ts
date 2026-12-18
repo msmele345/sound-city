@@ -1,7 +1,7 @@
 import { interpolateViaNeutral, nonNegativeLinear, relativeLuminance } from "./color";
 import { cueListFor, cueMove } from "./cues";
 import { looks, type Oklch } from "./looks";
-import { lookAt, mixWithHouse, pinnedEpochMs, rigStateAt, type RigRowState } from "./program";
+import { lookAt, mixWithHouse, pinnedEpochMs, playOffsetMs, rigStateAt, type RigRowState } from "./program";
 import { computeRoom, convergedPan } from "./room";
 import { standardLayouts } from "./room-fixtures";
 
@@ -69,6 +69,56 @@ describe("pinned program time", () => {
     expect(pinnedEpochMs("?rig-at=", "development")).toBeNull();
     expect(pinnedEpochMs("?rig-at=soon", "development")).toBeNull();
     expect(pinnedEpochMs("?rig-at=-5", "development")).toBeNull();
+  });
+});
+
+describe("playing from a point in the show", () => {
+  // Wall times: one on a cycle boundary, one mid-cycle, one far from either.
+  const wallTimes = [0, 90 * second + 123, 7 * cycleMs + 641_237];
+  const wrap = (ms: number) => ((ms % cycleMs) + cycleMs) % cycleMs;
+
+  it.each(wallTimes)(
+    "starts the show at ?rig-play seconds, in Violet haze bar 8, at wall time %i",
+    (now) => {
+      const offset = playOffsetMs("?rig-play=375", "development", now);
+
+      expect(wrap(now + offset)).toBe(375 * second);
+      expect(lookAt(now + offset).id).toBe("violet-haze");
+      // 2 looks of 180 s, then 8 bars of 1.875 s.
+      expect(375 * second).toBe(2 * lookWindowMs + 8 * barMs);
+    },
+  );
+
+  it.each(wallTimes)("keeps playing in real time from there, at wall time %i", (now) => {
+    const offset = playOffsetMs("?rig-play=375", "development", now);
+
+    // 375 s + 165 s = 540 s: the start of Green rig.
+    expect(lookAt(now + 165 * second + offset).id).toBe("green-rig");
+    // 375 s + 705 s = 1080 s: the cycle wraps back to Red room.
+    expect(lookAt(now + 705 * second + offset).id).toBe("red-room");
+    expect(wrap(now + 705 * second + offset)).toBe(0);
+  });
+
+  it("wraps seconds past the 1080 s cycle", () => {
+    const now = 90 * second + 123;
+    const offset = playOffsetMs("?rig-play=1455", "development", now);
+
+    expect(wrap(now + offset)).toBe(375 * second);
+  });
+
+  it("reads ?rig-play among other parameters", () => {
+    expect(wrap(playOffsetMs("?style=techno&rig-play=0", "test", 12_345) + 12_345)).toBe(0);
+  });
+
+  it("ignores ?rig-play in production builds", () => {
+    expect(playOffsetMs("?rig-play=375", "production", 12_345)).toBe(0);
+  });
+
+  it("ignores a missing or unreadable ?rig-play", () => {
+    expect(playOffsetMs("", "development", 12_345)).toBe(0);
+    expect(playOffsetMs("?rig-play=", "development", 12_345)).toBe(0);
+    expect(playOffsetMs("?rig-play=soon", "development", 12_345)).toBe(0);
+    expect(playOffsetMs("?rig-play=-5", "development", 12_345)).toBe(0);
   });
 });
 

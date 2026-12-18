@@ -133,6 +133,20 @@ export function lookAt(epochMs: number): Look {
   return looks[Math.floor(programMs / lookWindowMs)]!;
 }
 
+/** A dev-only `?<name>=<seconds>` parameter, in seconds: null in production, when absent or unreadable. */
+function devSeconds(
+  search: string,
+  nodeEnv: string | undefined,
+  name: string,
+): number | null {
+  if (nodeEnv === "production") return null;
+  const raw = new URLSearchParams(search).get(name);
+  if (!raw) return null;
+  const seconds = Number(raw);
+  if (!Number.isFinite(seconds) || seconds < 0) return null;
+  return seconds;
+}
+
 /**
  * `?rig-at=<seconds>` pins program time for screenshots. Production builds
  * ignore it.
@@ -141,12 +155,23 @@ export function pinnedEpochMs(
   search: string,
   nodeEnv: string | undefined,
 ): number | null {
-  if (nodeEnv === "production") return null;
-  const raw = new URLSearchParams(search).get("rig-at");
-  if (!raw) return null;
-  const seconds = Number(raw);
-  if (!Number.isFinite(seconds) || seconds < 0) return null;
-  return seconds * 1000;
+  const seconds = devSeconds(search, nodeEnv, "rig-at");
+  return seconds === null ? null : seconds * 1000;
+}
+
+/**
+ * `?rig-play=<seconds>` starts the show at that point of the cycle and keeps it
+ * running: the offset to add to the wall clock so program time reads `seconds`
+ * at `nowMs`. 0 when absent or unreadable. Production builds ignore it, as they
+ * ignore `rig-at`.
+ */
+export function playOffsetMs(
+  search: string,
+  nodeEnv: string | undefined,
+  nowMs: number,
+): number {
+  const seconds = devSeconds(search, nodeEnv, "rig-play");
+  return seconds === null ? 0 : seconds * 1000 - wrapProgramMs(nowMs);
 }
 
 /** `show` is the moving broadcast program; `still` is a lit resting room; `house` is parked. */

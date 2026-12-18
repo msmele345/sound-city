@@ -114,6 +114,16 @@ describe("rig on For You", () => {
     expect(rigLayer()).toHaveAttribute("data-look", "cyan-cut");
   });
 
+  it("shows the look the show has reached when it plays from a point with ?rig-play", () => {
+    // 90 s of the cycle is Red room: the offset alone puts the show in Violet haze.
+    vi.spyOn(Date, "now").mockReturnValue(90_000);
+    window.history.replaceState(null, "", "/?rig-play=375");
+
+    renderShell();
+
+    expect(rigLayer()).toHaveAttribute("data-look", "violet-haze");
+  });
+
   it.each(["/events", "/artists", "/venues", "/saved"])(
     "keeps %s a calm work view with no rig and no fly space",
     (pathname) => {
