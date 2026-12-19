@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import VenuesPage from "@/app/(public)/venues/page";
@@ -183,7 +183,7 @@ describe("Venues route", () => {
       );
 
       await screen.findByRole("heading", { name: /^smartbar$/i });
-      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
     } finally {
       window.history.replaceState(null, "", "/");
       Element.prototype.scrollIntoView = originalScrollIntoView;
