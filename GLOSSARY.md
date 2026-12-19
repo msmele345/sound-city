@@ -117,7 +117,7 @@ _Avoid_: Fog effect, smoke
 A fixture changing color at zero intensity, so no color is ever blended. A **rolling** dark change travels from the front truss row to the back, half a bar per row, while the room's haze crossfades through neutral underneath.
 
 **Cue**:
-One of the five moves the hero heads perform: fan, cross, tilt wave, parallel rake and converge. Each look runs six 16-bar cue slots, and each slot's first 8 bars morph from the move before.
+One of the five moves the hero heads perform: fan, cross, tilt wave, parallel rake and converge. Each look runs six 16-bar cue slots; non-converge slots morph from the move before over their first 4 bars, and the converge morphs over its 8-bar gather.
 _Avoid_: Animation, preset
 
 **Phrase arc**:

@@ -124,6 +124,23 @@ describe("the five moves", () => {
       }
     }
   });
+
+  it("runs fan and cross around 5°/s at their peak pan speed", () => {
+    const barSeconds = 1.875;
+    const stepBars = 0.05;
+    const dt = stepBars * barSeconds;
+    for (const cue of ["fan", "cross"] as const) {
+      let peak = 0;
+      for (let head = 0; head < 16; head += 1) {
+        for (const bars of barSamples(0, 96, stepBars)) {
+          const speed = Math.abs(panOf(cue, head, bars + stepBars) - panOf(cue, head, bars)) / dt;
+          if (speed > peak) peak = speed;
+        }
+      }
+      expect(peak, `${cue} peak pan speed`).toBeGreaterThanOrEqual(4);
+      expect(peak, `${cue} peak pan speed`).toBeLessThanOrEqual(6);
+    }
+  });
 });
 
 describe("the cue list", () => {
@@ -156,8 +173,8 @@ describe("cues in a look's 96 bars", () => {
 
   it("runs slot n on bars 16n to 16n + 16, and the converge always on bars 64 to 80", () => {
     const list = cueListFor(look);
-    for (let slot = 0; slot < 6; slot += 1) {
-      for (const offset of [8, 9.5, 15.75]) {
+    for (const slot of [0, 1, 2, 3, 5]) {
+      for (const offset of [4, 8, 9.5, 15.75]) {
         expect(at(slot * 16 + offset).cue.current, `slot ${slot} + ${offset}`).toBe(list[slot]);
       }
     }
@@ -165,58 +182,73 @@ describe("cues in a look's 96 bars", () => {
     for (const bars of [72, 76, 79.99]) expect(at(bars).cue.current).toBe("converge");
   });
 
-  it("morphs from the previous slot over the first 8 bars, linearly, then holds the slot's move", () => {
+  it("morphs from the previous slot over 4 bars (8 for the converge), linearly, then holds the slot's move", () => {
     const list = cueListFor(look);
     const previousList = cueListFor(previous);
     for (let slot = 0; slot < 6; slot += 1) {
       const start = slot * 16;
+      const morphLen = slot === 4 ? 8 : 4;
       const before = slot === 0 ? previousList[5]! : list[slot - 1]!;
       expect(at(start).cue).toEqual({ current: before, next: list[slot], morph: 0 });
-      expect(at(start + 2).cue.morph).toBeCloseTo(0.25, 9);
-      expect(at(start + 4).cue).toEqual({ current: before, next: list[slot], morph: 0.5 });
-      // From bar 8 the slot's move is current and the upcoming slot's move is next.
+      expect(at(start + morphLen / 4).cue.morph).toBeCloseTo(0.25, 9);
+      expect(at(start + morphLen / 2).cue).toEqual({ current: before, next: list[slot], morph: 0.5 });
       const upcomingMove = slot === 5 ? cueListFor(upcoming)[0] : list[slot + 1];
-      expect(at(start + 8).cue).toEqual({ current: list[slot], next: upcomingMove, morph: 0 });
+      expect(at(start + morphLen).cue).toEqual({ current: list[slot], next: upcomingMove, morph: 0 });
       expect(at(start + 15.99).cue).toEqual({ current: list[slot], next: upcomingMove, morph: 0 });
     }
   });
 
-  it("changes cue or morph's cues only on bar boundaries: every 8 bars, never between", () => {
+  it("changes cue or morph's cues only on bar boundaries: at slot starts, 4 bars into non-converge slots, and at bar 72", () => {
     let previousCue = at(0).cue;
     for (const bars of barSamples(0.25, 95.75, 0.25)) {
       const cue = at(bars).cue;
       if (cue.current !== previousCue.current || cue.next !== previousCue.next) {
-        expect(bars % 8, `cues changed at bar ${bars}`).toBe(0);
+        const valid =
+          bars % 16 === 0 ||
+          (bars % 16 === 4 && (bars < 64 || bars >= 80)) ||
+          bars === 72;
+        expect(valid, `cues changed at bar ${bars}`).toBe(true);
       }
       previousCue = cue;
     }
   });
 
-  it("morphs strictly inside the first 8 bars of each slot and sits at 0 at slot starts and 8 bars in", () => {
+  it("morphs strictly inside each slot's morph window (4 bars, or 8 for the converge) and sits at 0 outside it", () => {
     for (let slot = 0; slot < 6; slot += 1) {
       const start = slot * 16;
+      const morphLen = slot === 4 ? 8 : 4;
       expect(at(start).cue.morph).toBe(0);
-      expect(at(start + 8).cue.morph).toBe(0);
-      for (const offset of [0.25, 1, 4, 7.75]) {
+      expect(at(start + morphLen).cue.morph).toBe(0);
+      for (const offset of [0.25, morphLen / 4, morphLen / 2, morphLen - 0.25]) {
         const morph = at(start + offset).cue.morph;
         expect(morph, `slot ${slot} + ${offset}`).toBeGreaterThan(0);
         expect(morph, `slot ${slot} + ${offset}`).toBeLessThan(1);
       }
-      for (const offset of [8.25, 12, 15.75]) expect(at(start + offset).cue.morph).toBe(0);
+      for (const offset of [morphLen + 0.25, 12, 15.75]) {
+        expect(at(start + offset).cue.morph, `slot ${slot} + ${offset}`).toBe(0);
+      }
     }
   });
 
-  it("eases the pose from the previous move to the slot's move, both still moving", () => {
+  it("eases the pose on a cosine curve from the previous move to the slot's move, both still moving", () => {
     const list = cueListFor(look);
-    const bars = 20; // 4 bars into slot 1: halfway through the morph, cosine ease 0.5
+    const bars = 18; // 2 bars into slot 1: halfway through the 4-bar morph, cosine ease 0.5
     const from = cueMove(list[0]!, 3, bars);
     const to = cueMove(list[1]!, 3, bars);
     const pose = at(bars).poses[3]!;
     expect(pose.pan).toBeCloseTo((from.pan + to.pan) / 2, 9);
     expect(pose.tilt).toBeCloseTo((from.tilt + to.tilt) / 2, 9);
-    // Past bar 8 the pose is the slot's move alone.
-    const settled = cueMove(list[1]!, 3, 30);
-    expect(at(30).poses[3]).toEqual(settled);
+    // 1 bar into slot 1: cosine ease at 0.25, distinguishing it from linear blending.
+    const quarterBars = 17;
+    const quarterEase = 0.5 - 0.5 * Math.cos(Math.PI * 0.25);
+    const qFrom = cueMove(list[0]!, 3, quarterBars);
+    const qTo = cueMove(list[1]!, 3, quarterBars);
+    const qPose = at(quarterBars).poses[3]!;
+    expect(qPose.pan).toBeCloseTo(qFrom.pan + (qTo.pan - qFrom.pan) * quarterEase, 9);
+    expect(qPose.tilt).toBeCloseTo(qFrom.tilt + (qTo.tilt - qFrom.tilt) * quarterEase, 9);
+    // From bar 4 onward the pose is the slot's move alone.
+    expect(at(20).poses[3]).toEqual(cueMove(list[1]!, 3, 20));
+    expect(at(30).poses[3]).toEqual(cueMove(list[1]!, 3, 30));
   });
 
   it("continues the previous look's last move across the look boundary", () => {

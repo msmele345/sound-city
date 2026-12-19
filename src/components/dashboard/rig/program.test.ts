@@ -493,12 +493,14 @@ describe("rolling dark change", () => {
 
     state.heads.slice(0, 8).forEach((head, i) => expect(head.intensity, `head ${i}`).toBe(0));
     // The second row's heads that are lit at this point of the phrase follow their row's level.
-    for (const h of [8, 10, 13, 15]) {
+    for (const h of [8, 9, 10, 13, 14, 15]) {
       expect(state.heads[h]!.intensity, `head ${h}`).toBe(state.rows[1]!.level);
     }
 
     const before = rigStateAt(86 * barMs, "show");
-    for (const h of [0, 2, 5, 7, 8, 10, 13, 15]) expect(before.heads[h]!.intensity, `head ${h}`).toBe(1);
+    for (const h of [0, 1, 2, 5, 6, 7, 8, 9, 10, 13, 14, 15]) {
+      expect(before.heads[h]!.intensity, `head ${h}`).toBe(1);
+    }
   });
 });
 
@@ -528,15 +530,17 @@ describe("phrase clock choreography", () => {
   it("performs the look's cue list: every head takes the pose of the move its slot calls for", () => {
     for (const [n, look] of looks.entries()) {
       const list = cueListFor(look.id);
-      // Eight bars into a slot the morph is done, so the slot's move is the whole pose.
+      // Four bars into a slot the morph is done, so the slot's move is the whole pose.
       for (const slot of [0, 1, 2, 3, 5]) {
-        const bars = slot * 16 + 10.5;
-        const state = rigStateAt(n * lookWindowMs + bars * barMs, "show");
-        expect(state.cue.current, `${look.id} slot ${slot}`).toBe(list[slot]);
-        state.heads.forEach((head, h) => {
-          expect(head.pan, `${look.id} slot ${slot} head ${h}`).toBeCloseTo(cueMove(list[slot]!, h, bars).pan, 9);
-          expect(head.tilt, `${look.id} slot ${slot} head ${h}`).toBeCloseTo(cueMove(list[slot]!, h, bars).tilt, 9);
-        });
+        for (const offset of [6.5, 10.5]) {
+          const bars = slot * 16 + offset;
+          const state = rigStateAt(n * lookWindowMs + bars * barMs, "show");
+          expect(state.cue.current, `${look.id} slot ${slot} + ${offset}`).toBe(list[slot]);
+          state.heads.forEach((head, h) => {
+            expect(head.pan, `${look.id} slot ${slot} head ${h}`).toBeCloseTo(cueMove(list[slot]!, h, bars).pan, 9);
+            expect(head.tilt, `${look.id} slot ${slot} head ${h}`).toBeCloseTo(cueMove(list[slot]!, h, bars).tilt, 9);
+          });
+        }
       }
     }
   });
@@ -548,8 +552,9 @@ describe("phrase clock choreography", () => {
     const at = (bars: number) => rigStateAt(start + bars * barMs, "show").cue;
 
     expect(at(16)).toEqual({ current: list[0], next: list[1], morph: 0 });
-    expect(at(18)).toEqual({ current: list[0], next: list[1], morph: 0.25 });
-    expect(at(24)).toEqual({ current: list[1], next: list[2], morph: 0 });
+    expect(at(17)).toEqual({ current: list[0], next: list[1], morph: 0.25 });
+    expect(at(18)).toEqual({ current: list[0], next: list[1], morph: 0.5 });
+    expect(at(20)).toEqual({ current: list[1], next: list[2], morph: 0 });
     // The last bars of a slot name the move that comes next, and the new slot picks up from there.
     expect(at(31.99).next).toBe(list[2]);
     expect(at(32).current).toBe(list[1]);
@@ -562,9 +567,15 @@ describe("phrase clock choreography", () => {
 
     let previous = at(0);
     for (let step = 1; step < 96 * 4; step += 1) {
-      const cue = at(step / 4);
+      const bar = step / 4;
+      const cue = at(bar);
       if (cue.current !== previous.current || cue.next !== previous.next) {
-        expect(step % 32, `cue pair changed at bar ${step / 4}`).toBe(0);
+        expect(step % 4, `cue pair changed off a bar boundary at bar ${bar}`).toBe(0);
+        const valid =
+          bar % 16 === 0 ||
+          (bar % 16 === 4 && (bar < 64 || bar >= 80)) ||
+          bar === 72;
+        expect(valid, `cue pair changed at bar ${bar}`).toBe(true);
       }
       previous = cue;
     }
@@ -612,12 +623,12 @@ describe("phrase clock choreography", () => {
     }
   });
 
-  it("lights 8 heads at the start of a look and 16 at its peak, among heads 0 to 7 from 4 to 8", () => {
+  it("lights 12 heads at the start of a look and 16 at its peak, among heads 0 to 7 from 6 to 8", () => {
     const litAt = (bars: number) => {
       const { heads } = rigStateAt(bars * barMs, "show");
       return { all: heads.filter((head) => head.intensity === 1).length, front: heads.slice(0, 8).filter((head) => head.intensity === 1).length };
     };
-    expect(litAt(0)).toEqual({ all: 8, front: 4 });
+    expect(litAt(0)).toEqual({ all: 12, front: 6 });
     // The last pair reaches the arc's peak at bar 64 and finishes its 2-bar fade at bar 66.
     expect(litAt(66)).toEqual({ all: 16, front: 8 });
     expect(litAt(72)).toEqual({ all: 16, front: 8 });
@@ -629,8 +640,8 @@ describe("phrase clock choreography", () => {
       last = lit;
     }
     // On the way down the extra heads leave again, before the rolling dark change begins at bar 88.
-    expect(litAt(87.9).all).toBe(8);
-    for (const h of [0, 2, 5, 7, 8, 10, 13, 15]) {
+    expect(litAt(87.9)).toEqual({ all: 12, front: 6 });
+    for (const h of [0, 1, 2, 5, 6, 7, 8, 9, 10, 13, 14, 15]) {
       expect(rigStateAt(0, "show").heads[h]!.intensity, `base head ${h}`).toBe(1);
     }
   });
@@ -648,8 +659,7 @@ describe("phrase clock choreography", () => {
         fades += 1;
         // A fade leaves 0 or 1 exactly on a bar boundary...
         expect(k % 16, `head ${h} began to fade at bar ${k * step}`).toBe(0);
-        // ...and settles on 0 or 1 exactly 2 bars (32 samples) later, on a cosine ease. The last
-        // fade runs into the rolling dark change at bar 88, where its row takes over.
+        // ...and settles on 0 or 1 exactly 2 bars (32 samples) later, on a cosine ease.
         const direction = Math.sign(nextValue - value);
         for (let j = 1; j <= Math.min(32, samples.length - 1 - k); j += 1) {
           const eased = 0.5 - 0.5 * Math.cos(Math.PI * (j / 32));
@@ -659,34 +669,50 @@ describe("phrase clock choreography", () => {
           );
         }
       }
-      // Heads 1/6, 3/4, 9/14 and 11/12 come and go; the eight base heads never do.
-      if ([0, 2, 5, 7, 8, 10, 13, 15].includes(h)) expect(fades, `base head ${h}`).toBe(0);
+      // Heads 3/4 and 11/12 come and go; the twelve base heads never do.
+      if ([3, 4, 11, 12].includes(h)) expect(fades, `joining head ${h}`).toBe(2);
+      else expect(fades, `base head ${h}`).toBe(0);
     }
   });
 
-  it("brings the extra heads in as symmetric pairs, in the order 1 and 6, 9 and 14, 3 and 4, 11 and 12", () => {
+  it("brings the extra heads in as symmetric pairs, in the order 3 and 4, 11 and 12", () => {
     const joinBar = (head: number) => {
       for (let bar = 0; bar <= 70; bar += 1) {
         if (rigStateAt(bar * barMs, "show").heads[head]!.intensity > 0) return bar;
       }
       return Number.NaN;
     };
-    expect(joinBar(1)).toBe(joinBar(6));
-    expect(joinBar(9)).toBe(joinBar(14));
     expect(joinBar(3)).toBe(joinBar(4));
     expect(joinBar(11)).toBe(joinBar(12));
-    expect(joinBar(1)).toBeLessThan(joinBar(9));
-    expect(joinBar(9)).toBeLessThan(joinBar(3));
     expect(joinBar(3)).toBeLessThan(joinBar(11));
   });
 
   it("has every extra head gone before the rolling dark change brings its row back up", () => {
     for (const [n] of looks.entries()) {
-      // Row 0's roll begins at bar 88; the heads that left have finished fading by 89 at the latest.
-      for (const bars of [89, 90, 92, 94, 95.5]) {
+      // Row 0's roll begins at bar 88; the inner pairs finish fading by then.
+      for (const bars of [88, 89, 90, 92, 94, 95.5]) {
         const { heads } = rigStateAt(n * lookWindowMs + bars * barMs, "show");
-        for (const h of [1, 6, 3, 4, 9, 14, 11, 12]) expect(heads[h]!.intensity, `bar ${bars} head ${h}`).toBe(0);
+        for (const h of [3, 4, 11, 12]) expect(heads[h]!.intensity, `bar ${bars} head ${h}`).toBe(0);
       }
+    }
+  });
+
+  it("holds lenses at or above their 0.28 floor across every look's hold, with opening peaks at 0.8", () => {
+    for (const [n, look] of looks.entries()) {
+      let openingPeak = 0;
+      for (let step = 0; step <= 88 * 4; step += 1) {
+        const bars = step / 4;
+        const state = rigStateAt(n * lookWindowMs + bars * barMs, "show");
+        for (const [r, row] of state.rows.entries()) {
+          expect(row.level, `${look.id} row ${r} bar ${bars}`).toBe(1);
+          for (const lens of row.lenses) {
+            expect(lens, `${look.id} row ${r} bar ${bars}`).toBeGreaterThanOrEqual(0.28 - 1e-9);
+            expect(lens, `${look.id} row ${r} bar ${bars}`).toBeLessThanOrEqual(1);
+            if (bars === 0 && lens > openingPeak) openingPeak = lens;
+          }
+        }
+      }
+      expect(openingPeak, `${look.id} opening peak`).toBeGreaterThanOrEqual(0.8 - 1e-9);
     }
   });
 
@@ -698,7 +724,7 @@ describe("phrase clock choreography", () => {
     expect(peak.haze.density).toBeLessThanOrEqual(1);
     for (let r = 0; r < 6; r += 1) {
       peak.rows[r]!.lenses.forEach((level, i) => {
-        expect(level).toBeGreaterThan(start.rows[r]!.lenses[i]! * 1.3);
+        expect(level).toBeGreaterThan(start.rows[r]!.lenses[i]! * 1.2);
       });
     }
     // The strips and the back wall are not part of the arc.
@@ -707,10 +733,10 @@ describe("phrase clock choreography", () => {
 
   it("steps the lens chase on bar boundaries, smoothed across each bar", () => {
     const stepValues = [0.35, 0.68, 1];
-    // The phrase arc scales the lenses' brightness (x 0.55 at arc 0, x 1 at arc 1); the chase is what is left.
+    // The phrase arc scales the lenses' brightness (x 0.8 at arc 0, x 1 at arc 1); the chase is what is left.
     const levels = (t: number) => {
       const state = rigStateAt(t, "show");
-      return state.rows.map((row) => row.lenses.map((lens) => lens / (0.55 + 0.45 * state.arc)));
+      return state.rows.map((row) => row.lenses.map((lens) => lens / (0.8 + 0.2 * state.arc)));
     };
     for (let bar = 0; bar < 16; bar += 1) {
       const t0 = bar * barMs;
@@ -741,7 +767,7 @@ describe("phrase clock choreography", () => {
   it("chases the lenses from the front row to the back, one row per bar", () => {
     const rowLevels = (bar: number) => {
       const state = rigStateAt(bar * barMs, "show");
-      return state.rows.map((row) => row.lenses.map((lens) => lens / (0.55 + 0.45 * state.arc)));
+      return state.rows.map((row) => row.lenses.map((lens) => lens / (0.8 + 0.2 * state.arc)));
     };
     for (const bar of [3, 10, 41, 95]) {
       const now = rowLevels(bar);
@@ -868,8 +894,8 @@ describe("tilt wave on screen", () => {
       });
 
       // Every lit beam swings, and as a wave: the front row's left end leads its right end, and the back row follows the front.
-      // Early in a look only the 8 base heads are lit (the rest join as the arc rises), and two of those already point at the vanishing point.
-      expect(deepest.size).toBeGreaterThanOrEqual(6);
+      // Early in a look the 12 base heads are lit (the inner pairs join as the arc rises), and two of those already point at the vanishing point.
+      expect(deepest.size).toBeGreaterThanOrEqual(10);
       expect(deepest.get(0)!, `${look} left before right`).toBeLessThan(deepest.get(7)!);
       expect(deepest.get(0)!, `${look} front before back`).toBeLessThan(deepest.get(8)!);
       expect(deepest.get(7)!, `${look} front right before back right`).toBeLessThan(deepest.get(15)!);

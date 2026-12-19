@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import ArtistsPage from "@/app/(public)/artists/page";
@@ -380,7 +380,7 @@ describe("Artists route", () => {
       });
       expect(venueCrossLink).toHaveAttribute("href", "/venues#venue-smartbar");
       expect(document.getElementById("artist-local-selector")).not.toBeNull();
-      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
     } finally {
       window.history.replaceState(null, "", "/");
       Element.prototype.scrollIntoView = originalScrollIntoView;
