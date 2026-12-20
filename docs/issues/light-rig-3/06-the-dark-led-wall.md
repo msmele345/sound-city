@@ -24,4 +24,4 @@
 - [x] `GLOSSARY.md` gains **LED wall** and **Section**, with the _Avoid_ list from the spec. `docs/ux-redesign.md`'s rig section mentions the LED wall.
 - [x] Everything touched follows the design contract and the rig invariants: 12px type floor, AA contrast on faint text, uppercase mono for labels and data only, 36px pointer / 44px touch targets, no rig color or glow on interface elements, and signal amber as the only interface accent.
 - [x] Behavior is built test-first through what a listener can perceive or do (no class-name or DOM-nesting assertions). Existing shell and view tests stay green; test, typecheck, lint, and production build pass.
-- [ ] The PR includes before-and-after screenshots at 1440×900, 1024×768, and 375×812 of each look at mid-hold and at its converge peak, plus Lights off, with a summary of what was checked at each width.
+- [x] The PR includes before-and-after screenshots at 1440×900, 1024×768, and 375×812 of each look at mid-hold and at its converge peak, plus Lights off, with a summary of what was checked at each width.
