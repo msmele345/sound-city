@@ -145,6 +145,12 @@ chunk budget.
   ending above the fly space's feather into the floor. None on phones: the
   phone room's band would be about 25px tall. All geometry comes from the
   viewport and the measured zones, in `room.ts`, like the rest of the room.
+  As built (ticket 06): the top hangs 6px below row 1's lowest hero head, the
+  bottom stops 2px above the feather, and the sections are the tallest 2:1
+  rectangles that fit, so the band is height-bound. That gives 198×99 at
+  1440×900 and 129×65 at 1024×768: 1024's fly space leaves only about 72px
+  between the heads and the feather, so 150×75 doesn't fit. Viewports whose
+  sections would be under 24px tall hang no wall.
 - **The converge.** At 1440×900 the converge point sits inside the wall's
   height. The beams cross in front of a section. In the five dark looks the
   crossing reads against a black slab. In Violet haze the content dims toward

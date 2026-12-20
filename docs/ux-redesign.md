@@ -129,9 +129,14 @@ truss rows and spines in one-point perspective in the **fly space** above the
 masthead, an LED **strip** lit in the look's color along every truss row,
 **hero heads** on the front rows throwing beams the full height of the
 viewport, **lenses** glowing on the rear rows, **battens** hung from both ends
-of every truss row down the side walls and the gutters, and two
-drifting layers of haze. Each beam lights the haze in its own color, brightest
-near its lamp inside the fly space; below the fly space its glow is no brighter
+of every truss row down the side walls and the gutters, the **LED wall**
+(four dark **sections** hung from truss row 1, facing the listener, at `lg` and
+up only), and two drifting layers of haze. The LED wall is dark in every look:
+its face hides the truss, strips and lenses behind it, a 1 to 2px edge catches
+the room's haze color (and the work light under house lights), and the hero
+beams draw in front of it. It goes dark and returns with row 1 in the rolling
+dark change. The CSS still has no LED wall. Each beam lights the haze in its
+own color, brightest near its lamp inside the fly space; below the fly space its glow is no brighter
 than the room haze. In Green rig the second hero row throws cold-white beams
 over the green front row (desktop only: phones draw the front row alone);
 below the fly space those white beams take the room haze's hue at their own
@@ -194,7 +199,7 @@ dev only, starts the show at that point and plays on (see
 [Playing the rig from a point](screenshot-fixture.md#playing-the-rig-from-a-point-with-rig-play)).
 
 **Renderers.** After mount, the rig draws with a lazily loaded WebGL2 renderer
-(`rig/webgl-renderer.ts`, about 12.3 kB gzipped against a 13 kB budget). The CSS still takes over when
+(`rig/webgl-renderer.ts`, about 12.9 kB gzipped against a 13 kB budget). The CSS still takes over when
 WebGL2 is missing, the chunk fails to load, or the context is lost, and WebGL
 takes back over when the context is restored. `data-rig` on the layer names the
 renderer: `pending` (the dark room while the chunk loads), `webgl`, or `still`.
