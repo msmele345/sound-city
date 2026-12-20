@@ -81,3 +81,43 @@ describe("CSS still battens", () => {
     }
   });
 });
+
+/** The beams a layer paints: each `oklch()` at the beam alpha (0.3 at full level), as { l, c, h }. */
+function paintedBeams(markup: string) {
+  const beams = [...markup.matchAll(/oklch\(([\d.]+) ([\d.]+) ([\d.]+) \/ 0\.3\)/g)].map((m) => ({
+    l: Number(m[1]),
+    c: Number(m[2]),
+    h: Number(m[3]),
+  }));
+  const distinct = new Map(beams.map((beam) => [`${beam.l} ${beam.c} ${beam.h}`, beam]));
+  return [...distinct.values()];
+}
+
+const luminanceOfPainted = (color: Oklch) => relativeLuminance(clipToSrgb(oklchToLinearSrgb(color)));
+
+describe("CSS still beams", () => {
+  const stillMarkup = (n: number) =>
+    renderToStaticMarkup(createElement(StillRig, { state: rigStateAt(n * 180_000 + 90_000, "still") }));
+  const greenIndex = looks.findIndex((look) => look.id === "green-rig");
+
+  it("paints Green rig's green beams and a balanced cold-white fan over them", () => {
+    const beams = paintedBeams(stillMarkup(greenIndex));
+    const white = beams.filter((beam) => beam.c < 0.03);
+    const green = beams.filter((beam) => beam.c > 0.1);
+    expect(beams).toHaveLength(2);
+    expect(white).toHaveLength(1);
+    expect(green).toHaveLength(1);
+    expect(Math.round(green[0]!.h)).toBe(150);
+    // Balanced like every painted beam: the same luminance peak as the green.
+    expect(luminanceOfPainted(white[0]!)).toBeGreaterThan(0.1);
+    expect(luminanceOfPainted(white[0]!)).toBeLessThanOrEqual(0.22 + 1e-3);
+    expect(luminanceOfPainted(white[0]!)).toBeCloseTo(luminanceOfPainted(green[0]!), 1);
+  });
+
+  it("paints a single beam color for every look whose rows match, as before", () => {
+    for (const [n, look] of looks.entries()) {
+      if (look.secondRowBeams) continue;
+      expect(paintedBeams(stillMarkup(n)), look.name).toHaveLength(1);
+    }
+  });
+});

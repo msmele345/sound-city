@@ -7,6 +7,7 @@ function namedColors(look: Look): [string, Oklch][] {
   return [
     ...Object.entries(look.room).map(([role, color]): [string, Oklch] => [`room ${role}`, color]),
     ...Object.entries(look.fixtures).map(([role, color]): [string, Oklch] => [`${role}`, color]),
+    ...(look.secondRowBeams ? [["second row beams", look.secondRowBeams] as [string, Oklch]] : []),
   ];
 }
 
@@ -110,6 +111,18 @@ describe("rig looks", () => {
     });
     for (const color of Object.values(strips)) {
       expect(color.c).toBeGreaterThan(0.1);
+    }
+  });
+
+  it("throws cold-white beams from Green rig's second row over a green front row, and no other look sets a second row", () => {
+    const green = looks.find((look) => look.id === "green-rig")!;
+    expect(green.secondRowBeams).toBeDefined();
+    expect(green.secondRowBeams!.l).toBeGreaterThan(0.9);
+    expect(green.secondRowBeams!.c).toBeLessThan(0.03);
+    expect(green.fixtures.beams.c).toBeGreaterThan(0.1);
+    expect(Math.round(green.fixtures.beams.h)).toBe(150);
+    for (const look of looks.filter((look) => look.id !== "green-rig")) {
+      expect(look.secondRowBeams, look.name).toBeUndefined();
     }
   });
 

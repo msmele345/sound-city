@@ -1,7 +1,11 @@
 /** Pure parts of the rig chunk budget check. See scripts/rig-budget.ts. */
 
-/** The renderer chunk's budget from the spec: 12 kB gzipped. */
-export const chunkBudgetBytes = 12 * 1024;
+/**
+ * The renderer chunk's budget from the light rig 3 spec: 13 kB gzipped, up from
+ * 12 kB. Round three's energy changes and the LED wall don't fit under 12 kB,
+ * and the chunk loads lazily after the page is interactive.
+ */
+export const chunkBudgetBytes = 13 * 1024;
 
 type ClientReferenceManifest = {
   clientModules?: Record<string, { chunks?: readonly string[]; async?: boolean }>;

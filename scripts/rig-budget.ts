@@ -1,6 +1,6 @@
 /**
  * Rig chunk budget: finds the lazy WebGL renderer chunk in the last `next build`
- * output, checks it is at most 12 kB gzipped, and checks that no route's
+ * output, checks it is at most 13 kB gzipped, and checks that no route's
  * first-load JS includes it. Run `npm run build` first.
  *
  *   npm run rig:budget

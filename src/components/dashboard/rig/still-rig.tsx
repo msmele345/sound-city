@@ -51,9 +51,12 @@ function average(values: readonly number[]) {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-/** A fan of six soft beams from one fixture, crossing the other fan in a V. */
-function beamFan(state: RigState, x: string, from: number, step: number) {
-  const beamColor = state.rows[0]?.colors.beams ?? state.room.haze;
+/** Each fan's beams sit `step` degrees apart; the second row's fans sit half a step off the front row's, between its beams. */
+const beamStepDeg = 9;
+const secondRowBeamOffsetDeg = beamStepDeg / 2;
+
+/** A fan of six soft beams of `beamColor` from one fixture, crossing the other fan in a V. */
+function beamFan(state: RigState, beamColor: Oklch, x: string, from: number, step: number) {
   const balanced = linearSrgbToOklch(
     softClampToCeiling(nonNegativeLinear(beamColor), beamWashPeak),
   );
@@ -66,18 +69,48 @@ function beamFan(state: RigState, x: string, from: number, step: number) {
   return `conic-gradient(from ${from}deg at ${x} 14%, ${stops.join(", ")}, transparent 360deg)`;
 }
 
+const flySpaceMask =
+  "linear-gradient(to bottom, #000 0%, #000 38%, rgb(0 0 0 / 0.4) 64%, rgb(0 0 0 / 0.11) 80%, rgb(0 0 0 / 0.02) 92%, transparent 100%)";
+
+function frontBeams(state: RigState): Oklch {
+  return state.rows[0]?.colors.beams ?? state.room.haze;
+}
+
+/** The second hero row's beam color when it differs from the front row's: null when the rows match. */
+function secondRowBeams(state: RigState): Oklch | null {
+  const front = frontBeams(state);
+  const second = state.rows[1]?.colors.beams;
+  if (!second) return null;
+  const same = second.l === front.l && second.c === front.c && second.h === front.h;
+  return same ? null : second;
+}
+
+/** The second row's fans, in the fly space's own mask and height. Desktop only: phones draw the front row alone. */
+function secondRowBeamsStyle(state: RigState, color: Oklch): CSSProperties {
+  return {
+    height: "var(--rig-fly-height, 0px)",
+    maskImage: flySpaceMask,
+    backgroundImage: [
+      beamFan(state, color, "40%", 120 + secondRowBeamOffsetDeg, beamStepDeg),
+      beamFan(state, color, "60%", 192 + secondRowBeamOffsetDeg, beamStepDeg),
+    ].join(", "),
+    backgroundSize: "100% 100%",
+    backgroundPosition: "0 0",
+    backgroundRepeat: "no-repeat",
+  };
+}
+
 function flySpaceStyle(state: RigState): CSSProperties {
   const workLight = oklchCss(state.structure.color, 0.14 * state.structure.level);
   const backWall = oklchCss(state.room.backWall, 0.22 * state.room.backWallLevel);
   return {
     height: "var(--rig-fly-height, 0px)",
-    maskImage:
-      "linear-gradient(to bottom, #000 0%, #000 38%, rgb(0 0 0 / 0.4) 64%, rgb(0 0 0 / 0.11) 80%, rgb(0 0 0 / 0.02) 92%, transparent 100%)",
+    maskImage: flySpaceMask,
     backgroundImage: [
       `radial-gradient(ellipse 42% 65% at 50% 82%, ${backWall}, transparent 72%)`,
       `radial-gradient(ellipse 36% 60% at 50% 24%, ${workLight}, transparent 72%)`,
-      beamFan(state, "40%", 120, 9),
-      beamFan(state, "60%", 192, 9),
+      beamFan(state, frontBeams(state), "40%", 120, beamStepDeg),
+      beamFan(state, frontBeams(state), "60%", 192, beamStepDeg),
       `radial-gradient(ellipse 90% 130% at 50% 0%, ${oklchCss(state.room.haze, 0.28 * state.haze.density)}, transparent 72%)`,
     ].join(", "),
     backgroundSize: "100% 100%",
@@ -137,6 +170,7 @@ function floorSideStyle(tint: Oklch, side: "left" | "right"): CSSProperties {
 export function StillRig({ state }: { state: RigState }) {
   const still = useRef<HTMLDivElement>(null);
   const tint = floorTintColor(state.room.haze, state.haze.density);
+  const secondRow = secondRowBeams(state);
 
   // The layer is fixed to the viewport. Clip the bright fly space to whatever
   // part is still on screen, and anchor the floor falloff to its bottom edge.
@@ -168,6 +202,9 @@ export function StillRig({ state }: { state: RigState }) {
         </>
       ) : null}
       <div className="absolute inset-x-0 top-0" style={flySpaceStyle(state)} />
+      {secondRow ? (
+        <div className="absolute inset-x-0 top-0 hidden lg:block" style={secondRowBeamsStyle(state, secondRow)} />
+      ) : null}
       <div className="absolute inset-y-0 hidden lg:block" style={gutterStyle(state, "left")} />
       <div className="absolute inset-y-0 hidden lg:block" style={gutterStyle(state, "right")} />
     </div>
