@@ -11,14 +11,14 @@
 
 **Blocked by:** 02 (Beams light the haze in their own color). The white fan is judged with beams lighting their own haze.
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] In Green rig, the second row's hero beams are cold white and the front row's are green, at every point in the look, in reduce motion, and in the CSS still where beams appear.
-- [ ] Every row's beam color changes only while that row's level is 0 in the rolling dark change into and out of Green rig.
-- [ ] The amber, gamut and pair tests cover the new color: every pair of colors that can share the screen, within Green rig and across its changes into and out of Acid split and Violet haze, stays out of the amber band at every additive ratio.
-- [ ] At the converge peak the wordmark-to-floor edge step stays within 0.004 at every width, and the gutters show no grey haze from the white beams.
-- [ ] The pixel check passes at every pin at all three widths, top and scrolled, for both renderers. The gutter guard has no new failures.
-- [ ] On phones, which draw only the front row, Green rig looks as it does today.
-- [ ] Everything touched follows the design contract and the rig invariants: 12px type floor, AA contrast on faint text, uppercase mono for labels and data only, 36px pointer / 44px touch targets, no rig color or glow on interface elements, and signal amber as the only interface accent.
-- [ ] Behavior is built test-first through what a listener can perceive or do (no class-name or DOM-nesting assertions). Existing shell and view tests stay green; test, typecheck, lint, and production build pass.
-- [ ] The PR includes before-and-after screenshots at 1440×900, 1024×768, and 375×812 of Green rig at bars 8, 24 and 72, and a summary of what was checked at each width.
+- [x] In Green rig, the second row's hero beams are cold white and the front row's are green, at every point in the look, in reduce motion, and in the CSS still where beams appear.
+- [x] Every row's beam color changes only while that row's level is 0 in the rolling dark change into and out of Green rig.
+- [x] The amber, gamut and pair tests cover the new color: every pair of colors that can share the screen, within Green rig and across its changes into and out of Acid split and Violet haze, stays out of the amber band at every additive ratio.
+- [x] At the converge peak the wordmark-to-floor edge step stays within 0.004 at every width, and the gutters show no grey haze from the white beams.
+- [x] The pixel check passes at every pin at all three widths, top and scrolled, for both renderers. The gutter guard has no new failures.
+- [x] On phones, which draw only the front row, Green rig looks as it does today.
+- [x] Everything touched follows the design contract and the rig invariants: 12px type floor, AA contrast on faint text, uppercase mono for labels and data only, 36px pointer / 44px touch targets, no rig color or glow on interface elements, and signal amber as the only interface accent.
+- [x] Behavior is built test-first through what a listener can perceive or do (no class-name or DOM-nesting assertions). Existing shell and view tests stay green; test, typecheck, lint, and production build pass.
+- [x] The PR includes before-and-after screenshots at 1440×900, 1024×768, and 375×812 of Green rig at bars 8, 24 and 72, and a summary of what was checked at each width.

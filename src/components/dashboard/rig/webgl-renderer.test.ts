@@ -968,16 +968,18 @@ describe("WebGL renderer beam haze", () => {
 
   it.each(lookNames.map((name, i) => [name, i] as const))(
     "lights each lit hero row's beam in its own hue, near the lamp and far along the throw, in %s",
-    (_name, lookIndex) => {
+    (name, lookIndex) => {
       const { rows } = hazeGlow(lookMidHold(lookIndex));
 
-      for (const { far, near, beams } of rows) {
+      rows.forEach(({ far, near, beams }, row) => {
         const own = [beams.r, beams.g, beams.b];
         expect(luminanceOfRgb(far)).toBeGreaterThan(0);
         expect(luminanceOfRgb(near)).toBeGreaterThan(0);
-        expect(hueDistance(far, own)).toBeLessThan(0.01);
         expect(hueDistance(near, own)).toBeLessThan(0.01);
-      }
+        // Green rig's white second row is the one beam with no hue of its own to keep far down the throw.
+        if (name === "Green rig" && row === 1) return;
+        expect(hueDistance(far, own)).toBeLessThan(0.01);
+      });
     },
   );
 
@@ -1057,5 +1059,108 @@ describe("WebGL renderer beam haze", () => {
 
     expect(luminanceOfRgb(held[0]!.near)).toBeGreaterThan(0);
     expect(glowAt(redRoomHold + 61_000)).toEqual(held);
+  });
+});
+
+describe("WebGL renderer Green rig's white fan", () => {
+  const greenRig = 3;
+  /** A beam's chroma in rough terms: how far its brightest channel is above its dimmest, as a share of the brightest. */
+  const spread = ([r, g, b]: number[]) => (Math.max(r!, g!, b!) - Math.min(r!, g!, b!)) / Math.max(r!, g!, b!);
+  const rowBeam = (uniforms: Map<string, number[]>, row: number) =>
+    uniforms.get("uRowBeam")!.slice(row * 3, row * 3 + 3);
+  const isGreenLight = ([r, g, b]: number[]) => g! > 2 * r! && g! > 1.5 * b!;
+
+  it.each([
+    ["the converge peak", barOfLook(greenRig, 72)],
+    ["mid-hold", lookMidHold(greenRig)],
+  ])("hands the second row a cold-white beam and the front row a green one at %s", (_label, epochMs) => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    renderer.draw(makeFrame(epochMs));
+
+    expect(isGreenLight(rowBeam(fake.uniforms, 0))).toBe(true);
+    const white = rowBeam(fake.uniforms, 1);
+    expect(luminanceOfRgb(white)).toBeGreaterThan(0);
+    expect(spread(white)).toBeLessThan(0.2);
+    // Both burn at the same wash peak: the white is no harder than the green.
+    expect(luminanceOfRgb(white)).toBeCloseTo(luminanceOfRgb(rowBeam(fake.uniforms, 0)), 6);
+    renderer.dispose();
+  });
+
+  it("gives the white row a lighter share of the wordmark's pool than the green front row, and every other look's rows an equal one", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const poolShares = (epochMs: number) => {
+      renderer.draw(makeFrame(epochMs));
+      return fake.uniforms.get("uRowPool")!.slice(0, 2);
+    };
+
+    const [front, second] = poolShares(barOfLook(greenRig, 72));
+    expect(front).toBe(1);
+    expect(second).toBeGreaterThan(0.2);
+    expect(second).toBeLessThan(front!);
+    for (const [n, name] of lookNames.entries()) {
+      if (n === greenRig) continue;
+      const [a, b] = poolShares(barOfLook(n, 72));
+      expect(b, name).toBe(a);
+    }
+    renderer.dispose();
+  });
+
+  it("gives the white row a haze-hued beam below the fly space at the beam's own luminance, and every other row, in every look, its own beam", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    const rows = (epochMs: number) => {
+      renderer.draw(makeFrame(epochMs));
+      const frame = makeFrame(epochMs);
+      return [0, 1].map((row) => ({
+        beam: rowBeam(fake.uniforms, row),
+        below: fake.uniforms.get("uRowBeamBelow")!.slice(row * 3, row * 3 + 3),
+        haze: nonNegativeLinear(frame.state.room.haze),
+      }));
+    };
+    const share = (rgb: number[]) => rgb.map((v) => v / (rgb[0]! + rgb[1]! + rgb[2]!));
+
+    const [front, second] = rows(barOfLook(greenRig, 72));
+    expect(front!.below).toEqual(front!.beam);
+    expect(isGreenLight(second!.below)).toBe(true);
+    const hazeShare = share([second!.haze.r, second!.haze.g, second!.haze.b]);
+    expect(Math.max(...share(second!.below).map((v, i) => Math.abs(v - hazeShare[i]!)))).toBeLessThan(0.01);
+    expect(luminanceOfRgb(second!.below)).toBeCloseTo(luminanceOfRgb(second!.beam), 5);
+    for (const [n, name] of lookNames.entries()) {
+      if (n === greenRig) continue;
+      for (const row of rows(barOfLook(n, 72))) expect(row.below, name).toEqual(row.beam);
+    }
+    renderer.dispose();
+  });
+
+  it("draws only the front row's 8 heads at 375×812, all green", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    renderer.draw(makeFrame(barOfLook(greenRig, 72), phoneFrame));
+
+    expect(fake.uniforms.get("uHeadCount")).toEqual([8]);
+    const pos = fake.uniforms.get("uHeadPos")!;
+    for (let i = 0; i < 8; i += 1) {
+      const row = pos[i * 4 + 3]!;
+      expect(isGreenLight(rowBeam(fake.uniforms, row)), `head ${i} beam`).toBe(true);
+    }
+    renderer.dispose();
+  });
+
+  it("keeps the white row's far glow green-hued, near the room haze's hue and not grey, with the haze's own brightness", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+    renderer.draw(makeFrame(barOfLook(greenRig, 72)));
+    const haze = fake.draws.filter((d) => d.pass === "haze").at(-1)!;
+    const far = haze.uniforms.get("uRowBeamFar")!.slice(3, 6);
+    const room = haze.uniforms.get("uHaze")!.slice();
+    renderer.dispose();
+
+    expect(isGreenLight(far)).toBe(true);
+    expect(spread(far)).toBeGreaterThan(0.4);
+    const share = (rgb: number[]) => rgb.map((v) => v / (rgb[0]! + rgb[1]! + rgb[2]!));
+    expect(Math.max(...share(far).map((v, i) => Math.abs(v - share(room)[i]!)))).toBeLessThan(0.01);
+    expect(luminanceOfRgb(far)).toBeLessThanOrEqual(luminanceOfRgb(room) + 1e-6);
   });
 });

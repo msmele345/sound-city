@@ -6,7 +6,7 @@ import {
   softClampKnee,
   type LinearRgb,
 } from "./color";
-import type { Oklch } from "./looks";
+import type { FixtureColors, Oklch } from "./looks";
 import type { RigState } from "./program";
 import {
   aimedPan,
@@ -55,6 +55,27 @@ const maxHeroRows = maxRoomHeads / headsPerRow;
  * white beams read as bright as red ones instead of burning out the stage.
  */
 const washPeak = 0.3;
+
+/**
+ * White beams over color: a row whose beams are near-neutral (cold white's
+ * OKLCH chroma is 0.02) while its lenses are colored (0.2 in Green rig), as in
+ * Green rig's white fan. The rule reads only the row's own colors, which change
+ * only while the row is dark, so it never flips on a lit row. Cold's white
+ * beams don't count: its lenses are as white as its beams.
+ */
+const neutralChroma = 0.03;
+const chromaticChroma = 0.08;
+const isWhiteOverColor = (colors: FixtureColors) =>
+  colors.beams.c <= neutralChroma && colors.lenses.c >= chromaticChroma;
+
+/**
+ * The share of the wordmark's pool a white fan's beams light, against 1 for
+ * every other beam. The pool's edge into the floor sits at the 0.004 luminance
+ * step limit at 1440x900 with green beams alone (0.00394), and the 8-bit output
+ * jitters that step by about a green code (0.0009); with the white row added at
+ * full share it measured 0.0041. At 0.4 it measures 0.0031.
+ */
+const whiteFanPoolShare = 0.4;
 
 /**
  * Battens, strips and lenses share a luminance peak at red's, so Green rig's
@@ -369,6 +390,8 @@ uniform vec4 uHeadPos[${maxHeads}];   // x, y, scale, row
 uniform vec4 uHeadDir[${maxHeads}];   // dir.x, dir.y, falloff per px of throw, intensity x master
 uniform float uHeadLamp[${maxHeads}]; // 1 / lamp radius squared
 uniform vec3 uRowBeam[${maxHeroRows}]; // each hero row's beam color, linear, at the wash peak
+uniform vec3 uRowBeamBelow[${maxHeroRows}]; // each hero row's beam color below the fly space: its own, or the room haze's hue for a white fan
+uniform float uRowPool[${maxHeroRows}]; // each hero row's share of the wordmark's pool
 uniform int uLensCount;    // lenses drawn: 32 at lg and up, 24 below
 uniform vec4 uLensPos[${maxLenses}];  // x, y, scale, reach
 uniform vec3 uLensColor[${maxLenses}]; // linear lens color x chase level x row level x master
@@ -555,11 +578,14 @@ void main() {
     if (toHead2 * uHeadLamp[i] < 16.0) {
       lamp = level * exp(-toHead2 * uHeadLamp[i]) * ceilingFade;
     }
-    beamLight += beamColor * (core * 0.7 + lamp * 0.8);
+    // A white fan reads grey down the gutters against a colored room, so below
+    // the fly space its beam takes the room haze's hue at its own luminance.
+    vec3 coreColor = mix(uRowBeamBelow[int(pos.w)], beamColor, ceilingFade);
+    beamLight += coreColor * core * 0.7 + beamColor * lamp * 0.8;
     // A wide, soft cone of the same beam, only where the wordmark can take it.
     if (wordmarkW > 0.0 && along > 0.0) {
       float poolPhi = cross / denom;
-      poolLight += beamColor * level * smoothstep(0.0, 36.0, along)
+      poolLight += beamColor * uRowPool[int(pos.w)] * level * smoothstep(0.0, 36.0, along)
         * exp(-(poolPhi * poolPhi) / (POOL_SIGMA * POOL_SIGMA) - along * dir.z);
     }
   }
@@ -749,6 +775,8 @@ const lightUniformNames = [
   "uHeadDir",
   "uHeadLamp",
   "uRowBeam",
+  "uRowBeamBelow",
+  "uRowPool",
   "uLensCount",
   "uLensPos",
   "uLensColor",
@@ -984,6 +1012,8 @@ export function createWebglRenderer(
   const headDirData = new Float32Array(maxHeads * 4);
   const headLampData = new Float32Array(maxHeads);
   const rowBeamData = new Float32Array(maxHeroRows * 3);
+  const rowBeamBelowData = new Float32Array(maxHeroRows * 3);
+  const rowPoolData = new Float32Array(maxHeroRows);
   const rowBeamNearData = new Float32Array(maxHeroRows * 3);
   const rowBeamFarData = new Float32Array(maxHeroRows * 3);
   const lensPosData = new Float32Array(maxLenses * 4);
@@ -1142,20 +1172,31 @@ export function createWebglRenderer(
         headLampData[i] = 1 / (lampR * lampR);
       });
       rowBeamData.fill(0);
+      rowPoolData.fill(1);
       rowBeamNearData.fill(0);
       rowBeamFarData.fill(0);
       for (let row = 0; row < maxHeroRows; row += 1) {
         const colors = (state.rows[row] ?? frontRow).colors;
-        rowBeamData.set(scaled(colors.beams, 1, washPeak), row * 3);
+        const beam = scaled(colors.beams, 1, washPeak);
+        rowBeamData.set(beam, row * 3);
+        const whiteFan = isWhiteOverColor(colors);
+        if (whiteFan) rowPoolData[row] = whiteFanPoolShare;
+        const below = whiteFan ? scaleToLuminance(state.room.haze, linearLuminance(beam)) : null;
+        rowBeamBelowData.set(below ? [below.r, below.g, below.b] : beam, row * 3);
         // What the haze takes from a beam: its color at the wash peak, scaled like the room haze.
         const glow = scaled(colors.beams, state.haze.density * master, washPeak);
         rowBeamNearData.set(glow, row * 3);
-        // The far glow is that hue at no more than the room haze's luminance, so gutters and floor get what they got before.
-        const far = scaleToLuminance(
-          colors.beams,
-          Math.min(linearLuminance(hazeRgb), linearLuminance(glow)),
-        );
-        rowBeamFarData.set([far.r, far.g, far.b], row * 3);
+        // The far glow is that hue at no more than the room haze's luminance,
+        // so gutters and floor get what they got before. A white fan has no
+        // hue to keep (it reads grey down the gutters against deep green), so
+        // its far glow takes the room haze's hue at that same luminance.
+        const farLuminance = Math.min(linearLuminance(hazeRgb), linearLuminance(glow));
+        const beamFar = scaleToLuminance(colors.beams, farLuminance);
+        const hazeShare = farLuminance / (linearLuminance(hazeRgb) || 1);
+        const far = whiteFan
+          ? [hazeRgb[0] * hazeShare, hazeRgb[1] * hazeShare, hazeRgb[2] * hazeShare]
+          : [beamFar.r, beamFar.g, beamFar.b];
+        rowBeamFarData.set(far, row * 3);
       }
 
       // Each lens's light: its row's lens color at the LED peak, at its chase level.
@@ -1346,6 +1387,8 @@ export function createWebglRenderer(
       gl.uniform4fv(uniforms.uHeadDir, headDirData);
       gl.uniform1fv(uniforms.uHeadLamp, headLampData);
       gl.uniform3fv(uniforms.uRowBeam, rowBeamData);
+      gl.uniform3fv(uniforms.uRowBeamBelow, rowBeamBelowData);
+      gl.uniform1fv(uniforms.uRowPool, rowPoolData);
       gl.uniform1i(uniforms.uLensCount, lenses.length);
       gl.uniform4fv(uniforms.uLensPos, lensPosData);
       gl.uniform3fv(uniforms.uLensColor, lensColorData);

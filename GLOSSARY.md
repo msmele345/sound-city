@@ -75,7 +75,7 @@ The live light show behind the For You view: a room of truss rows lined with LED
 _Avoid_: Visualizer, background animation, effects
 
 **Look**:
-One of the rig's six named color states: Red room, Cyan cut, Violet haze, Green rig, Acid split and Cold. Each sets a room color (haze and back wall) and fixture colors. A look holds for three minutes, then changes to the next over its last 8 bars by a rolling dark change.
+One of the rig's six named color states: Red room, Cyan cut, Violet haze, Green rig, Acid split and Cold. Each sets a room color (haze and back wall) and fixture colors, and may give the second hero row beams of their own (Green rig's white fan). A look holds for three minutes, then changes to the next over its last 8 bars by a rolling dark change.
 _Avoid_: Theme, scene, palette
 
 **Broadcast program**:

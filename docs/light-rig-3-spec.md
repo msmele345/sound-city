@@ -127,6 +127,13 @@ chunk budget.
 - **A white fan in Green rig.** A look can set an optional second-row beam
   color. Green rig sets it to cold white. Red room stays one color as its
   identity. Phones draw only the front row, so their Green rig doesn't change.
+  The CSS still adds the second row's fans, half a step between the front
+  row's, at lg and up. In the renderer a row of white beams over colored
+  lenses (Cold doesn't qualify: its lenses are white too) takes the room
+  haze's hue at its own luminance below the fly space, for its cores and its
+  far haze glow, so the gutters show no grey. It also lights the wordmark pool
+  at 0.4 of a beam's share, which keeps the converge peak's wordmark-to-floor
+  step at 0.0031 against the 0.004 limit (0.0041 at full share).
 
 ### The LED wall
 

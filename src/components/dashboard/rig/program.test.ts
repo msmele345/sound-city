@@ -1,6 +1,6 @@
 import { interpolateViaNeutral, nonNegativeLinear, relativeLuminance } from "./color";
 import { cueListFor, cueMove } from "./cues";
-import { looks, type Oklch } from "./looks";
+import { looks, type FixtureColors, type Look, type Oklch } from "./looks";
 import { lookAt, mixWithHouse, pinnedEpochMs, playOffsetMs, rigStateAt, type RigRowState } from "./program";
 import { aimedPan, computeRoom } from "./room";
 import { standardLayouts } from "./room-fixtures";
@@ -13,6 +13,9 @@ const phrase16Ms = 16 * barMs; // 30 s
 const lookWindowMs = 3 * minute; // 96 bars
 const cycleMs = 18 * minute; // 1080 s
 const fixtureRoles = ["strips", "battens", "beams", "lenses"] as const;
+/** What a row shows in a look: the second hero row (row 1) throws the look's own second-row beams, if it has them. */
+const rowColorsOf = (look: Look, row: number): FixtureColors =>
+  row === 1 && look.secondRowBeams ? { ...look.fixtures, beams: look.secondRowBeams } : look.fixtures;
 
 describe("broadcast program", () => {
   it("gives each look its own 3-minute window, in broadcast order", () => {
@@ -170,8 +173,8 @@ describe("rig state modes and periodicity", () => {
         backWallLevel: 1,
       });
       expect(atStart.rows).toHaveLength(6);
-      for (const row of atStart.rows) {
-        expect(row.colors).toEqual(look.fixtures);
+      for (const [r, row] of atStart.rows.entries()) {
+        expect(row.colors).toEqual(rowColorsOf(look, r));
         expect(row.level).toBe(1);
       }
       expect(atStart.structure.level).toBe(0);
@@ -313,8 +316,8 @@ describe("look change", () => {
       expect(midHold.room.haze).toEqual(current.room.haze);
       expect(midHold.room.backWall).toEqual(current.room.backWall);
       expect(midHold.rows).toHaveLength(6);
-      for (const row of midHold.rows) {
-        expect(row.colors).toEqual(current.fixtures);
+      for (const [r, row] of midHold.rows.entries()) {
+        expect(row.colors).toEqual(rowColorsOf(current, r));
         expect(row.level).toBe(1);
       }
     }
@@ -395,17 +398,75 @@ describe("rolling dark change", () => {
     const old = looks[0]!;
     const next = looks[1]!;
     const row0 = (barsIn: number) => rigStateAt(barsIn * barMs, "show").rows[0]!.colors;
-    expect(row0(87)).toEqual(old.fixtures);
-    expect(row0(90.2)).toEqual(old.fixtures);
-    expect(row0(90.4)).toEqual(next.fixtures);
-    expect(row0(95)).toEqual(next.fixtures);
-    expect(row0(95.99)).toEqual(next.fixtures);
+    expect(row0(87)).toEqual(rowColorsOf(old, 0));
+    expect(row0(90.2)).toEqual(rowColorsOf(old, 0));
+    expect(row0(90.4)).toEqual(rowColorsOf(next, 0));
+    expect(row0(95)).toEqual(rowColorsOf(next, 0));
+    expect(row0(95.99)).toEqual(rowColorsOf(next, 0));
     // The back row is still on the old look while the front row has finished.
     const back = (barsIn: number) => rigStateAt(barsIn * barMs, "show").rows[5]!.colors;
-    expect(back(92)).toEqual(old.fixtures);
-    expect(back(92.7)).toEqual(old.fixtures);
-    expect(back(92.8)).toEqual(next.fixtures);
-    expect(back(94)).toEqual(next.fixtures);
+    expect(back(92)).toEqual(rowColorsOf(old, 5));
+    expect(back(92.7)).toEqual(rowColorsOf(old, 5));
+    expect(back(92.8)).toEqual(rowColorsOf(next, 5));
+    expect(back(94)).toEqual(rowColorsOf(next, 5));
+  });
+
+  describe("Green rig's white fan", () => {
+    const greenIndex = looks.findIndex((look) => look.id === "green-rig");
+    const green = looks[greenIndex]!;
+    const greenStart = greenIndex * lookWindowMs;
+    const isColdWhite = (color: Oklch) => color.l > 0.9 && color.c < 0.03;
+    const isGreen = (color: Oklch) => color.c > 0.1 && Math.round(color.h) === 150;
+
+    it("throws cold-white beams from the second row over green beams from the front row, at every bar of the look before its change, in the show", () => {
+      for (let bar = 0; bar < 88; bar += 1) {
+        const rows = rigStateAt(greenStart + bar * barMs, "show").rows;
+        expect(isGreen(rows[0]!.colors.beams), `bar ${bar} row 0 beams`).toBe(true);
+        expect(isColdWhite(rows[1]!.colors.beams), `bar ${bar} row 1 beams`).toBe(true);
+      }
+    });
+
+    it.each(["still", "house"] as const)("throws the same cold-white and green beams in %s mode", (mode) => {
+      const rows = rigStateAt(greenStart + 90 * second, mode).rows;
+      expect(isGreen(rows[0]!.colors.beams)).toBe(true);
+      expect(isColdWhite(rows[1]!.colors.beams)).toBe(true);
+    });
+
+    it("keeps the second row's lenses, strip and battens green, and every other row's beams green", () => {
+      for (const mode of ["show", "still", "house"] as const) {
+        const rows = rigStateAt(greenStart + 40 * barMs, mode).rows;
+        for (const role of ["strips", "battens", "lenses"] as const) {
+          expect(rows[1]!.colors[role], `${mode} ${role}`).toEqual(green.fixtures[role]);
+        }
+        for (const [r, row] of rows.entries()) {
+          if (r !== 1) expect(isGreen(row.colors.beams), `${mode} row ${r} beams`).toBe(true);
+        }
+      }
+    });
+
+    it("swaps the second row's beams to cold white only while that row is dark, going in from Violet haze", () => {
+      const start = greenStart - lookWindowMs;
+      const beams = (barsIn: number) => rigStateAt(start + barsIn * barMs, "show").rows[1]!;
+      // Row 1 starts its roll at bar 88.5: fade ends at 90.5, swaps mid hold at 90.75, rises from 91 to 93.
+      expect(beams(90.4).colors.beams).toEqual(looks[greenIndex - 1]!.fixtures.beams);
+      expect(beams(90.4).level).toBeGreaterThan(0);
+      expect(beams(90.6).level).toBe(0);
+      expect(beams(90.6).colors.beams).toEqual(looks[greenIndex - 1]!.fixtures.beams);
+      expect(beams(90.9).level).toBe(0);
+      expect(isColdWhite(beams(90.9).colors.beams)).toBe(true);
+      expect(isColdWhite(beams(94).colors.beams)).toBe(true);
+    });
+
+    it("swaps the second row's beams from cold white to the next look's only while that row is dark, going out to Acid split", () => {
+      const beams = (barsIn: number) => rigStateAt(greenStart + barsIn * barMs, "show").rows[1]!;
+      const next = looks[greenIndex + 1]!;
+      expect(isColdWhite(beams(90.4).colors.beams)).toBe(true);
+      expect(isColdWhite(beams(90.6).colors.beams)).toBe(true);
+      expect(beams(90.6).level).toBe(0);
+      expect(beams(90.9).level).toBe(0);
+      expect(beams(90.9).colors.beams).toEqual(next.fixtures.beams);
+      expect(beams(94).colors.beams).toEqual(next.fixtures.beams);
+    });
   });
 
   it("changes a fixture's color only while its row is dark, and only ever between the old and new look", () => {
@@ -420,8 +481,8 @@ describe("rolling dark change", () => {
         state.rows.forEach((row, r) => {
           for (const role of fixtureRoles) {
             const color = row.colors[role];
-            const isOld = sameColor(color, old.fixtures[role]);
-            const isNew = sameColor(color, next.fixtures[role]);
+            const isOld = sameColor(color, rowColorsOf(old, r)[role]);
+            const isNew = sameColor(color, rowColorsOf(next, r)[role]);
             if (!isOld && !isNew) {
               throw new Error(`${old.name} -> ${next.name} row ${r} ${role} showed a blend at sample ${s}`);
             }
