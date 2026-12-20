@@ -132,7 +132,10 @@ viewport, **lenses** glowing on the rear rows, **battens** hung from both ends
 of every truss row down the side walls and the gutters, and two
 drifting layers of haze. Each beam lights the haze in its own color, brightest
 near its lamp inside the fly space; below the fly space its glow is no brighter
-than the room haze. It is the one sanctioned exception to
+than the room haze. In Green rig the second hero row throws cold-white beams
+over the green front row (desktop only: phones draw the front row alone);
+below the fly space those white beams take the room haze's hue at their own
+brightness, so the gutters stay green. It is the one sanctioned exception to
 the no-glow rule. The full design is in
 [`docs/light-rig-spec.md`](light-rig-spec.md) and
 [`docs/light-rig-2-spec.md`](light-rig-2-spec.md), and the code lives
@@ -173,7 +176,9 @@ in `src/components/dashboard/rig/`. These invariants hold:
    Lights button gets **house lights**. Both react live, with no reload.
 7. **Cost.** Render below device resolution (0.4 × devicePixelRatio on
    desktop, 0.3 × on phones), at most 30 fps. Pause when the tab is hidden. On
-   phones, stop once the stage scrolls away. The renderer is lazy-loaded.
+   phones, stop once the stage scrolls away. The renderer is lazy-loaded, and
+   its chunk stays at most 13 kB gzipped (raised from 12 kB in light rig 3:
+   see the spec's Budgets section).
 8. **No new interface color.** The room's back wall, strips, and lenses are rig
    color. Like every rig color, they exist only in the rig module and pass the
    amber exclusion.
@@ -189,7 +194,7 @@ dev only, starts the show at that point and plays on (see
 [Playing the rig from a point](screenshot-fixture.md#playing-the-rig-from-a-point-with-rig-play)).
 
 **Renderers.** After mount, the rig draws with a lazily loaded WebGL2 renderer
-(`rig/webgl-renderer.ts`, about 12.0 kB gzipped against a 12 kB budget). The CSS still takes over when
+(`rig/webgl-renderer.ts`, about 12.3 kB gzipped against a 13 kB budget). The CSS still takes over when
 WebGL2 is missing, the chunk fails to load, or the context is lost, and WebGL
 takes back over when the context is restored. `data-rig` on the layer names the
 renderer: `pending` (the dark room while the chunk loads), `webgl`, or `still`.
@@ -219,7 +224,7 @@ jsdom has no WebGL2, so component tests get the still.
   redraws that floor once. When either comes back, the show resumes at the
   current broadcast time. At `lg` and up the gutters stay lit, so the rig keeps
   rendering while scrolled.
-- **Cost checks.** `npm run rig:budget` checks the renderer chunk against 12 kB
+- **Cost checks.** `npm run rig:budget` checks the renderer chunk against 13 kB
   gzipped and that no route's first-load JS includes it. `npm run rig:trace`
   records a Chrome trace of the live show across a converge peak and a rolling
   dark change and reports main-thread JS and GPU time per frame at 1440×900,

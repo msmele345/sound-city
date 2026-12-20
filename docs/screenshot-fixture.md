@@ -293,7 +293,7 @@ Two local checks cover the rig's cost budgets from
 [the light rig spec](light-rig-spec.md#renderer).
 
 `npm run rig:budget` reads the last `npm run build` output. It finds the
-renderer chunk by a uniform name in its shader, checks that it is at most 12 kB
+renderer chunk by a uniform name in its shader, checks that it is at most 13 kB
 gzipped, and checks that every page's first-load JS (the root main files, the
 route's entries, and its synchronous client chunks) leaves it out. It also
 checks that For You's first load holds the rig layer, so an empty first-load

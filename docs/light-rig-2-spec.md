@@ -176,7 +176,7 @@ Starting values. They can be tuned freely as long as the guard tests pass.
 | 01 | Red room | red | red | red | red | red | red |
 | 02 | Cyan cut | red | red | red | red | cyan | cold white |
 | 03 | Violet haze | magenta | violet | violet | violet | violet | violet |
-| 04 | Green rig | deep green, dim | deep green | green | green | green | green |
+| 04 | Green rig | deep green, dim | deep green | green | green | green (second row cold white, from light rig 3) | green |
 | 05 | Acid split | magenta | violet | magenta | magenta | green | magenta |
 | 06 | Cold | deep blue | deep blue | deep blue | deep blue | cold white | cold white |
 
