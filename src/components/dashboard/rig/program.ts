@@ -230,11 +230,20 @@ export type RigState = {
   /** 16 hero heads: the front row left to right, then the second row. Phones use the first 8. */
   heads: readonly HeadState[];
   /**
+   * The LED wall's level, 0..1. The wall hangs from truss row 1, so in the show
+   * it is that row's `level`: it goes dark and returns with the row in the
+   * rolling dark change. 1 in the still, 0 in house lights.
+   */
+  ledWall: { level: number };
+  /**
    * Two haze layers, each drifting once around a closed path: `nearDrift` over
    * 32 bars and `farDrift` over 64, both 0 to 1 of a turn.
    */
   haze: { density: number; nearDrift: number; farDrift: number };
 };
+
+/** The truss row the LED wall hangs from: the second row from the front. */
+const ledWallRow = 1;
 
 /** The truss row whose beams take a look's `secondRowBeams`: the second hero row. */
 const secondHeroRow = 1;
@@ -342,6 +351,7 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
       structure: { level: 0, color: workLightColor },
       strips: { level: 1 },
       heads: makeHeads(convergePoses, () => 1, () => 1),
+      ledWall: { level: 1 },
       haze: { density: 1, nearDrift: 0, farDrift: 0 },
     };
   }
@@ -356,6 +366,7 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
       structure: { level: houseStructureLevel, color: workLightColor },
       strips: { level: 0 },
       heads: makeHeads(convergePoses, () => 0, () => 1),
+      ledWall: { level: 0 },
       haze: { density: 0, nearDrift: 0, farDrift: 0 },
     };
   }
@@ -401,6 +412,8 @@ export function rigStateAt(epochMs: number, mode: RigMode): RigState {
       (index) => joins[index]! * rows[Math.floor(index / headsPerRow)]!.level,
       (index) => performance.converge[index]!,
     ),
+    // The wall hangs from row 1, so it goes dark and returns with it.
+    ledWall: { level: rows[ledWallRow]!.level },
     haze: {
       density: (0.86 + 0.14 * breath16) * (0.8 + 0.2 * arc),
       nearDrift: (programMs % nearHazePeriodMs) / nearHazePeriodMs,
@@ -446,6 +459,7 @@ export function mixWithHouse(
       level: sw > 0 ? show.strips.level : house.strips.level,
     },
     heads: show.heads.map((head) => ({ ...head, intensity: head.intensity * sw })),
+    ledWall: { level: show.ledWall.level * sw },
     haze: { ...show.haze, density: show.haze.density * sw },
   };
 }

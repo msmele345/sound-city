@@ -13,6 +13,7 @@ import {
   computeRoom,
   flyFeather,
   headsPerRow,
+  ledWallSections,
   maxRoomBattens,
   maxRoomHeads,
   maxRoomLenses,
@@ -96,6 +97,12 @@ const ledPeak = 0.19;
 const beamHazeNearGain = 6.0;
 const beamHazeFarGain = 1.0;
 const beamHazeNearThrow = 0.35;
+
+/**
+ * The LED wall's edge catches the room's haze color at this share of the haze,
+ * as the truss's haze tint does (`uHaze * 0.5`): a faint line, not a frame.
+ */
+const wallEdgeGain = 0.5;
 
 const vertexSource = `#version 300 es
 void main() {
@@ -287,6 +294,24 @@ float fbm(vec2 p, int octaves) {
   return sum * 0.9375 / (1.0 - 2.0 * amp);
 }
 
+uniform int uWallCount;    // LED wall sections drawn: 4 at lg and up, none below
+uniform vec4 uWallRects[${ledWallSections}]; // left, top, right, bottom, CSS px
+
+// The LED wall at p: x is the faces' coverage (1 inside a section, 0 outside,
+// antialiased over one backing px), y the edge band's, a \`band\` wide strip
+// just inside each outline.
+vec2 wallCover(vec2 p, float px, float band) {
+  vec2 cover = vec2(0.0);
+  for (int i = 0; i < ${ledWallSections}; i++) {
+    if (i >= uWallCount) break;
+    vec4 r = uWallRects[i];
+    float d = min(min(p.x - r.x, r.z - p.x), min(p.y - r.y, r.w - p.y));
+    float face = clamp(d / px + 0.5, 0.0, 1.0);
+    cover = max(cover, vec2(face, face * (1.0 - clamp((d - band) / px + 0.5, 0.0, 1.0))));
+  }
+  return cover;
+}
+
 const float CORE_SIGMA = 0.022;
 // The share of a beam left behind the content column, where it is a floor tint.
 const float BEAM_FLOOR_SHARE = 0.02;
@@ -397,6 +422,8 @@ uniform vec4 uLensPos[${maxLenses}];  // x, y, scale, reach
 uniform vec3 uLensColor[${maxLenses}]; // linear lens color x chase level x row level x master
 uniform vec2 uLensFade[${maxLenses}]; // per-frame fade: color x, haze x
 uniform float uLensReachY; // below this y no lens light reaches
+uniform vec2 uWallInfo;    // row 1's scale and depth, for the edge
+uniform vec3 uWallEdge;    // linear haze color x density x master x wall level x edge gain
 
 const float HEADROOM = ${renderHeadroom.toFixed(3)};
 const float KNEE = ${softClampKnee.toFixed(3)};
@@ -486,6 +513,13 @@ void main() {
   // The overhead ceiling structure belongs to the fly space, so it fades out
   // cleanly as the fly space scrolls past the top of the viewport.
   float ceilingFade = 1.0 - smoothstep(uFlyBottom - 48.0, uFlyBottom + 4.0, p.y);
+  // The LED wall hangs in the fly space, so it scrolls away with it. Its faces
+  // hide what is behind them: the truss and strips, the back wall, battens and lenses.
+  vec2 wall = vec2(0.0);
+  if (uWallCount > 0 && ceilingFade > 0.0) {
+    wall = wallCover(p, max(uCss.x / uBacking.x, 1.0), max(2.0 * uWallInfo.x, 1.0));
+  }
+  float behindWall = 1.0 - wall.x * ceilingFade;
   vec4 mask = texture(uMask, gl_FragCoord.xy / uBacking);
   if (mask.r > 0.002 && ceilingFade > 0.0) {
     float maxIdx = max(float(uRowCount - 1), 1.0);
@@ -547,6 +581,12 @@ void main() {
     vec3 battenShow = color * fade.x + uHaze * 0.6 * fade.y;
     float hung = mix(ceilingFade, 1.0, info.y);
     light += battenShow * battenProfile(dx, pos.w) * ends * battenGlow * hung;
+  }
+  light *= behindWall;
+  // The edge catches the room's haze, and the work light under house lights, and thins with depth like the truss.
+  if (wall.y > 0.0) {
+    float wallAtten = mix(1.0, 0.2, 1.0 - exp(-1.65 * uWallInfo.y));
+    light += (uWallEdge + uStructure) * wallAtten * wall.y * ceilingFade;
   }
   // Hero beams run the whole height of the viewport. Behind the content column
   // they carry on as a floor tint, so they read as passing behind the content.
@@ -610,7 +650,7 @@ void main() {
       vec2 fade = uLensFade[i];
       vec3 hazed = color * fade.x + uHaze * 0.6 * fade.y;
       float point = shape.x * 0.9 + shape.y * 0.34 + shape.z * 0.3;
-      light += hazed * point * ceilingFade;
+      light += hazed * point * ceilingFade * behindWall;
     }
   }
 
@@ -663,12 +703,18 @@ void main() {
   vec2 farDrift = vec2(cos(uHazeFar), sin(uHazeFar)) * 0.65;
   float stage = max(uStage, 120.0);
   float ceilingFade = 1.0 - smoothstep(uFlyBottom - 48.0, uFlyBottom + 4.0, p.y);
+  // Behind an LED wall section the depth wash and the lens glow are hidden. The
+  // beams' glow in front and the floor spill stay.
+  float openToWall = 1.0;
+  if (uWallCount > 0 && ceilingFade > 0.0) {
+    openToWall = 1.0 - wallCover(p, max(uCss.x / uBacking.x, 1.0), 1.0).x * ceilingFade;
+  }
 
   if (uHaze.r + uHaze.g + uHaze.b > 0.0 && ceilingFade > 0.0) {
     float depthWash = exp(-max(p.y - 0.58 * stage, 0.0) / (0.28 * stage))
       * smoothstep(0.0, 0.48 * stage, p.y);
     float fogNoise = 0.8 + 0.4 * fbm(p / 210.0 + nearDrift * 0.6, 2);
-    light += uHaze * depthWash * fogNoise * 0.22 * ceilingFade;
+    light += uHaze * depthWash * fogNoise * 0.22 * ceilingFade * openToWall;
   }
 
   // Light the beams and lenses throw into the haze. See beamHazeNearGain.
@@ -700,7 +746,7 @@ void main() {
   float gutterW = ramp(outsideDistance(p, uColumn), INSET, 56.0);
   float openW = 1.0 - (1.0 - flyW) * (1.0 - gutterW);
   float openShare = mix(BEAM_FLOOR_SHARE, 1.0, openW * openW * openW);
-  hazeLight *= openShare;
+  hazeLight *= openShare * openToWall;
   beamHaze *= openShare;
 
   // Haze shows only where light falls on it, in two layers: a larger, slower
@@ -782,6 +828,10 @@ const lightUniformNames = [
   "uLensColor",
   "uLensFade",
   "uLensReachY",
+  "uWallCount",
+  "uWallRects",
+  "uWallInfo",
+  "uWallEdge",
 ] as const;
 
 const hazeUniformNames = [
@@ -805,6 +855,8 @@ const hazeUniformNames = [
   "uLensReachY",
   "uHazeNear",
   "uHazeFar",
+  "uWallCount",
+  "uWallRects",
 ] as const;
 
 type BakeUniformName = (typeof bakeUniformNames)[number];
@@ -1030,6 +1082,7 @@ export function createWebglRenderer(
   const stripData = new Float32Array(maxRows * 4);
   const rowTrussData = new Float32Array(maxRows * 3);
   const rowStripData = new Float32Array(maxRows * 3);
+  const wallRectData = new Float32Array(ledWallSections * 4);
   const degToRad = Math.PI / 180;
 
   let lastBake: BakeKey | null = null;
@@ -1276,6 +1329,18 @@ export function createWebglRenderer(
         rowTrussData[i * 3 + 2] = (steel[2] * 0.55 + roomHazeRgb.b * 0.75) * level;
       }
 
+      // The LED wall's sections from the room, and its edge: the room haze's color at a low level, dark with row 1.
+      const wall = room.ledWall.slice(0, ledWallSections);
+      wallRectData.fill(0);
+      wall.forEach((section, i) => {
+        wallRectData.set([section.left, section.top, section.right, section.bottom], i * 4);
+      });
+      const wallEdge = scaled(
+        state.room.haze,
+        state.haze.density * master * state.ledWall.level * wallEdgeGain,
+        washPeak,
+      );
+
       const floorHazeRgb = rgbTuple(
         scaleToLuminance(state.room.haze, floorLightBudget * state.haze.density * master),
       );
@@ -1333,6 +1398,8 @@ export function createWebglRenderer(
       gl.uniform4fv(hazeUniforms.uLensPos, lensPosData);
       gl.uniform1fv(hazeUniforms.uLensGlow, lensGlowData);
       gl.uniform1f(hazeUniforms.uLensReachY, lensReachY);
+      gl.uniform1i(hazeUniforms.uWallCount, wall.length);
+      gl.uniform4fv(hazeUniforms.uWallRects, wallRectData);
       gl.uniform1f(hazeUniforms.uHazeNear, state.haze.nearDrift * 2 * Math.PI);
       gl.uniform1f(hazeUniforms.uHazeFar, state.haze.farDrift * 2 * Math.PI);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1394,6 +1461,10 @@ export function createWebglRenderer(
       gl.uniform3fv(uniforms.uLensColor, lensColorData);
       gl.uniform2fv(uniforms.uLensFade, lensFadeData);
       gl.uniform1f(uniforms.uLensReachY, lensReachY);
+      gl.uniform1i(uniforms.uWallCount, wall.length);
+      gl.uniform4fv(uniforms.uWallRects, wallRectData);
+      gl.uniform2f(uniforms.uWallInfo, wall[0]?.scale ?? 1, wall[0]?.depth ?? 0);
+      gl.uniform3f(uniforms.uWallEdge, ...wallEdge);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
 

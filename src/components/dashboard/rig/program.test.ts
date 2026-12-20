@@ -226,6 +226,23 @@ describe("rig state modes and periodicity", () => {
     }
   });
 
+  it("lights the LED wall at full level in the still, and leaves it dark in house lights", () => {
+    for (const look of looks) {
+      const now = looks.indexOf(look) * lookWindowMs + 90 * second;
+      expect(rigStateAt(now, "still").ledWall.level).toBe(1);
+      expect(rigStateAt(now, "house").ledWall.level).toBe(0);
+    }
+  });
+
+  it("scales the LED wall's level with the show's weight when mixing in house lights", () => {
+    const show = rigStateAt(90 * second, "show");
+    const house = rigStateAt(90 * second, "house");
+    expect(show.ledWall.level).toBe(1);
+    for (const weight of [0, 0.25, 0.5, 1]) {
+      expect(mixWithHouse(show, house, weight).ledWall.level).toBeCloseTo(weight, 9);
+    }
+  });
+
   it("blends smoothly between show and house lights without dipping the combined structure light below 15%", () => {
     // Check at the breath trough (t = 0, strips.level = 0.65) where any double-scaling dips below 0.15.
     const show = rigStateAt(0, "show");
@@ -383,6 +400,19 @@ describe("rolling dark change", () => {
       expect(levelAt(k, begin + 2.5 - 1e-6)).toBe(0);
       expect(levelAt(k, begin + 3.5)).toBeCloseTo(0.5, 9);
       expect(levelAt(k, begin + 4.5)).toBe(1);
+    }
+  });
+
+  it("takes the LED wall dark and brings it back with row 1, through every look's change", () => {
+    for (let n = 0; n < looks.length; n += 1) {
+      const start = n * lookWindowMs;
+      let sawDark = false;
+      for (let t = changeStartMs; t < lookWindowMs; t += 250) {
+        const state = rigStateAt(start + t, "show");
+        expect(state.ledWall.level, `look ${n} at ${t} ms`).toBe(state.rows[1]!.level);
+        if (state.ledWall.level === 0) sawDark = true;
+      }
+      expect(sawDark, `look ${n}`).toBe(true);
     }
   });
 
@@ -1006,10 +1036,10 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
     const windowSize = hz; // 1 second
 
     const first = rigStateAt(0, "show");
-    // Back wall, haze, the 16 hero heads, 8 lenses per row, then strips and battens per row.
+    // Back wall, haze, the 16 hero heads, 8 lenses per row, strips and battens per row, then the LED wall's level.
     const lensCount = first.rows.reduce((sum, row) => sum + row.lenses.length, 0);
     const fixtureCount =
-      2 + first.heads.length + lensCount + first.rows.length * 2;
+      2 + first.heads.length + lensCount + first.rows.length * 2 + 1;
     const luminances = Array.from(
       { length: fixtureCount },
       () => new Float64Array(totalSamples),
@@ -1069,6 +1099,8 @@ describe("flash guard (full 18-minute cycle at 60 Hz)", () => {
         record(state.strips.level * row.level * luminanceOf(row.colors.strips));
         record(row.batten * row.level * luminanceOf(row.colors.battens));
       }
+      // The wall's edge: its level per row, in the room's haze, as the renderer lights it.
+      record(state.ledWall.level * state.haze.density * hazeY);
 
       if (s > 0) {
         for (let h = 0; h < state.heads.length; h += 1) {

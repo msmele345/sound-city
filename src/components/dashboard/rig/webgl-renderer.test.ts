@@ -245,6 +245,19 @@ function makeFrame(
   };
 }
 
+/** The 1024×768 layout, beside the 1440×900 one in `makeFrame`'s defaults. */
+const laptopFrame = {
+  zones: {
+    column: { left: 48, top: 32, right: 976, bottom: 2200 },
+    flyBottom: 355,
+    stageBottom: 355,
+    wordmark: { left: 48, top: 383, right: 540, bottom: 485 },
+    stripe: { left: 48, top: 509, right: 976, bottom: 517 },
+    body: { top: 0, height: 2200 },
+  } satisfies RigZones,
+  viewport: { width: 1024, height: 768 },
+};
+
 describe("WebGL renderer bake pass", () => {
   it("bakes the room mask once on mount, then reuses it across animation and scroll frames", () => {
     const fake = createFakeGl();
@@ -793,18 +806,6 @@ describe("WebGL renderer haze", () => {
 });
 
 describe("WebGL renderer battens", () => {
-  const laptopFrame = {
-    zones: {
-      column: { left: 48, top: 32, right: 976, bottom: 2200 },
-      flyBottom: 355,
-      stageBottom: 355,
-      wordmark: { left: 48, top: 383, right: 540, bottom: 485 },
-      stripe: { left: 48, top: 509, right: 976, bottom: 517 },
-      body: { top: 0, height: 2200 },
-    } satisfies RigZones,
-    viewport: { width: 1024, height: 768 },
-  };
-
   it("draws 12 lit battens at 1440×900 and 1024×768, and none at 375×812", () => {
     const fake = createFakeGl();
     const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
@@ -1162,5 +1163,121 @@ describe("WebGL renderer Green rig's white fan", () => {
     const share = (rgb: number[]) => rgb.map((v) => v / (rgb[0]! + rgb[1]! + rgb[2]!));
     expect(Math.max(...share(far).map((v, i) => Math.abs(v - share(room)[i]!)))).toBeLessThan(0.01);
     expect(luminanceOfRgb(far)).toBeLessThanOrEqual(luminanceOfRgb(room) + 1e-6);
+  });
+});
+
+describe("WebGL renderer LED wall", () => {
+  const luminanceRatio = (a: number[], b: number[]) => luminanceOfRgb(a) / luminanceOfRgb(b);
+
+  it("draws four sections at 1440×900 and 1024×768, and none at 375×812", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+
+    for (const frame of [{}, laptopFrame]) {
+      renderer.draw(makeFrame(redRoomHold, frame));
+      expect(fake.uniforms.get("uWallCount")).toEqual([4]);
+    }
+    renderer.draw(makeFrame(redRoomHold, phoneFrame));
+    expect(fake.uniforms.get("uWallCount")).toEqual([0]);
+    renderer.dispose();
+  });
+
+  it("hangs each section where the room puts it, in both passes, at row 1's scale and depth", () => {
+    const fake = createFakeGl();
+    const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+
+    for (const frameOverrides of [{}, laptopFrame]) {
+      const frame = makeFrame(redRoomHold, frameOverrides);
+      renderer.draw(frame);
+      const room = computeRoom(frame.viewport, frame.zones);
+      const wanted = room.ledWall.flatMap((s) => [s.left, s.top, s.right, s.bottom].map((v) => Math.fround(v)));
+      expect(room.ledWall).toHaveLength(4);
+      for (const pass of ["haze", "light"]) {
+        const draw = fake.draws.findLast((d) => d.pass === pass)!;
+        expect(draw.uniforms.get("uWallCount"), pass).toEqual([4]);
+        expect(draw.uniforms.get("uWallRects")!.slice(0, 16), pass).toEqual(wanted);
+      }
+      const info = fake.uniforms.get("uWallInfo")!;
+      expect(info[0]).toBeCloseTo(room.ledWall[0]!.scale, 6);
+      expect(info[1]).toBeCloseTo(room.ledWall[0]!.depth, 6);
+    }
+    renderer.dispose();
+  });
+
+  describe("edge", () => {
+    const edgeAt = (fake: ReturnType<typeof createFakeGl>, renderer: NonNullable<ReturnType<typeof createWebglRenderer>>, frame: RigFrame) => {
+      renderer.draw(frame);
+      return { edge: fake.uniforms.get("uWallEdge")!, haze: fake.uniforms.get("uHaze")! };
+    };
+
+    it("catches the room's haze color at a low level, in every look", () => {
+      const fake = createFakeGl();
+      const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+      lookNames.forEach((name, n) => {
+        const { edge, haze } = edgeAt(fake, renderer, makeFrame(lookMidHold(n)));
+        const edgeY = luminanceOfRgb(edge);
+        const hazeY = luminanceOfRgb(haze);
+        expect(edgeY, name).toBeGreaterThan(0);
+        // A faint line, well below the haze glow it sits in.
+        expect(edgeY, name).toBeLessThan(0.6 * hazeY);
+        // The haze's own hue.
+        edge.forEach((v, c) => expect(v / edgeY, `${name} channel ${c}`).toBeCloseTo(haze[c]! / hazeY, 4));
+      });
+      renderer.dispose();
+    });
+
+    it("dims and returns with row 1 through the rolling dark change while row 0's strip stays lit", () => {
+      const fake = createFakeGl();
+      const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+      const at = (bars: number) => {
+        const frame = makeFrame(barOfLook(0, bars));
+        const { edge, haze } = edgeAt(fake, renderer, frame);
+        return { level: frame.state.ledWall.level, edge, haze, strip0: fake.uniforms.get("uRowStrip")!.slice(0, 3) };
+      };
+
+      const lit = at(80);
+      const halfway = at(89.5);
+      // Row 1 is dark, row 0 is already rising again.
+      const dark = at(90.75);
+      const back = at(94);
+
+      expect(lit.level).toBe(1);
+      expect(halfway.level).toBeGreaterThan(0.3);
+      expect(halfway.level).toBeLessThan(0.7);
+      expect(dark.level).toBe(0);
+      expect(dark.edge).toEqual([0, 0, 0]);
+      expect(luminanceOfRgb(dark.strip0)).toBeGreaterThan(0);
+      // The edge follows the level: per unit of haze, it is the same light at half level as at full, halved.
+      const perHaze = (state: ReturnType<typeof at>) => luminanceRatio(state.edge, state.haze);
+      expect(perHaze(halfway) / halfway.level).toBeCloseTo(perHaze(lit) / lit.level, 4);
+      expect(back.level).toBe(1);
+      expect(perHaze(back)).toBeCloseTo(perHaze(lit), 3);
+      renderer.dispose();
+    });
+
+    it("has no haze color of its own under house lights, where the work light shows the edge and the faces stay dark", () => {
+      const fake = createFakeGl();
+      const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+      const house = rigStateAt(redRoomHold, "house");
+      renderer.draw(makeFrame(redRoomHold, { state: house }));
+
+      expect(fake.uniforms.get("uWallEdge")).toEqual([0, 0, 0]);
+      expect(luminanceOfRgb(fake.uniforms.get("uStructure")!)).toBeGreaterThan(0);
+      // The sections are still drawn, so their faces hide the structure behind them.
+      expect(fake.uniforms.get("uWallCount")).toEqual([4]);
+      renderer.dispose();
+    });
+
+    it("holds unchanged between two times in one look under reduce motion", () => {
+      const fake = createFakeGl();
+      const renderer = createWebglRenderer(makeCanvas(720, 450, fake.gl))!;
+      const stillAt = (epochMs: number) =>
+        edgeAt(fake, renderer, makeFrame(epochMs, { state: rigStateAt(epochMs, "still") })).edge;
+      const held = stillAt(redRoomHold);
+
+      expect(luminanceOfRgb(held)).toBeGreaterThan(0);
+      expect(stillAt(redRoomHold + 61_000)).toEqual(held);
+      renderer.dispose();
+    });
   });
 });
