@@ -7,6 +7,7 @@ import {
   convergeReachPx,
   flyFeatherPx,
   heroRowCount,
+  ledWallSections,
   maxRoomBattens,
   maxRoomHeads,
   maxRoomLenses,
@@ -608,6 +609,113 @@ describe("converge point", () => {
         wordmark: { ...zones.wordmark, top: zones.wordmark.top - 300, bottom: zones.wordmark.bottom - 300 },
       });
       expect(scrolled.convergePoint, label).toEqual(rest.convergePoint);
+    }
+  });
+});
+
+describe("LED wall", () => {
+  const desktopLayouts = standardLayouts.filter((layout) => layout.viewport.width >= 1024);
+
+  it("hangs four sections at 1440x900 and 1024x768 and none on a phone", () => {
+    for (const { label, viewport, zones } of standardLayouts) {
+      const room = computeRoom(viewport, zones);
+      expect(room.ledWall, label).toHaveLength(label === "375x812" ? 0 : ledWallSections);
+    }
+    expect(ledWallSections).toBe(4);
+  });
+
+  it("makes four equal 2:1 landscape rectangles at row 1's scale and depth", () => {
+    for (const { label, viewport, zones } of desktopLayouts) {
+      const room = computeRoom(viewport, zones);
+      const [first] = room.ledWall;
+      for (const [index, section] of room.ledWall.entries()) {
+        const width = section.right - section.left;
+        const height = section.bottom - section.top;
+        expect(section.index, label).toBe(index);
+        expect(width, label).toBeCloseTo(2 * height, 6);
+        expect(width, label).toBeCloseTo(first!.right - first!.left, 6);
+        expect(section.top, label).toBeCloseTo(first!.top, 6);
+        expect(section.scale, label).toBe(room.rows[1]!.scale);
+        expect(section.depth, label).toBe(room.rows[1]!.depth);
+      }
+    }
+  });
+
+  it("spaces the sections evenly, with gaps about a third of a section's width", () => {
+    for (const { label, viewport, zones } of desktopLayouts) {
+      const { ledWall } = computeRoom(viewport, zones);
+      const width = ledWall[0]!.right - ledWall[0]!.left;
+      for (let i = 1; i < ledWall.length; i += 1) {
+        expect(ledWall[i]!.left - ledWall[i - 1]!.right, label).toBeCloseTo(width / 3, 6);
+      }
+    }
+  });
+
+  it("centers the band on truss row 1, which in perspective is not the viewport's center", () => {
+    for (const { label, viewport, zones } of desktopLayouts) {
+      const room = computeRoom(viewport, zones);
+      const row1 = room.rows[1]!;
+      const band = (room.ledWall[0]!.left + room.ledWall.at(-1)!.right) / 2;
+      expect(band, label).toBeCloseTo((row1.left + row1.right) / 2, 6);
+      expect(Math.abs(band - viewport.width / 2), label).toBeGreaterThan(50);
+    }
+  });
+
+  it("hangs just below row 1's hero heads and ends above the fly space's feather, inside the viewport", () => {
+    for (const { label, viewport, zones } of desktopLayouts) {
+      const room = computeRoom(viewport, zones);
+      const lowestRow1Head = Math.max(...room.heads.filter((h) => h.row === 1).map((h) => h.y));
+      const feather = zones.stageBottom - zoneInsetPx - flyFeatherPx(Math.max(zones.stageBottom, 120));
+      for (const section of room.ledWall) {
+        expect(section.top, label).toBeGreaterThan(lowestRow1Head);
+        expect(section.top, label).toBeLessThan(lowestRow1Head + 12);
+        expect(section.bottom, label).toBeLessThanOrEqual(feather);
+        expect(section.left, label).toBeGreaterThanOrEqual(0);
+        expect(section.right, label).toBeLessThanOrEqual(viewport.width);
+      }
+    }
+  });
+
+  it("keeps the band inside row 1's span, shrinking the sections when the viewport is narrow", () => {
+    // A tall viewport with a short column leaves room for big sections; a narrow one does not.
+    const narrow = { width: 1024, height: 768 };
+    const tall = { ...laptopZones, flyBottom: 900, stageBottom: 900 };
+    const room = computeRoom(narrow, tall);
+    const row1 = room.rows[1]!;
+    expect(room.ledWall).toHaveLength(4);
+    expect(room.ledWall[0]!.left).toBeGreaterThanOrEqual(Math.max(row1.left, 0));
+    expect(room.ledWall.at(-1)!.right).toBeLessThanOrEqual(Math.min(row1.right, narrow.width));
+    for (const section of room.ledWall) {
+      expect(section.right - section.left).toBeCloseTo(2 * (section.bottom - section.top), 6);
+    }
+  });
+
+  it("hangs no wall where the fly space is too short for a readable section", () => {
+    const short = { ...desktopZones, flyBottom: 250, stageBottom: 250 };
+    expect(computeRoom(desktopViewport, short).ledWall).toEqual([]);
+  });
+
+  it("puts the converge point in front of one section at 1440x900", () => {
+    const room = computeRoom(desktopViewport, desktopZones);
+    const inside = room.ledWall.filter(
+      (s) =>
+        room.convergePoint.x >= s.left &&
+        room.convergePoint.x <= s.right &&
+        room.convergePoint.y >= s.top &&
+        room.convergePoint.y <= s.bottom,
+    );
+    expect(inside).toHaveLength(1);
+  });
+
+  it("does not move on scroll", () => {
+    for (const { label, viewport, zones } of standardLayouts) {
+      const rest = computeRoom(viewport, zones);
+      const scrolled = computeRoom(viewport, {
+        ...zones,
+        flyBottom: zones.flyBottom - 300,
+        wordmark: { ...zones.wordmark, top: zones.wordmark.top - 300, bottom: zones.wordmark.bottom - 300 },
+      });
+      expect(scrolled.ledWall, label).toEqual(rest.ledWall);
     }
   });
 });

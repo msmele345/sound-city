@@ -11,17 +11,17 @@
 
 **Blocked by:** 01 (Play from a point in the show)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `room.ts` gives four sections at 1440×900 and 1024×768 and none at 375×812. Tests prove they are equal 2:1 rectangles, evenly spaced, centered on row 1, inside the open fly space, and ending above the feather.
-- [ ] In every look, pinned frames show four black sections hiding the structure and lenses behind them, each with a faint edge in the room's haze color, fading with depth.
-- [ ] Hero beams and their glow draw in front of the sections. At each look's converge peak (bar 72) the beams cross in front of a dark section at 1440×900.
-- [ ] Through every rolling dark change the sections stay dark and their edge dims and returns with row 1.
-- [ ] With Lights off, the edges show under the work light and the faces stay dark. The phone room and the CSS still are unchanged.
-- [ ] The flash guard covers the edge's level per row over the full 18-minute cycle at 60 Hz and passes.
-- [ ] The pixel check passes at every pin (each look at mid-hold, at its converge peak, and at the midpoint of its rolling dark change) at 1440×900, 1024×768, and 375×812, at the top of the page and scrolled into the feed, for both renderers. The gutter guard has no new failures.
-- [ ] `rig:budget` checks against 13 kB and passes. The spec's Budgets section, `docs/ux-redesign.md` invariant 7, and the budget plan record the new number and why.
-- [ ] `GLOSSARY.md` gains **LED wall** and **Section**, with the _Avoid_ list from the spec. `docs/ux-redesign.md`'s rig section mentions the LED wall.
-- [ ] Everything touched follows the design contract and the rig invariants: 12px type floor, AA contrast on faint text, uppercase mono for labels and data only, 36px pointer / 44px touch targets, no rig color or glow on interface elements, and signal amber as the only interface accent.
-- [ ] Behavior is built test-first through what a listener can perceive or do (no class-name or DOM-nesting assertions). Existing shell and view tests stay green; test, typecheck, lint, and production build pass.
-- [ ] The PR includes before-and-after screenshots at 1440×900, 1024×768, and 375×812 of each look at mid-hold and at its converge peak, plus Lights off, with a summary of what was checked at each width.
+- [x] `room.ts` gives four sections at 1440×900 and 1024×768 and none at 375×812. Tests prove they are equal 2:1 rectangles, evenly spaced, centered on row 1, inside the open fly space, and ending above the feather.
+- [x] In every look, pinned frames show four black sections hiding the structure and lenses behind them, each with a faint edge in the room's haze color, fading with depth.
+- [x] Hero beams and their glow draw in front of the sections. At each look's converge peak (bar 72) the beams cross in front of a dark section at 1440×900.
+- [x] Through every rolling dark change the sections stay dark and their edge dims and returns with row 1.
+- [x] With Lights off, the edges show under the work light and the faces stay dark. The phone room and the CSS still are unchanged.
+- [x] The flash guard covers the edge's level per row over the full 18-minute cycle at 60 Hz and passes.
+- [x] The pixel check passes at every pin (each look at mid-hold, at its converge peak, and at the midpoint of its rolling dark change) at 1440×900, 1024×768, and 375×812, at the top of the page and scrolled into the feed, for both renderers. The gutter guard has no new failures.
+- [x] `rig:budget` checks against 13 kB and passes. The spec's Budgets section, `docs/ux-redesign.md` invariant 7, and the budget plan record the new number and why.
+- [x] `GLOSSARY.md` gains **LED wall** and **Section**, with the _Avoid_ list from the spec. `docs/ux-redesign.md`'s rig section mentions the LED wall.
+- [x] Everything touched follows the design contract and the rig invariants: 12px type floor, AA contrast on faint text, uppercase mono for labels and data only, 36px pointer / 44px touch targets, no rig color or glow on interface elements, and signal amber as the only interface accent.
+- [x] Behavior is built test-first through what a listener can perceive or do (no class-name or DOM-nesting assertions). Existing shell and view tests stay green; test, typecheck, lint, and production build pass.
+- [x] The PR includes before-and-after screenshots at 1440×900, 1024×768, and 375×812 of each look at mid-hold and at its converge peak, plus Lights off, with a summary of what was checked at each width.

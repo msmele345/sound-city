@@ -71,6 +71,20 @@ export type Batten = {
   inGutter: boolean;
 };
 
+/** One of the LED wall's four sections: an axis-aligned rectangle at truss row 1's depth, in CSS px. */
+export type LedSection = {
+  /** 0..3, left to right. */
+  index: number;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  /** Row 1's perspective scale, for the edge's width. */
+  scale: number;
+  /** Row 1's normalized depth, for aerial perspective. */
+  depth: number;
+};
+
 export type RoomGeometry = {
   vanish: Point;
   /** Where converged beams cross: the wordmark's horizontal center, up in the open fly space. Anchored at scroll 0. */
@@ -84,6 +98,8 @@ export type RoomGeometry = {
   lenses: readonly Lens[];
   /** Battens hung from both ends of each row at `lg` and up, front to back, left then right per row. None below. */
   battens: readonly Batten[];
+  /** The LED wall hung from row 1: four sections left to right at `lg` and up, none below or where the fly space is too short. */
+  ledWall: readonly LedSection[];
   isDesktop: boolean;
 };
 
@@ -94,6 +110,7 @@ export const lensesPerRow = 8;
 export const maxRoomHeads = 2 * headsPerRow;
 export const maxRoomLenses = 4 * lensesPerRow;
 export const maxRoomBattens = 2 * maxRoomRows;
+export const ledWallSections = 4;
 
 /** Light never starts closer than this to a dimmer zone (half-res texel bleed). Interpolated into the shaders. */
 export const zoneInsetPx = 4;
@@ -111,6 +128,17 @@ export const convergeReachPx = 32;
 
 /** The converge point keeps this far below the lowest hero head, so every aim points down. */
 const convergeClearancePx = 24;
+
+/** The LED wall hangs this far below row 1's lowest hero head, and ends this far above the fly feather. */
+const ledWallDropPx = 6;
+const ledWallFeatherClearancePx = 2;
+/** The band keeps this far inside row 1's span, clipped to the viewport. */
+const ledWallEdgeMarginPx = 8;
+/** Sections are 2:1 landscape, with gaps of a third of a section's width. */
+const ledWallAspect = 2;
+const ledWallGapShare = 1 / 3;
+/** Under this height a section can't read, so the wall isn't hung (short viewports). */
+const ledWallMinHeightPx = 24;
 
 /** How many front truss rows carry hero heads. */
 export function heroRowCount(isDesktop: boolean) {
@@ -260,6 +288,39 @@ function placeBattens(
 }
 
 /**
+ * Hang the LED wall from row 1: the tallest 2:1 sections that fit between row
+ * 1's hero heads and the fly feather, with the band (4 sections and 3 gaps of a
+ * third of a width) centered on row 1 and inside its span clipped to the viewport.
+ */
+function placeLedWall(
+  viewport: { width: number; height: number },
+  row: TrussRow,
+  heads: readonly Head[],
+  stage: number,
+): LedSection[] {
+  const rowHeads = heads.filter((head) => head.row === row.index);
+  if (rowHeads.length === 0) return [];
+  const top = Math.max(...rowHeads.map((head) => head.y)) + ledWallDropPx;
+  const lowestBottom = stage - zoneInsetPx - flyFeatherPx(stage) - ledWallFeatherClearancePx;
+  const bandShare = ledWallSections + (ledWallSections - 1) * ledWallGapShare;
+  const span = Math.min(row.right, viewport.width) - Math.max(row.left, 0) - 2 * ledWallEdgeMarginPx;
+  const width = Math.min(ledWallAspect * (lowestBottom - top), span / bandShare);
+  const height = width / ledWallAspect;
+  if (!(height >= ledWallMinHeightPx)) return [];
+  const gap = width * ledWallGapShare;
+  const left = (row.left + row.right) / 2 - (bandShare * width) / 2;
+  return Array.from({ length: ledWallSections }, (_, index) => ({
+    index,
+    left: left + index * (width + gap),
+    top,
+    right: left + index * (width + gap) + width,
+    bottom: top + height,
+    scale: row.scale,
+    depth: row.depth,
+  }));
+}
+
+/**
  * Compute the room's one-point perspective geometry from the viewport and
  * measured zones. Anchored to scroll 0 so the room never drags on scroll.
  */
@@ -376,5 +437,7 @@ export function computeRoom(
     ),
   };
 
-  return { vanish, convergePoint, rows, spines, strips, heads, lenses, battens, isDesktop };
+  const ledWall = isDesktop ? placeLedWall(viewport, rows[1]!, heads, stage) : [];
+
+  return { vanish, convergePoint, rows, spines, strips, heads, lenses, battens, ledWall, isDesktop };
 }

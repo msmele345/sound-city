@@ -109,6 +109,13 @@ A head on a rear truss row, drawn as a glowing point in the haze with a short so
 A vertical LED bar hung from one end of a truss row, lit in the look's batten color. Each row has one at each end, so the battens form side walls that recede toward the vanishing point: rear battens are shorter, closer to the center and fade toward the haze color. The front battens run on down the open gutters below the fly space, at most one per 48px of gutter, and never enter the content column. None below `lg`. Battens chase from the front row to the back, one row per bar, and go dark with their row in a rolling dark change.
 _Avoid_: Edge bar
 
+**LED wall**:
+The band of four sections hung from truss row 1, facing the listener, just below row 1's hero heads and above the fly space's feather into the floor. Centered on row 1, which in perspective is not the center of the screen. Dark in every look: a black face that hides the truss, strips and lenses behind it, with a thin edge catching the room's haze color. Hero beams draw in front of it. It goes dark and returns with row 1 in a rolling dark change. None below `lg`, and none in the CSS still.
+_Avoid_: Screen (the display), slab, panel (an interface token), video wall
+
+**Section**:
+One of the LED wall's four parts: a 2:1 landscape rectangle, a third of its width from the next.
+
 **Haze**:
 The atmosphere in the rig's room, in the look's room color. Two layers drift at different speeds (a larger near layer over 32 bars, a finer far layer over 64), and haze shows only where light falls on it. A hero beam lights the haze in the beam's own color, so it reads as a shaft of light: strongest near the lamp in the fly space, and no brighter than the room haze further down.
 _Avoid_: Fog effect, smoke
