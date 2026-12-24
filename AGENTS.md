@@ -4,7 +4,7 @@
 - CI/CD: Vercel for deployment
 
 # Project Overview and Plan:
-- `CONTEXT.md`: the project's only glossary (catalog, styles and scene,
+- `GLOSSARY.md`: the project's only glossary (catalog, styles and scene,
   personalization, refresh and review, interface, light rig). Use its terms in
   code, tests, issues and PRs, and skip the words it lists under _Avoid_.
   Never say bare "source": it is **provenance** (the page behind a published

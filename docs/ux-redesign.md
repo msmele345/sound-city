@@ -1,7 +1,7 @@
 # UX Redesign — Industrial Warehouse System
 
 > Terms (rule, quiet button, rig, look, batten and so on) are defined in
-> [CONTEXT.md](../CONTEXT.md#interface). This file holds how they behave.
+> [GLOSSARY.md](../GLOSSARY.md#interface). This file holds how they behave.
 
 > **For future agents:** This redesign was **not part of the original MVP plan**
 > (`plans/sound-city-mvp.md`). It was introduced after a design critique and
@@ -261,7 +261,7 @@ jsdom has no WebGL2, so component tests get the still.
 
 ### Rig numbers
 
-What each term means is in [CONTEXT.md](../CONTEXT.md#light-rig). These are its
+What each term means is in [GLOSSARY.md](../GLOSSARY.md#light-rig). These are its
 numbers as built. The code in `rig/` wins if they disagree.
 
 - **Broadcast program:** 18 minutes, a pure function of wall-clock time. Six
