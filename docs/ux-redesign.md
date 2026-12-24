@@ -1,5 +1,8 @@
 # UX Redesign — Industrial Warehouse System
 
+> Terms (rule, quiet button, rig, look, batten and so on) are defined in
+> [CONTEXT.md](../CONTEXT.md#interface). This file holds how they behave.
+
 > **For future agents:** This redesign was **not part of the original MVP plan**
 > (`plans/sound-city-mvp.md`). It was introduced after a design critique and
 > then evolved across the public views ([issue #31](https://github.com/msmele345/sound-city/issues/31))
@@ -255,6 +258,51 @@ jsdom has no WebGL2, so component tests get the still.
   [screenshot-fixture.md](screenshot-fixture.md#rig-behavior-and-live-cycle-checks).
   Run both before a rig change ships. They don't replace the human watch and
   the screen-reader listen.
+
+### Rig numbers
+
+What each term means is in [CONTEXT.md](../CONTEXT.md#light-rig). These are its
+numbers as built. The code in `rig/` wins if they disagree.
+
+- **Broadcast program:** 18 minutes, a pure function of wall-clock time. Six
+  looks, 96 bars (3 minutes) each. A look changes to the next over its last 8
+  bars by a rolling dark change, half a bar per row, while the room's haze
+  crossfades through neutral underneath.
+- **Room:** 6 truss rows at `lg` and up, 4 below. The front row runs off both
+  screen edges and the rear rows fade into the haze. The back wall takes the
+  look's back-wall color, stays under the wordmark's ceiling, and is off in
+  house lights.
+- **Hero heads:** on the front two rows at `lg` and up, the front row below.
+  Each carries its own pan, tilt, intensity and converge weight.
+- **Resting tilt:** 8° on the front row, 16° on the second. Tilt above it
+  swings the beam about 60% of the way to the vanishing point at a tilt-wave
+  peak, and the converge applies on top. At or below it a beam points along
+  its pan alone, so only the tilt wave swings.
+- **Lenses:** fade toward the haze color with depth and chase from the front
+  row to the back, one step per bar.
+- **Battens:** one at each end of every row, lit in the look's batten color.
+  Rear battens are shorter, closer to the center and fade toward the haze
+  color. The front ones run down the open gutters below the fly space, at most
+  one per 48px of gutter, and never enter the content column. They chase from
+  the front row to the back, one row per bar. None below `lg`.
+- **LED wall:** four 2:1 landscape sections, a third of a section's width
+  apart, just below row 1's hero heads and above the fly space's feather into
+  the floor. It is centered on row 1, which in perspective is not the center
+  of the screen.
+- **Haze:** a larger near layer drifts over 32 bars and a finer far layer over
+  64.
+- **Cues:** six 16-bar slots per look. Non-converge slots morph from the move
+  before over their first 4 bars; the converge morphs over its 8-bar gather.
+- **Phrase arc:** rises over bars 0 to 64, holds through the converge, and
+  falls into the look change.
+- **Converge:** bars 64 to 80 of every look, crossing at the converge point at
+  bar 72. The front row's inner heads gather first.
+- **Rolling dark change:** strips, hero heads, battens and the LED wall each go
+  dark and return with their own row.
+- **House lights:** truss rows and spines at 15% in cold white, with no strips,
+  battens, hero heads, lenses or haze.
+
+### The Lights button
 
 The **Lights** button sits in the large masthead next to the manifest readout.
 It is the shared `Button`, `pressed` when on and `quiet` when off, always named

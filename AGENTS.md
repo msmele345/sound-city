@@ -4,12 +4,14 @@
 - CI/CD: Vercel for deployment
 
 # Project Overview and Plan:
-- `CONTEXT.md`: domain language (catalog, personalization, refresh and review).
-  Use its terms in code, tests, issues and PRs, and skip the words it lists under _Avoid_.
+- `CONTEXT.md`: the project's only glossary (catalog, styles and scene,
+  personalization, refresh and review, interface, light rig). Use its terms in
+  code, tests, issues and PRs, and skip the words it lists under _Avoid_.
   Never say bare "source": it is **provenance** (the page behind a published
   record, stored in the `sources` table and `sourceId`) or a **source target** (a
   URL that refresh checks). Older specs in `plans/` and `docs/` mix the two.
-- `GLOSSARY.md`: scene, style and interface vocabulary.
+- `docs/agents/issue-tracker.md`: where tickets and specs live, and how to find
+  the ones behind a branch or PR.
 - `plans/` holds the PRDs (`plans/PRD.md`, `plans/PRD-v2.md`) and the phase plans
   and specs. `docs/` holds runbooks, design notes and issue drafts. Read
   them when a task touches product scope, a plan phase or that area.

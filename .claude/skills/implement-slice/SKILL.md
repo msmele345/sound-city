@@ -36,7 +36,7 @@ Do this step when the slice changes anything a user sees or the ticket asks for 
 - If capture fails, report the error and leave the screenshot box unticked.
 
 ## 5. Docs and ticket
-- Update the docs whose facts the slice changed: `CONTEXT.md`, `GLOSSARY.md`, `docs/ux-redesign.md`, `docs/screenshot-fixture.md` or the spec.
+- Update the docs whose facts the slice changed: `CONTEXT.md` (what a term means, no numbers), `docs/ux-redesign.md` (how it behaves, with the numbers), `docs/screenshot-fixture.md` or the spec.
 - Tick each box the Spec reviewer reported as met, one edit per box. Never tick boxes with one blanket substitution.
 - Tick the screenshot box only if step 4 published images. Tick the PR box once the PR body in step 6 holds what it asks for.
 - Set the ticket's `**Status:**` to `in-review`.

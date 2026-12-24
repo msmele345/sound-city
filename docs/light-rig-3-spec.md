@@ -215,7 +215,7 @@ an M1-class machine) is unchanged.
 
 ### Glossary
 
-Add to the Interface section of `GLOSSARY.md`:
+Add to the Light rig section of `CONTEXT.md`:
 
 - **LED wall:** the band of four sections hung from truss row 1, facing the
   listener. Dark in every look but Violet haze. _Avoid_: screen (the display),
